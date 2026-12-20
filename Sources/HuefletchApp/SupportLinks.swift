@@ -6,12 +6,12 @@ import HuefletchCore
 /// Donation accounts: set each username below once the account exists.
 /// Until then the app leaves that service's button out.
 enum SupportLinks {
-    static let repository = URL(string: "https://github.com/ziago/Huefletch")!
-    static let releases = URL(string: "https://github.com/ziago/Huefletch/releases")!
-    static let discussions = URL(string: "https://github.com/ziago/Huefletch/discussions")!
-    static let license = URL(string: "https://github.com/ziago/Huefletch/blob/main/LICENSE")!
+    static let repository = URL(string: "https://github.com/a45674567/huefletch")!
+    static let releases = URL(string: "https://github.com/a45674567/huefletch/releases")!
+    static let discussions = URL(string: "https://github.com/a45674567/huefletch/issues")!
+    static let license = URL(string: "https://github.com/a45674567/huefletch/blob/main/LICENSE")!
     /// Includes pre-releases (the `/releases/latest` endpoint skips them).
-    static let releasesAPI = URL(string: "https://api.github.com/repos/ziago/Huefletch/releases?per_page=20")!
+    static let releasesAPI = URL(string: "https://api.github.com/repos/a45674567/huefletch/releases?per_page=20")!
 
     // MARK: Galerist (the maker's photo-delivery site). Tracked short links
     // that only count the visit: they carry no personal data. Opened in the
@@ -27,7 +27,7 @@ enum SupportLinks {
     // MARK: Donations. nil: no account yet, so no button.
 
     /// Buy Me a Coffee username (buymeacoffee.com/<username>).
-    static let buyMeACoffeeUsername: String? = "huefletch"
+    static let buyMeACoffeeUsername: String? = nil
     /// Ko-fi username (ko-fi.com/<username>).
     static let koFiUsername: String? = nil
     /// PayPal.me name (paypal.me/<name>).

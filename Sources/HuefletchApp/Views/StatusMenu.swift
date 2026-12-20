@@ -21,7 +21,7 @@ struct StatusMenu: View {
                     Label(store.isConnected ? "Lightroom linked" : "Waiting for Lightroom",
                           systemImage: store.isConnected ? "checkmark" : "hourglass")
                         .synthLabel(12, color: linkColor)
-                    Text(contextLine).synthLabel(9)
+                    Text(contextLine).synthLabel(11)
                 }
                 if Synth.isFlat && store.isConnected {
                     Spacer(minLength: Synth.Space.s)
@@ -120,7 +120,7 @@ struct StatusMenu: View {
         .buttonStyle(.plain)
         .padding(.horizontal, 8)
         .accessibilityLabel("Shortcuts")
-        .accessibilityValue(store.shortcutsAreEnabled ? "On" : "Off")
+        .accessibilityValue(store.shortcutsAreEnabled ? "On" : store.isWaitingForPermission ? "Waiting for permission" : "Off")
     }
 
     private var contextLine: String {
@@ -136,8 +136,9 @@ struct StatusMenu: View {
     private func item(_ title: String, trailing: String? = nil, quiet: Bool = false,
                       action: @escaping () -> Void) -> some View {
         Button {
+            let panel = NSApp.keyWindow
             action()
-            NSApp.keyWindow?.orderOut(nil) // Close the menu bar window after acting.
+            panel?.orderOut(nil)
         } label: {
             HStack {
                 Text(title)

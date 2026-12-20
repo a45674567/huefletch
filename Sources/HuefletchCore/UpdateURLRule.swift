@@ -11,10 +11,10 @@ public enum UpdateURLRule {
     ]
 
     /// This project's releases; also the fallback when a release's own page isn't trusted.
-    public static let releasesPage = URL(string: "https://github.com/ziago/Huefletch/releases")!
+    public static let releasesPage = URL(string: "https://github.com/a45674567/huefletch/releases")!
 
     /// Every asset of a release is served from here, under its tag.
-    public static let downloadPrefix = "https://github.com/ziago/Huefletch/releases/download/"
+    public static let downloadPrefix = "https://github.com/a45674567/huefletch/releases/download/"
 
     /// A step of a download, the first URL or a redirect: `https` to one of
     /// `downloadHosts` (any case), on the default port, without user info or
@@ -31,7 +31,7 @@ public enum UpdateURLRule {
     }
 
     /// The `browser_download_url` of an asset: exactly
-    /// `https://github.com/ziago/Huefletch/releases/download/<tag>/<name>`, as
+    /// `https://github.com/a45674567/huefletch/releases/download/<tag>/<name>`, as
     /// text, for the asset's own name and the release's own tag. With
     /// `allowFileURLs`, a local `file:` URL as well.
     public static func isTrustedAssetURL(_ text: String, tag: String, name: String, allowFileURLs: Bool = false) -> Bool {

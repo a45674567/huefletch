@@ -32,10 +32,18 @@ struct GeneralScreen: View {
             diagnosticsSection
 
 
-            Button("Open Huefletch Studio") { store.studio.open(store) }
-            Button("Keymap profile tools…") { profileTools = true }
-                .sheet(isPresented: $profileTools) { ProfileTools(store: store) }
-            Text("Independent GPL preview based on Lumerist v0.9.3. Automatic updates are disabled.")
+            SettingsSection(title: "Editing tools", systemImage: "slider.horizontal.3") {
+                SettingRow(title: "Studio", detail: "Keep the grading, crop and mixer controls above Lightroom.") {
+                    Button("Open Studio") { store.studio.open(store) }
+                }
+                SettingRow(title: "Keyboard profile", detail: "Export sections, restore a backup or repair preset links.") {
+                    Button("Manage Profile…") { profileTools = true }
+                        .sheet(isPresented: $profileTools) { ProfileTools(store: store) }
+                }
+                SettingRow(title: "Huefletch Classic", detail: "Check for updates manually. Based on Lumerist 0.9.3.") {
+                    Link("View Releases", destination: SupportLinks.releases)
+                }
+            }
         }
         .onAppear { opensAtLogin = store.preferences.opensAtLogin }
         .confirmationDialog("Restore the standard layout?", isPresented: $confirmsRestore) {

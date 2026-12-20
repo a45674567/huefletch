@@ -4,7 +4,7 @@ import Foundation
 // in Shared/fixtures/updates/releases.json pin it down (format:
 // Shared/fixtures/README.md, "Update cases").
 
-/// One release of GitHub's releases API (`/repos/ziago/Huefletch/releases`):
+/// One release of GitHub's releases API (`/repos/a45674567/huefletch/releases`):
 /// only the fields the update check and the updater read.
 public struct UpdateFeedRelease: Decodable, Equatable, Sendable {
     public let tagName: String

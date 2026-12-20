@@ -30,12 +30,28 @@ struct HuefletchApp: App {
                 .background(MainWindowOpenerRegistration(startHidden: store.preferences.startHidden))
         }
         .defaultSize(width: 860, height: 760)
+        .commands {
+            CommandMenu("Lightroom") {
+                Button("Open Studio") { store.studio.open(store) }
+                    .keyboardShortcut("s", modifiers: [.command, .option])
+                Button(store.isKeyReferenceVisible ? "Hide Key Reference" : "Show Key Reference") {
+                    store.toggleKeyReference()
+                }
+                Divider()
+                Button(store.isWaitingForPermission ? "Cancel Shortcut Setup" :
+                       store.shortcutsAreEnabled ? "Turn Off Shortcuts" : "Turn On Shortcuts") {
+                    store.toggleShortcuts()
+                }
+                Button("Check Connection") { store.sendConnectionCheck() }
+            }
+        }
 
         // First-run setup guide; reopened from General and the menu bar.
-        Window("Welcome to Huefletch", id: Onboarding.windowID) {
+        Window("Setup Guide", id: Onboarding.windowID) {
             OnboardingView(store: store)
         }
-        .windowResizability(.contentSize)
+        .defaultSize(width: 620, height: 530)
+        .windowResizability(.contentMinSize)
         .defaultPosition(.center)
 
         // Always reachable, even after the window has been closed.
@@ -140,6 +156,7 @@ final class CommandStore {
     let studio = Studio()
     private(set) var presetsTruncated = false
     private(set) var responses: [LightroomAck] = []
+    private(set) var acceptedAdjustments = 0
     private(set) var errors: [String] = []
     private(set) var isConnected = false
     /// The active Lightroom module and tool, pushed by the plug-in.
@@ -481,6 +498,7 @@ final class CommandStore {
         if dispatcher?.didReceive(ack) == true { return }
         if ack.parameter != nil {
             if ack.accepted {
+                acceptedAdjustments += 1
                 overlay.show(ack: ack, settings: overlaySettings)
             } else {
                 overlay.showNotice(ack.message ?? "Lightroom rejected the change", settings: overlaySettings)

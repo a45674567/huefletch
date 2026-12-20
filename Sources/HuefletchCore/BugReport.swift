@@ -21,7 +21,7 @@ public enum BugReport {
         }
     }
 
-    static let form = "https://github.com/ziago/Huefletch/issues/new"
+    static let form = "https://github.com/a45674567/huefletch/issues/new"
     static let template = "bug_report.yml"
 
     /// The form's address with the details filled in. A blank detail is left

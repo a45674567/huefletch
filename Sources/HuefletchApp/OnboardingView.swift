@@ -2,10 +2,7 @@ import AppKit
 import SwiftUI
 import HuefletchCore
 
-/// The first-run setup window: four steps, each checked live, so a new user
-/// goes from "downloaded" to "Q + wheel moves Exposure" without the README.
-/// When it closes, the optional "Stay in touch" sheet may follow on the main
-/// window (`StayInTouchPrompter`).
+/// Live setup checks for the first run and the menu bar guide.
 enum Onboarding {
     static let windowID = "onboarding"
     static let completedKey = "huefletch.onboarding.completed"
@@ -29,117 +26,109 @@ enum Onboarding {
 struct OnboardingView: View {
     let store: CommandStore
     @State private var installer = PluginInstaller.shared
-    @State private var updates = UpdateChecker.shared
+
     @State private var accessibilityGranted = AccessibilityPermission.isGranted
-    /// Responses received before the window opened don't count as "it works".
-    @State private var responsesAtOpen = 0
+    @State private var initialAdjustments = 0
     @Environment(\.dismissWindow) private var dismissWindow
     @Environment(\.isSnapshotRendering) private var isSnapshotRendering
 
-    var body: some View {
-        stepsPage
-            .padding(.horizontal, Synth.Space.xxl)
-            .padding(.top, 44) // room for the traffic lights over the full-size content
-            .padding(.bottom, Synth.Space.xl)
-            .frame(width: 640)
-            .background(SynthBackground())
-            .background(SynthWindowChrome())
-            .synthColorScheme()
-            .tint(Synth.teal)
-            // Rebuilt in the new look when the theme changes (General → Appearance).
-            .id(store.preferences.themeKey)
-            .onAppear {
-                if !isSnapshotRendering { Onboarding.isOpen = true }
-                responsesAtOpen = store.responses.count
-                installer.refresh()
-            }
-            .onDisappear {
-                guard !isSnapshotRendering else { return }
-                Onboarding.isOpen = false
-
-            }
-            .task {
-                // Live checks: the permission and Lightroom can change at any time.
-                while !Task.isCancelled {
-                    accessibilityGranted = AccessibilityPermission.isGranted
-                    installer.refreshLightroomState()
-                    try? await Task.sleep(for: .seconds(1))
-                }
-            }
+    private var verified: Bool {
+        store.shortcutsAreEnabled && store.isConnected && store.acceptedAdjustments > initialAdjustments
     }
 
-    private var stepsPage: some View {
-        VStack(alignment: .leading, spacing: Synth.Space.l) {
-            VStack(alignment: .leading, spacing: Synth.Space.xs) {
-                Text("Welcome to Huefletch").synthTitle(26).accessibilityAddTraits(.isHeader)
-                Text("Four steps, then your keyboard and your mouse or trackpad drive Lightroom Classic's sliders.")
-                    .synthBody(13, color: Synth.steel)
-            }
+    private var progress: Int {
+        [installer.isReady, store.isConnected, accessibilityGranted, verified].filter { $0 }.count
+    }
 
-            step(1, title: "Install the Lightroom plug-in", done: installer.isReady, detail: pluginDetail) {
-                pluginActions
-            }
-            step(2, title: "Open Lightroom Classic", done: store.isConnected, detail: lightroomDetail) {
-                lightroomActions
-            }
-            step(3, title: "Allow keyboard, mouse and trackpad access", done: accessibilityGranted, detail: accessibilityDetail) {
-                if !accessibilityGranted {
-                    Button("Open System Settings") { AccessibilityPermission.request() }
-                        .buttonStyle(.neonSecondary)
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 14) {
+                Image(systemName: "keyboard")
+                    .font(.largeTitle).foregroundStyle(Color.accentColor).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Set up Huefletch").font(.title.bold()).accessibilityAddTraits(.isHeader)
+                    Text("Control Lightroom Classic with your keyboard and scroll wheel.")
+                        .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
-            }
-            step(4, title: "Turn on shortcuts and try it", done: itWorks, detail: tryDetail) {
-                if !store.shortcutsAreEnabled {
-                    Button(store.isWaitingForPermission ? "Waiting for permission…" : "Turn on shortcuts") {
-                        store.toggleShortcuts()
-                    }
-                    .buttonStyle(.neonPrimary)
-                    .disabled(!accessibilityGranted && store.isWaitingForPermission)
-                }
-            }
-
-            if case .failed(let message) = installer.phase {
-                Text(message).synthBody(12, color: Synth.error).fixedSize(horizontal: false, vertical: true)
-            } else if case .working(let message) = installer.phase {
-                // Progress, not a warning: grey in Galerist (its amber is the REC red).
-                Text(message).synthBody(12, color: Synth.isFlat ? Synth.steel : Synth.amber)
-            }
-
-            Toggle(isOn: Binding(get: { updates.checksAutomatically }, set: { updates.checksAutomatically = $0 })) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Tell me when a new version is out").synthBody(13, weight: .medium, color: Synth.ice)
-                    Text("Huefletch asks GitHub for its list of releases when it starts, at most once a day. Nothing about you is sent.")
-                        .synthBody(12, color: Synth.steel)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            .toggleStyle(.checkbox)
-
-            HStack {
-                Button("Skip for now") { finish() }.buttonStyle(.neonQuiet)
                 Spacer()
-                Text("You can reopen this guide from General or the menu bar.").synthLabel(10)
-                finishButton
+                Text("\(progress) of 4").monospacedDigit()
+                    .accessibilityLabel("\(progress) of 4 steps complete")
+            }.padding(20)
+            Divider()
+            if isSnapshotRendering {
+                steps.frame(width: 620)
+            } else {
+                ScrollView { steps }
+            }
+            Divider()
+            HStack {
+                Text("Reopen Setup Guide from the menu bar.").foregroundStyle(.secondary)
+                Spacer()
+                Button(progress == 4 ? "Done" : "Finish Later") { finish() }
+                    .keyboardShortcut(.defaultAction)
+            }.padding(16)
+        }
+        .frame(minWidth: 480, minHeight: 360)
+        .background(Color(nsColor: .windowBackgroundColor))
+        .onAppear {
+            guard !isSnapshotRendering else { return }
+            Onboarding.isOpen = true
+            initialAdjustments = store.acceptedAdjustments
+            installer.refresh()
+        }
+        .onDisappear { if !isSnapshotRendering { Onboarding.isOpen = false } }
+        .task {
+            guard !isSnapshotRendering else { return }
+            while !Task.isCancelled {
+                accessibilityGranted = AccessibilityPermission.isGranted
+                installer.refreshLightroomState()
+                try? await Task.sleep(for: .seconds(1))
             }
         }
     }
 
-    private var finishButton: some View {
-        Button(allDone ? "Start editing" : "Finish later") { finish() }
-            .buttonStyle(allDone ? .neonPrimary : .neonSecondary)
+    private var steps: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            step(1, "Install the plug-in", installer.isReady, pluginDetail) { pluginActions }
+            if case .failed(let message) = installer.phase {
+                Label(message, systemImage: "exclamationmark.triangle").textSelection(.enabled)
+            } else if case .working(let message) = installer.phase {
+                HStack { ProgressView().controlSize(.small); Text(message) }
+            }
+            step(2, "Connect Lightroom Classic", store.isConnected, lightroomDetail) { lightroomActions }
+            step(3, "Accessibility access", accessibilityGranted,
+                 accessibilityGranted ? "Huefletch can use shortcuts while Lightroom is in front." :
+                 "Huefletch uses Accessibility to match key presses and scrolling to Lightroom controls. Turn it on in Privacy & Security → Accessibility.") {
+                Button("Open Settings…") { AccessibilityPermission.request() }
+            }
+            step(4, "Try an adjustment", verified, tryDetail) {
+                if !store.shortcutsAreEnabled {
+                    Button(store.isWaitingForPermission ? "Cancel Request" : "Turn On Shortcuts") {
+                        store.toggleShortcuts()
+                    }
+                    .disabled(!accessibilityGranted && !store.isWaitingForPermission)
+                }
+            }
+        }.padding(20)
     }
 
-    // MARK: Steps
-
-    private var itWorks: Bool {
-        guard store.shortcutsAreEnabled else { return false }
-        let newResponses = store.responses.prefix(max(0, store.responses.count - responsesAtOpen))
-        return newResponses.contains { $0.accepted && $0.parameter != nil }
-    }
-
-    /// The four steps.
-    private var allDone: Bool {
-        installer.isReady && store.isConnected && accessibilityGranted && store.shortcutsAreEnabled
+    private func step<Actions: View>(_ number: Int, _ title: String, _ done: Bool, _ detail: String,
+                                    @ViewBuilder actions: () -> Actions) -> some View {
+        GroupBox {
+            HStack(alignment: .center, spacing: 12) {
+                Image(systemName: done ? "checkmark.circle.fill" : "\(number).circle")
+                    .font(.title2).foregroundStyle(done ? Color.accentColor : Color.secondary)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(title).font(.headline)
+                    Text(detail).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Step \(number). \(title). \(done ? "Complete." : "Incomplete.") \(detail)")
+                Spacer(minLength: 0)
+                if !done { actions().fixedSize() }
+            }.padding(8).frame(maxWidth: .infinity, alignment: .leading)
+        }
     }
 
     private var pluginDetail: String {
@@ -148,7 +137,7 @@ struct OnboardingView: View {
         case .notInstalled?:
             return installer.isLightroomRunning
                 ? "Lightroom is open: Huefletch will ask it to quit, install the plug-in, and open it again."
-                : "Copies the plug-in into Lightroom's Modules folder. Nothing else on your Mac changes."
+                : "Add Huefletch to Lightroom’s Modules folder."
         case .outdated(let installed, let bundled)?:
             return "Installed: \(installed?.description ?? "unknown") — this app brings \(bundled)."
         case .modified(let version)?:
@@ -167,23 +156,23 @@ struct OnboardingView: View {
         if installer.bundleProblem == nil, installer.status?.needsAction == true {
             if installer.isLightroomRunning {
                 Button("Quit Lightroom & install") { Task { await installer.quitLightroomAndInstall() } }
-                    .buttonStyle(.neonPrimary)
+                    .buttonStyle(.borderedProminent)
                     .disabled(installer.isWorking)
             } else {
                 Button(installer.status == .notInstalled ? "Install plug-in" : "Update plug-in") { installer.install() }
-                    .buttonStyle(.neonPrimary)
+                    .buttonStyle(.borderedProminent)
                     .disabled(installer.isWorking)
             }
         }
     }
 
     private var lightroomDetail: String {
-        if store.isConnected { return "Connected: Huefletch and Lightroom are talking (only on this Mac)." }
+        if store.isConnected { return "Connected on this Mac." }
         if !installer.isReady { return "Install the plug-in first." }
         if installer.isLightroomRunning {
             return "Lightroom loads plug-ins when it starts. If it was already open, restart it once."
         }
-        return "Start Lightroom Classic: the plug-in starts with it and connects by itself."
+        return "The plug-in connects when Lightroom Classic opens."
     }
 
     @ViewBuilder
@@ -191,79 +180,22 @@ struct OnboardingView: View {
         if !store.isConnected, installer.isReady {
             if installer.isLightroomRunning {
                 Button("Restart Lightroom") { Task { await installer.restartLightroom() } }
-                    .buttonStyle(.neonSecondary)
+                    .buttonStyle(.bordered)
                     .disabled(installer.isWorking)
             } else {
                 Button("Open Lightroom Classic") { installer.openLightroom() }
-                    .buttonStyle(.neonSecondary)
+                    .buttonStyle(.bordered)
             }
         }
     }
 
-    private var accessibilityDetail: String {
-        accessibilityGranted
-            ? "Granted. Huefletch only reacts while Lightroom Classic is in front."
-            : "System Settings → Privacy & Security → Accessibility (on macOS 27: “Device control and data access”). Turn on Huefletch. If it stays off, quit and reopen Huefletch."
-    }
 
     private var tryDetail: String {
-        if itWorks { return "It works! Every key can be changed in the Develop and Library pages." }
+        if verified { return "Lightroom confirmed the adjustment. Change shortcuts in Develop or Library." }
         if store.shortcutsAreEnabled {
-            return "In Lightroom's Develop module, hold Q and turn the mouse wheel or swipe on the trackpad: Exposure moves. Hold ⇧ for bigger steps."
+            return "In Develop, hold Q and scroll to change Exposure. Hold Shift for larger steps."
         }
-        return "Shortcuts only act while Lightroom Classic is in front; a quick tap of a key still reaches Lightroom."
-    }
-
-    private func step<Actions: View>(
-        _ number: Int,
-        title: String,
-        done: Bool,
-        detail: String,
-        @ViewBuilder actions: () -> Actions
-    ) -> some View {
-        NeonPanel {
-            HStack(alignment: .center, spacing: Synth.Space.l) {
-                stepNumber(number, done: done)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(title).synthBody(14, weight: .semibold, color: Synth.ice)
-                    Text(detail)
-                        .synthBody(12, color: Synth.steel)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                // The text reads as one element; the buttons stay separate.
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("Step \(number): \(title). \(done ? "Done." : "To do.") \(detail)")
-                Spacer(minLength: Synth.Space.m)
-                if done {
-                    StatusPill(text: "Done", systemImage: "checkmark", tone: .good)
-                } else {
-                    actions()
-                }
-            }
-            .padding(.horizontal, Synth.rowInset)
-            .padding(.vertical, 12)
-        }
-    }
-
-    /// Miami: a teal ring, filled when done. Galerist: a square, ink when done.
-    @ViewBuilder
-    private func stepNumber(_ number: Int, done: Bool) -> some View {
-        if Synth.isFlat {
-            Text("\(number)")
-                .font(SynthFont.font(.mono, size: 15, weight: .medium))
-                .foregroundStyle(done ? Synth.onMagenta : Synth.ice)
-                .frame(width: 34, height: 34)
-                .background(Rectangle().fill(done ? Synth.magenta : .clear))
-                .overlay(Rectangle().strokeBorder(done ? Synth.magenta : Synth.ice, lineWidth: 1))
-        } else {
-            Text("\(number)")
-                .font(SynthFont.font(.display, size: 18, weight: .bold))
-                .foregroundStyle(done ? Synth.onMagenta : Synth.teal)
-                .frame(width: 34, height: 34)
-                .background(Circle().fill(done ? Synth.teal : .clear))
-                .overlay(Circle().strokeBorder(Synth.teal, lineWidth: 1))
-        }
+        return "Turn on shortcuts, then select a test photo in Develop. A quick tap still reaches Lightroom."
     }
 
     private func finish() {

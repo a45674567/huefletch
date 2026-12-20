@@ -20,6 +20,12 @@ enum OnboardingSnapshots {
     static func render(to directory: URL) {
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let store = CommandStore()
+        if ProcessInfo.processInfo.environment["HUEFLETCH_SETUP_ONLY"] == "1" {
+            save(OnboardingView(store: store), name: "setup-light", to: directory, scheme: .light)
+            save(OnboardingView(store: store), name: "setup-dark", to: directory, scheme: .dark)
+            save(StatusMenu(store: store), name: "status-menu", to: directory)
+            return
+        }
         save(OnboardingView(store: store), name: "setup-guide", to: directory)
         save(StatusMenu(store: store), name: "status-menu", to: directory)
         let sections = VStack(alignment: .leading, spacing: Synth.Space.xl) {

@@ -94,7 +94,7 @@
     },
     {
       "id": "updates/highlights/markdown-becomes-plain-text",
-      "body": "### Highlights\n- **Update window**: _one_ *click*, `Tab + K`, the [release page](https://github.com/ziago/Huefletch/releases) and ![icon](icon.png).\n",
+      "body": "### Highlights\n- **Update window**: _one_ *click*, `Tab + K`, the [release page](https://github.com/a45674567/huefletch/releases) and ![icon](icon.png).\n",
       "expect": [
         "Update window: one click, Tab + K, the release page and icon."
       ]

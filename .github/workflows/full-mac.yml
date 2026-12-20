@@ -26,6 +26,20 @@ jobs:
           HUEFLETCH_SIGN_IDENTITY: '-'
           HUEFLETCH_BUILD_NUMBER: ${{ github.run_number }}
         run: zsh Scripts/build-macos-app.sh --universal --output "$PWD/build/full-mac"
+      - name: Launch the signed app and render setup without connecting to Lightroom
+        run: |
+          export HUEFLETCH_RENDER_SETUP="$PWD/build/setup"
+          export HUEFLETCH_SETUP_ONLY=1
+          build/full-mac/Huefletch.app/Contents/MacOS/HuefletchApp
+          for screen in setup-light setup-dark status-menu; do
+            test -s "build/setup/$screen.png"
+            sips -g pixelWidth -g pixelHeight "build/setup/$screen.png"
+          done
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Mac-Setup-Review
+          path: build/setup/*.png
+          retention-days: 7
       - name: Test the Swift keyboard engine and bridge
         run: swift test --filter 'KeyEngine|ProtocolTests|ScrollStepAccumulatorTests|Keymap|MessageTests|KeyChordTests|KeyNameTests|IntentCoalescerTests|LightroomShortcutsTests|LightroomLanguageTests|ImportWindowRuleTests|LayoutCharactersTests'
       - name: Verify, package and recheck the full application
