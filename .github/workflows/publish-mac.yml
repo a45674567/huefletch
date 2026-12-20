@@ -1,0 +1,64 @@
+name: Publish verified Mac prerelease
+
+on:
+  push:
+    branches: [main]
+    paths: ['release/mac.json']
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: write
+
+concurrency: mac-prerelease
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Check that the selected Mac build succeeded on the release commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          run=$(jq -er '.run | numbers' release/mac.json)
+          sha=$(jq -er '.commit' release/mac.json)
+          tag=$(jq -er '.tag' release/mac.json)
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$tag" =~ ^v[0-9]+[.][0-9]+[.][0-9]+-preview[.][0-9]+$ ]]
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/release" --jq .commit.sha)" = "$sha"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/contents/VERSION?ref=$sha" --jq .content | base64 -D)" = "${tag#v}"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --arg sha "$sha" '
+            .head_sha == $sha and .conclusion == "success" and .event == "push" and
+            .head_branch == "main" and .path == ".github/workflows/full-mac.yml"'
+          gh run download "$run" --name Huefletch-Full-Mac-Universal --dir download
+      - name: Verify ZIP, signature and architecture before publication
+        run: |
+          set -euo pipefail
+          archive=Huefletch-Full-Mac-Universal.zip
+          expected=$(jq -er '.sha256' release/mac.json)
+          [[ "$expected" =~ ^[0-9a-f]{64}$ ]]
+          cd download
+          echo "$expected  $archive" | shasum -a 256 -c -
+          test "$(cat SHA256SUMS.txt)" = "$expected  $archive"
+          ditto -x -k "$archive" unpacked
+          codesign --verify --deep --strict unpacked/Huefletch.app
+          lipo unpacked/Huefletch.app/Contents/MacOS/HuefletchApp -verify_arch arm64 x86_64
+      - name: Publish the checked bytes to GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=$(jq -er '.tag' release/mac.json)
+          sha=$(jq -er '.commit' release/mac.json)
+          gh release create "$tag" --target "$sha" --prerelease \
+            --title "Huefletch Classic ${tag#v} · Universal Mac" --notes-file release/mac.md \
+            download/Huefletch-Full-Mac-Universal.zip download/SHA256SUMS.txt
+          gh release download "$tag" --dir published
+          cmp download/Huefletch-Full-Mac-Universal.zip published/Huefletch-Full-Mac-Universal.zip
+          cmp download/SHA256SUMS.txt published/SHA256SUMS.txt

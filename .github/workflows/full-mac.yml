@@ -4,6 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main, 'huefletch-build/**']
+    paths-ignore: ['release/**', '.github/workflows/publish-mac.yml']
 
 permissions:
   contents: read
