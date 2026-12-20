@@ -1,0 +1,80 @@
+name: Windows desktop
+on:
+  push:
+    branches: [main, 'desktop-build/**']
+    paths-ignore: ['release/**', '.github/workflows/publish-*.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  packages:
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+      - name: Test keyboard engine, Lightroom bridge and profile tools
+        run: dotnet test Windows -c Release
+      - name: Build self-contained ZIPs and per-user installers
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          ./Scripts/build-windows-installer.ps1 -Iscc $iscc
+      - uses: actions/upload-artifact@v6
+        with:
+          name: windows-packages
+          path: |
+            build/release/*/windows/*.zip
+            build/release/*/windows/*-setup.exe
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 10
+
+  smoke:
+    needs: packages
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: windows-2025, arch: x64}
+          - {runner: windows-11-arm, arch: arm64}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/download-artifact@v6
+        with:
+          name: windows-packages
+      - name: Verify the portable build, run the installer and render WPF screens
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          $zip = Get-ChildItem . -Recurse -Filter "*-$env:ARCH.zip" | Select-Object -First 1
+          $setup = Get-ChildItem . -Recurse -Filter "*-$env:ARCH-setup.exe" | Select-Object -First 1
+          Expand-Archive $zip.FullName portable
+          $exe = "portable\Huefletch\Huefletch.exe"
+          $bytes = [IO.File]::ReadAllBytes((Resolve-Path $exe))
+          $cpu = [BitConverter]::ToUInt16($bytes, [BitConverter]::ToInt32($bytes, 60) + 4)
+          if ($cpu -ne @{ x64=34404; arm64=43620 }[$env:ARCH]) { throw 'Unexpected CPU architecture' }
+          if (!(Test-Path portable\Huefletch\Huefletch.lrplugin\Studio.lua)) { throw 'Missing Studio' }
+          $run = Start-Process $setup.FullName -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -PassThru -Wait
+          if ($run.ExitCode -ne 0) { throw "Installer failed with $($run.ExitCode)" }
+          $installed = "$env:LOCALAPPDATA\Programs\Huefletch\Huefletch.exe"
+          if ((Get-FileHash $exe).Hash -ne (Get-FileHash $installed).Hash) { throw 'Different installed executable' }
+          $shots = Join-Path $env:RUNNER_TEMP 'snapshots'
+          $run = Start-Process $installed -ArgumentList '--render-snapshots', $shots -Wait -PassThru
+          $count = @(Get-ChildItem $shots -Filter *.png).Count
+          Write-Host "$count screens rendered on $env:ARCH, exit code $($run.ExitCode)"
+          if ($run.ExitCode -ne 0 -or $count -lt 12) { throw 'Some screens failed to render.' }
+      - uses: actions/upload-artifact@v6
+        with:
+          name: windows-ui-${{ matrix.arch }}
+          path: |
+            ${{ runner.temp }}/snapshots/main-develop-commands-galerist-light.png
+            ${{ runner.temp }}/snapshots/main-develop-keyboard-galerist-dark.png
+          if-no-files-found: error

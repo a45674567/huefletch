@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="Huefletch.App/Huefletch.App.csproj" />
+  <Project Path="Huefletch.Core.Tests/Huefletch.Core.Tests.csproj" />
+  <Project Path="Huefletch.Core/Huefletch.Core.csproj" />
+</Solution>
