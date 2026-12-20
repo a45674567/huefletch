@@ -21,8 +21,8 @@ enum OnboardingSnapshots {
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let store = CommandStore()
         if ProcessInfo.processInfo.environment["HUEFLETCH_SETUP_ONLY"] == "1" {
-            save(OnboardingView(store: store), name: "setup-light", to: directory, scheme: .light)
-            save(OnboardingView(store: store), name: "setup-dark", to: directory, scheme: .dark)
+            captureSetup(store, name: "setup-light", to: directory, scheme: .light)
+            captureSetup(store, name: "setup-dark", to: directory, scheme: .dark)
             save(StatusMenu(store: store), name: "status-menu", to: directory)
             return
         }
@@ -143,6 +143,28 @@ enum OnboardingSnapshots {
     private static var currentScheme: ColorScheme {
         if let forced = ThemeController.preferredColorScheme { return forced }
         return NSApplication.shared.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? .dark : .light
+    }
+
+    // ImageRenderer replaces native AppKit buttons with warning glyphs.
+    // Render the hosting view in a real, offscreen window for the setup check.
+    private static func captureSetup(_ store: CommandStore, name: String, to directory: URL, scheme: ColorScheme) {
+        let root = OnboardingView(store: store)
+            .environment(\.colorScheme, scheme)
+            .environment(\.isSnapshotRendering, true)
+            .frame(width: 620)
+            .fixedSize(horizontal: false, vertical: true)
+        let host = NSHostingView(rootView: root)
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 620, height: 530),
+                              styleMask: .borderless, backing: .buffered, defer: false)
+        window.appearance = NSAppearance(named: scheme == .dark ? .darkAqua : .aqua)
+        window.contentView = host
+        window.setContentSize(host.fittingSize)
+        host.layoutSubtreeIfNeeded()
+        host.displayIfNeeded()
+        guard let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return }
+        host.cacheDisplay(in: host.bounds, to: bitmap)
+        let png = bitmap.representation(using: .png, properties: [:])
+        try? png?.write(to: directory.appending(path: name + ".png"))
     }
 
     private static func save(_ view: some View, name: String, to directory: URL, scheme: ColorScheme? = nil) {

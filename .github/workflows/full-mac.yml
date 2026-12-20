@@ -21,6 +21,8 @@ jobs:
           xcodebuild -version
           swift --version
           xcrun --sdk macosx --show-sdk-version
+      - name: Test Swift core, keyboard controls and Lightroom bridge
+        run: swift test
       - name: Build the SwiftUI app with keyboard monitoring
         env:
           HUEFLETCH_SIGN_IDENTITY: '-'
@@ -40,8 +42,6 @@ jobs:
           name: Mac-Setup-Review
           path: build/setup/*.png
           retention-days: 7
-      - name: Test the Swift keyboard engine and bridge
-        run: swift test --filter 'KeyEngine|ProtocolTests|ScrollStepAccumulatorTests|Keymap|MessageTests|KeyChordTests|KeyNameTests|IntentCoalescerTests|LightroomShortcutsTests|LightroomLanguageTests|ImportWindowRuleTests|LayoutCharactersTests'
       - name: Verify, package and recheck the full application
         shell: bash
         run: bash Scripts/package-full-mac.sh
