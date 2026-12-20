@@ -1,0 +1,13 @@
+{
+  "about": "Values the Mac app, the Windows app and the Lightroom plug-in must agree on. Scripts/check-parity.py checks that each side uses them.",
+  "protocolVersion": 5,
+  "bridgeTokenFile": "bridge-token",
+  "requestPort": 50650,
+  "responsePort": 50651,
+  "pluginId": "org.huefletch.classic.lightroom",
+  "consent": {
+    "version": "lk-optin-v2",
+    "sha256": "4bd6382380b390149de25bed81c1639306528d76b97e6c4161cb99b6062f50b7",
+    "hashOf": "the consent message and notice joined with a newline, UTF-8, no trailing newline"
+  }
+}

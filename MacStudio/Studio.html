@@ -1,0 +1,529 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<title>Huefletch Studio</title>
+<style>
+:root{color-scheme:dark;--surface:#23262c;--ink:#f2f0eb;--muted:#a7afbc;--line:#393f47;--accent:#ffb678;background:#171a1f;color:var(--ink);font:14px/1.45 -apple-system,BlinkMacSystemFont,system-ui,sans-serif}
+*{box-sizing:border-box}body{margin:0;min-width:320px;user-select:none;-webkit-user-select:none}
+header,footer,.row,nav,.modes,.bar{display:flex;align-items:center;gap:8px}header{padding:14px 18px 10px}strong{letter-spacing:-.5px;font-size:18px}
+header svg{margin-right:2px}.grow{flex:1}header span,small,.hint{font-size:12px;color:var(--muted)}
+header span:before{content:"";display:inline-block;background:#9095a0;width:7px;height:7px;border-radius:100%;margin-right:6px}
+header span.live:before{background:#82ddaf}
+button,select,input,textarea{font:inherit;color:inherit;padding:9px 11px;border-radius:9px;border:1px solid var(--line);background:var(--surface);min-width:0;max-width:100%}
+select,input,textarea{width:100%}input,textarea{user-select:text;-webkit-user-select:text}textarea{resize:vertical;font:13px/1.6 ui-monospace,monospace}
+button{font-weight:550;cursor:pointer;font-size:13px}button:hover:not(:disabled){filter:brightness(1.22)}button:disabled{opacity:.48;cursor:default}
+button:focus-visible,select:focus-visible,input:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+nav{border-bottom:1px solid var(--line);padding:0 16px;gap:15px}
+nav button{padding:9px 1px 11px;background:none;color:var(--muted);border:0;border-radius:0;border-bottom:2px solid transparent}
+nav .on{color:var(--accent);border-color:currentColor}
+main{max-width:680px;padding:16px 18px 22px;margin:auto}
+h1{font-weight:560;letter-spacing:-.7px;line-height:1.25;font-size:23px;margin:7px 0 11px}
+p{margin:7px 0 14px;color:var(--muted);font-size:13px}label{display:block;margin:10px 0 4px;color:var(--muted);font-size:12px}
+.primary{background:var(--accent);color:#271b16;border-color:transparent}.modes{background:#101215;padding:4px;border-radius:11px;gap:3px}
+.modes button{border:0;padding:8px 2px;flex:1;color:var(--muted);background:none;font-size:12px}.modes .on{color:var(--ink);background:#353a43;box-shadow:0 1px 2px #0003}
+#pad{touch-action:none;cursor:crosshair;position:relative;display:grid;place-items:center;min-height:220px;outline-offset:1px;border-radius:12px;margin:10px 0}
+#disc{position:relative;width:clamp(182px,32vh,244px);aspect-ratio:1;border-radius:50%;background:radial-gradient(closest-side,#dfe2de 0%,#ddd3c85c 45%,transparent),conic-gradient(#ed635b,#ffc24d,#c9e570,#56cd89,#56c7ca,#6094eb,#ac71ee,#e66ea8,#ed635b);box-shadow:0 0 0 5px #15181c,0 0 0 6px #393f47,0 8px 28px #0003}
+#disc:after,#disc:before{content:"";position:absolute;inset:50% 0 auto;height:1px;background:#191a2038}#disc:after{transform:rotate(90deg)}
+#puck{position:absolute;width:18px;height:18px;transform:translate(-50%,-50%);border:2px solid #fff;border-radius:50%;box-shadow:0 0 0 2px #1b1c22;z-index:1;background:#0002}
+.value{flex:1;display:grid;grid-template-columns:24px 1fr 24px;align-items:center;border-radius:11px;background:var(--surface);border:1px solid var(--line);text-align:center;padding:5px 2px}
+.value.active{border-color:var(--accent)}.value b{font:600 17px ui-monospace,monospace}.value button{font-size:17px;border:0;padding:3px 0;background:transparent}
+.value small{display:block;font-size:11px}
+.hint{margin:10px 0;text-align:center}.bar{margin-top:14px}.bar .primary{flex:1}
+footer{border-top:1px solid var(--line);color:#bac5d3;font-size:13px;padding:11px 18px;background:#1d2127;min-height:52px}footer.err{color:#ffc39a}footer:before{content:"";width:3px;align-self:stretch;background:currentColor;border-radius:2px}footer span{flex:1;overflow-wrap:anywhere}
+[hidden]{display:none!important}
+#ring{width:250px;height:235px;position:relative}#ring button{position:absolute;transform:translate(-50%,-50%);font-size:11px;padding:6px;color:#151619;min-width:49px;border:0}#ring .on{outline:2px solid white;outline-offset:3px}
+#center{position:absolute;inset:46% 0 auto;text-align:center;pointer-events:none}
+#grid{width:100%;height:265px;display:grid;grid-template-columns:1fr 1fr 1fr;grid-template-rows:1fr 1fr 1fr;gap:2px;background:#ffffff2a}
+#grid div{display:grid;place-items:center;background:#22272f;color:#b6c3d1;font-size:14px}
+#grid div.on{background:#4b392d;color:var(--accent)}#grid.large{height:max(280px,55vh)}
+.row>*{flex:1}.row,.stack>*{margin-top:9px}.stack button{width:100%}
+hr{border:0;border-top:1px solid var(--line);margin:18px 0}
+#simple{font:500 23px ui-monospace,monospace;text-align:center}
+code{color:#ffd0a2}.check{display:flex;gap:7px;align-items:center;font-size:13px}.check input{width:auto;accent-color:var(--accent)}
+dialog{background:#242932;color:inherit;border:1px solid #555c66;border-radius:14px;padding:20px;width:min(360px,90vw)}dialog::backdrop{background:#0008}
+#question{white-space:pre-line;overflow-wrap:anywhere;max-height:50vh;overflow:auto}
+body.contrast{--ink:white;--muted:#eee;--line:#9299a8;--accent:#ffca89;background:#07090c}
+@media(max-width:405px){nav{gap:9px}nav button{font-size:12px}.value small{font-size:10px}.value b{font-size:14px}.value{grid-template-columns:17px 1fr 17px}main{padding:13px}.modes button{font-size:11px}}
+</style>
+<header><svg width="29" height="29" viewBox="0 0 32 32" aria-hidden="true"><path d="M3 16 16 3l13 13-13 13Z" fill="none" stroke="#ffb678" stroke-width="2.5"/><path stroke="#ffb678" stroke-width="3" d="m10 18 8-8m-4 12 8-8"/></svg><strong>Huefletch</strong><div class="grow"></div><span id="connection">Unlinked</span><button id="setup">Setup</button></header>
+<nav id="tabs"></nav>
+<main>
+<section id="edit">
+<div id="modes" class="modes"></div>
+<div id="work"><label for="tool">Workspace</label><select id="tool"></select></div>
+<div id="slider"><label for="control">Develop control</label><select id="control"></select></div>
+<div id="crop"><div class="row"><select aria-label="Crop tool" id="handle"></select><button id="large">Expand grid</button></div></div>
+<div id="recipe">
+<div class="row"><select aria-label="Recipe" id="book"></select><button id="removeRecipe">Delete saved</button></div>
+<label for="brush">Mask tool</label><select id="brush"></select>
+<button style="width:100%;margin-top:8px" id="create">Create mask in Lightroom</button>
+<p>Finish and select the mask in Lightroom. Confirm the selection before applying.</p>
+<div class="row"><select aria-label="Recipe mode" id="mode"><option>Add</option><option>Replace</option></select><button id="capture">Read listed sliders</button></div>
+<label for="values">Local adjustments</label><textarea spellcheck="false" rows="4" id="values"></textarea>
+<div class="row"><select id="local" aria-label="Local control"></select><button id="insert">Add field</button></div>
+<div class="row"><input id="recipeName" placeholder="Recipe name" maxlength="48" aria-label="Recipe name"><button id="saveRecipe">Save recipe</button></div>
+</div>
+<div id="preset">
+<div class="row"><button id="refresh">Read presets</button><button id="favorite">Pin preset</button></div>
+<label for="presets">Lightroom preset</label><select id="presets"></select>
+<div class="row"><select id="pins" aria-label="Pinned preset"></select><button id="relink">Relink pin</button><button id="unpin">Unpin</button></div>
+<label class="check"><input type="checkbox" id="confirmed">I verified this preset and its Amount slider</label>
+</div>
+<div id="filters"><label for="filter">Library condition</label><select id="filter"></select><input id="named" placeholder="Exact filter preset name" maxlength="128" aria-label="Filter preset name"></div>
+<div id="remove"><label for="removal">Removal mode</label><select id="removal"></select><p>Finish the operation in Lightroom. Generative tools may use Adobe services.</p></div>
+<div id="pad" tabindex="0" role="group" aria-label="Adjustment pad. Drag or use arrow keys.">
+<div id="disc"><div id="puck"></div></div>
+<div id="ring"><b id="center"></b></div>
+<div id="grid"></div><div id="simple"></div>
+</div>
+<div id="readout" class="row"></div>
+<div id="hint" class="hint"></div>
+<div class="bar"><button id="link" class="primary">Link selection</button><button id="pick">Sample color</button><button id="reset">Reset</button><button id="apply">Apply</button></div>
+</section>
+<section id="actions" hidden><h1>Lightroom actions</h1>
+<p>Choose an action for the current Lightroom selection. Library filters preserve other active conditions.</p>
+<input type="search" id="search" placeholder="Find an action" aria-label="Find an action">
+<select size="9" id="action" style="margin:10px 0"></select>
+<div class="row"><button id="run" class="primary">Run action</button><button id="bind">Assign key</button></div>
+<label for="keys">Studio shortcuts</label><select id="keys"></select><button id="unbind" style="margin-top:7px">Remove shortcut</button>
+<p>Shortcuts are active inside this panel. Escape disconnects the current edit.</p>
+</section>
+<section id="settings" hidden><h1>Connect Lightroom Classic</h1><p>Quit Lightroom and Lumerist, then install the included plugin. Open Classic with a test catalog and select one photo in Develop.</p>
+<div class="row"><button id="install" class="primary">Install plugin</button><button id="probe">Check capabilities</button></div>
+<hr><h1>Studio preferences</h1>
+<label class="check"><input id="contrast" type="checkbox">High contrast</label>
+<label class="check"><input id="right" type="checkbox">Right button for larger steps</label>
+<label class="check"><input id="reverse" type="checkbox">Invert scrolling</label>
+<label for="speed">Drag sensitivity</label><select id="speed"><option value="8">Precise</option><option value="4">Normal</option><option value="2">Fast</option></select>
+<label for="section">Profile section</label><select id="section"><option>All</option><option>Recipes</option><option>Pins</option><option>Shortcuts</option><option>Preferences</option></select>
+<div class="row"><button id="export">Export</button><button id="import">Restore</button><button id="undo">Undo restore</button></div>
+<p>Profiles store Studio shortcuts, named recipes, preset links and preferences. Lightroom preset files stay on this Mac.</p>
+</section>
+</main>
+<footer aria-live="polite"><span id="status">Open a test photo in Develop, then link the selection.</span></footer>
+<dialog id="dialog"><div id="question"></div><div class="row"><button id="cancel">Cancel</button><button class="primary" id="yes">Continue</button></div></dialog>
+<script>
+'use strict';
+const cfg=/*CONFIG*/;
+const $=id=>document.getElementById(id), show=(id,ok)=>$(id).hidden=!ok;
+const list=(id,items,fmt=x=>x,value=x=>x)=>$(id).replaceChildren(...items.map(x=>new Option(fmt(x),value(x))));
+const note=(text,error=false)=>{$('status').textContent=text;$('status').parentElement.classList.toggle('err',error)};
+const ensure=(yes,msg)=>{if(!yes)throw Error(msg)};
+const ask=(text,action='Continue')=>new Promise(resolve=>{
+ $('question').textContent=text;$('yes').textContent=action;
+ $('dialog').onclose=()=>resolve($('dialog').returnValue==='ok');
+ $('dialog').returnValue='';$('dialog').showModal();
+});
+$('cancel').onclick=()=>$('dialog').close('cancel');$('yes').onclick=()=>$('dialog').close('ok');
+const on=(id,fn)=>$(id).onclick=()=>Promise.resolve().then(fn).catch(e=>note(e.message,true));
+const profileDefault={schema:1,recipes:[],pins:[],shortcuts:{},preferences:{contrast:false,right:true,reverse:false,speed:'4'}};
+let profile=structuredClone(profileDefault),previous=null,wait=null,tab='Grade',group='Shadows',channel=0;
+let ticket='',sequence=0,epoch=0,expires=0,queued=[0,0,0],values=[],axis=0,drag=null,amount=false,armedNew=false,bind=false;
+let presetList=[],complete=false,saveTimer,dirty=false,scroll=0;
+const tone=cfg.groups.slice(0,4),mix=cfg.groups.slice(4,8),tools=['Recipe','Preset','Filters','Remove'];
+const grade=()=>tone.includes(group),mixer=()=>mix.includes(group);
+const stepper=()=>grade()||mixer()||group==='Sliders'||group==='Crop'||group==='Preset'&&amount;
+const current=()=>cfg.controls.find(p=>p.id===$('control').value);
+const choices=()=>group==='Crop'?$('handle').value:group==='Sliders'?$('control').value:cfg.channels[channel];
+function buttons(parent,items,active,select){
+ $(parent).replaceChildren(...items.map(x=>{
+  let b=document.createElement('button');b.textContent=x;
+  b.classList.toggle('on',x===active);b.setAttribute('aria-pressed',String(x===active));b.onclick=()=>{if(!wait)select(x)};return b
+ }))
+}
+function state(){
+ const linked=!!ticket;
+ $('connection').textContent=linked?'Linked':'Unlinked';
+ $('connection').classList.toggle('live',linked);
+ $('link').textContent=linked?'Disconnect':'Link selection';
+ $('link').disabled=!!wait&&!linked;
+ $('apply').disabled=!linked||!!wait||amount;
+ $('reset').disabled=$('capture').disabled=!linked||!!wait;
+ $('confirmed').disabled=!amount;
+ $('create').disabled=!!wait||armedNew;
+ for(const k of ['tool','control','handle','book','mode','brush','presets','filter','removal','pins','values','refresh','pick','probe','install','run','relink','saveRecipe','removeRecipe','export','import','undo'])$(k).disabled=!!wait;
+}
+function release(text){
+ ++epoch;ticket='';sequence=0;expires=0;queued=[0,0,0];values=[];drag=null;scroll=0;armedNew=amount=false;
+ $('confirmed').checked=false;
+ if(text)note(text);
+ state();paint();
+}
+window.hueReply=reply=>{
+ if(!wait)return;
+ const {resolve,reject}=wait;wait=null;state();
+ if(reply.error||reply.accepted===false)reject(Error(reply.error||reply.message||'Request refused'));
+ else resolve(reply);
+};
+async function send(d){
+ ensure(!wait,'Wait for the previous request.');
+ const api=window.webkit?.messageHandlers?.huefletch;
+ ensure(api,'Open the Huefletch Mac app to connect.');
+ return new Promise((resolve,reject)=>{
+  wait={resolve,reject};state();
+  try{api.postMessage(d)}catch(e){wait=null;state();reject(e)}
+ })
+}
+async function host(req){
+ const before=epoch;
+ try{
+  const response=await send(req);
+  if(before!==epoch)return null;
+  return response;
+ }catch(e){if(epoch===before){release();note(e.message,true)}return null}
+}
+const studio=fields=>host({kind:'command',name:'studio',argument:JSON.stringify(fields)});
+async function link(create=false){
+ if(wait)return;
+ release();note('Checking the Lightroom selection…');
+ const result=await studio({op:'arm',group,...(create?{newTool:$('brush').value}:{})});
+ if(!result)return;
+ if(!result.message?.startsWith('HF5/')){note('Unexpected response. Check the plugin version.',true);return}
+ ticket=result.message.slice(4);armedNew=create;expires=Date.now()+60000;
+ note(create?'Finish the new mask in Lightroom, then choose Apply.':'Selection linked.');
+ state();paint();
+ if(grade()||mixer()||group==='Sliders')await edit({});
+}
+async function edit(data){
+ if(!ticket||wait)return;
+ const r=await studio({op:'edit',ticket,seq:++sequence,x:0,y:0,z:0,choice:choices(),...data});
+ if(!r)return;
+ expires=Date.now()+(group==='Preset'?12000:60000);
+ if(r.message.startsWith('Values/')){
+  $('values').value=JSON.stringify(JSON.parse(r.message.slice(7)),null,2);
+  $('mode').value='Replace';note('Read the selected fields. No sliders changed.');return;
+ }
+ if(group==='Recipe'||group==='Remove'){release(r.message);return}
+ if(data.preset){amount=true;state();paint()}
+ if((grade()||mixer()||group==='Sliders'||amount)&&!data.preset&&!data.reset){
+  const numbers=r.message.match(/-?\d+(?:\.\d+)?/g);values=(numbers||[]).map(Number);
+ }else if(data.reset)values=[];
+ paint();note(r.message);
+}
+function paint(){
+ const h=choices(),crop=group==='Crop',m=mixer();
+ show('pad',stepper());show('disc',grade());show('ring',m);show('grid',crop);
+ show('simple',group==='Sliders'||amount);show('readout',grade()||m||amount||group==='Sliders');
+ show('apply',tools.includes(group)||crop&&cfg.crop.indexOf(h)>10);
+ show('reset',grade()||m||group==='Sliders'||crop);show('pick',m);
+ $('apply').textContent=amount?'Applied':'Apply';
+ const a=(values[0]||0)*Math.PI/180,r=Math.min(49,(values[1]||0)/2);
+ $('puck').style.left=(50+Math.sin(a)*r)+'%';$('puck').style.top=(50-Math.cos(a)*r)+'%';
+ $('center').textContent=cfg.channels[channel];
+ $('simple').textContent=amount?'Preset amount':current()?.label||'';
+ [...$('ring').children].slice(1).forEach((el,i)=>el.classList.toggle('on',channel===i));
+ [...$('grid').children].forEach((el,i)=>el.classList.toggle('on',cfg.crop[i]===h));
+ $('hint').textContent=grade()?'Drag for hue and saturation. Scroll for luminance.':m?'Choose a color, then drag or scroll. Arrows change channels.':crop?'Drag a handle or pan the center. Scroll to zoom.':amount?'Confirm Amount, then scroll within 12 seconds.':group==='Sliders'?'Drag or scroll. Hold Shift for larger steps.':'';
+ const labels=grade()?['Hue','Saturation','Luminance']:[m?group:amount?'Amount':'Value'];
+ if($('readout').dataset.labels!==labels.join()){
+  $('readout').dataset.labels=labels.join();
+  $('readout').replaceChildren(...labels.map((label,i)=>{
+   const box=document.createElement('div');box.className='value';
+   const control=document.createElement('div');const desc=document.createElement('small');desc.textContent=label;
+   control.append(desc,document.createElement('b'));control.onclick=()=>{axis=i;paint();$('pad').focus()};
+   for(const n of [-1,1]){
+    const btn=document.createElement('button');btn.textContent=n<0?'−':'+';
+    btn.setAttribute('aria-label',(n<0?'Decrease ':'Increase ')+label);
+    btn.onclick=e=>{axis=i;increment(n,e.shiftKey);paint()};box.append(btn);
+    if(n===-1)box.append(control)
+   }return box;
+  }))
+ }
+ ;[...$('readout').children].forEach((el,i)=>{
+  el.classList.toggle('active',axis===i);
+  el.querySelector('b').textContent=Number.isFinite(values[i])?Number(values[i].toFixed(2))+(i===0&&grade()?'°':''):'—'
+ });
+}
+function select(next,sub){
+ if(wait)return;
+ tab=next;group=sub||({Grade:tone[0],Mixer:mix[0],Tools:$('tool').value})[tab]||tab;
+ axis=0;bind=false;release('Select one photo and link it before editing.');
+ buttons('tabs',['Grade','Mixer','Crop','Sliders','Tools','Actions'],tab,select);
+ show('edit',tab!=='Actions'&&tab!=='Setup');show('settings',tab==='Setup');show('actions',tab==='Actions');
+ show('modes',grade()||mixer());buttons('modes',grade()?tone:mix,group,x=>select(tab,x));
+ for(const id of tools.concat(['Crop']))show(id.toLowerCase(),group===id);
+ show('work',tab==='Tools');show('slider',tab==='Sliders');show('named',$('filter').value==='Named preset');
+ if(tab==='Actions')note('Run actions only when the correct module and photo are selected.');
+ if(tab==='Setup')note('Keep only one Huefletch companion running.');
+ if(group==='Filters')note('Switch to Library before linking a filter.');
+ if(group==='Recipe')note('Create a mask or link an existing selection.');
+ paint();window.scrollTo(0,0);
+}
+list('tool',tools);list('control',cfg.controls,p=>p.section+'   /   '+p.label,p=>p.id);
+list('handle',cfg.crop);list('filter',cfg.filters);list('removal',cfg.remove);list('brush',cfg.tools);list('local',cfg.locals);
+$('tool').onchange=()=>select('Tools');$('filter').onchange=()=>show('named',$('filter').value==='Named preset');
+$('handle').onchange=()=>{queued=[0,0,0];paint()};
+$('control').onchange=()=>{values=[];queued=[0,0,0];paint();if(ticket)edit({})};
+$('presets').onchange=()=>release('Link before applying a different preset.');
+on('setup',()=>select('Setup'));on('link',()=>ticket?release('Disconnected. Accepted edits remain in Lightroom.'):link());
+on('probe',async()=>{const r=await studio({op:'arm',group:'Diagnostics'});if(r)note(r.message)});
+on('install',async()=>note((await send({native:'install'})).message));
+on('large',()=>{$('large').textContent=$('grid').classList.toggle('large')?'Compact grid':'Expand grid'});
+on('reset',async()=>{
+ if(await ask('Reset '+(mixer()?choices()+' '+group:group==='Sliders'?current().label:group)+' in Lightroom?','Reset')){
+  await edit({reset:true,handle:'Reset'});if(ticket&&group!=='Crop')await edit({});
+ }
+});
+function move(x,y,z,fast=false){
+ if(!ticket){note('Link the current selection first.');return}
+ if(amount&&!$('confirmed').checked){note('Confirm the active Amount slider first.');return}
+ const scale=group==='Sliders'?(fast?current().coarse:current().normal):fast?5:1;
+ queued=[x,y,z].map((v,i)=>Math.min(60,Math.max(-60,queued[i]+v*scale)));
+}
+function increment(d,fast){move(grade()&&axis===0?d:0,grade()&&axis===1?d:0,grade()&&axis!==2?0:d,fast)}
+setInterval(()=>{
+ if(wait)return;
+ if(dirty&&Date.now()>=saveTimer){persist();return}
+ if(!ticket)return;
+ if(Date.now()>=expires){release('Link expired. Check the selection and relink.');return}
+ if(!queued.some(x=>Math.abs(x)>1e-6))return;
+ const limit=group==='Sliders'?Math.min(20,current().maxDelta):20;
+ let [x,y,z]=queued.map((v,i)=>{let n=Math.max(-limit,Math.min(limit,v));queued[i]-=n;return n});
+ let handle=choices();
+ if(group==='Crop'){
+  if(cfg.crop.indexOf(handle)>10)return;
+  if(z&&handle!=='Rotate'){handle='Zoom';y=z}
+ }
+ edit({x,y,z,handle,confirmed:$('confirmed').checked,presetID:$('presets').value});
+},40);
+function channelTo(i){
+ if(drag||wait)return;channel=(i+8)%8;values=[];queued=[0,0,0];paint();if(ticket)edit({});
+}
+const colors=['#fa8f81','#ffb469','#f9de72','#89e197','#6ededa','#8cbcfe','#c39aff','#f79bdc'];
+cfg.channels.forEach((name,i)=>{
+ const b=document.createElement('button'),angle=Math.PI*i/4;
+ b.textContent=name;b.style.cssText='left:'+(50+38*Math.sin(angle))+'%;top:'+(50-40*Math.cos(angle))+'%;background:'+colors[i];
+ b.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();channelTo(i)}};
+ $('ring').append(b)
+});
+cfg.crop.slice(0,9).forEach(name=>{let n=document.createElement('div');n.textContent=name;$('grid').append(n)});
+function relative(e,el){const rect=el.getBoundingClientRect();return [(e.clientX-rect.left)/rect.width-.5,(e.clientY-rect.top)/rect.height-.5]}
+$('pad').onpointerdown=e=>{
+ if(e.button!==0||!stepper())return;
+ if(mixer()){
+  const [u,v]=relative(e,$('ring'));if(Math.hypot(u,v)<.2){queued=[0,0,0];return}
+  if(wait)return;
+  channelTo(Math.round(Math.atan2(u,-v)*4/Math.PI));
+ }
+ if(group==='Crop'){
+  if(cfg.crop.indexOf(choices())>10)return;
+  if(cfg.crop.indexOf(choices())<9){
+   const [u,v]=relative(e,$('grid')),cell=n=>Math.max(0,Math.min(2,Math.floor((n+.5)*3)));
+   $('handle').selectedIndex=cell(v)*3+cell(u);queued=[0,0,0];paint()
+  }
+ }
+ drag=[e.clientX,e.clientY];$('pad').setPointerCapture(e.pointerId);$('pad').focus();
+};
+$('pad').onpointermove=e=>{
+ if(!drag||!(e.buttons&1))return;
+ const k=Number(profile.preferences.speed),x=Math.trunc((e.clientX-drag[0])/k),y=Math.trunc((e.clientY-drag[1])/k);
+ if(!x&&!y)return;drag[0]+=x*k;drag[1]+=y*k;
+ const fast=e.shiftKey||profile.preferences.right&&!!(e.buttons&2);
+ if(grade())move(x,-y,0,fast);
+ else if(group==='Crop'&&choices()!=='Rotate')move(x,y,0,fast);
+ else move(0,0,x-y,fast);
+};
+$('pad').onpointerup=$('pad').onlostpointercapture=$('pad').onpointercancel=()=>drag=null;
+$('pad').oncontextmenu=e=>{if(profile.preferences.right)e.preventDefault()};
+$('pad').addEventListener('wheel',e=>{
+ if(!ticket)return;e.preventDefault();
+ scroll+=-e.deltaY*(profile.preferences.reverse?-1:1)/(e.deltaMode?1:12);
+ let z=Math.trunc(scroll);scroll-=z;if(z)move(0,0,z,e.shiftKey||profile.preferences.right&&!!(e.buttons&2));
+},{passive:false});
+$('pad').onkeydown=e=>{
+ if(!e.key.startsWith('Arrow'))return;e.preventDefault();
+ const horizontal=['ArrowLeft','ArrowRight'].includes(e.key),d=['ArrowUp','ArrowRight'].includes(e.key)?1:-1;
+ if(horizontal&&mixer())channelTo(channel+d);
+ else if(horizontal&&grade()){axis=(axis+d+3)%3;paint()}
+ else if(group==='Crop'&&cfg.crop.indexOf(choices())<9)move(horizontal?d:0,horizontal?0:-d,0,e.shiftKey);
+ else increment(d,e.shiftKey);
+};
+function channelFor([r,g,b]){
+ const hi=Math.max(r,g,b),lo=Math.min(r,g,b),d=hi-lo;
+ if(d<.055||hi<.08||d/hi<.12)return -1;
+ const hue=60*((hi===r?(g-b)/d:hi===g?(b-r)/d+2:(r-g)/d+4)+6)%360;
+ const gaps=[0,30,60,120,180,235,275,320].map(n=>Math.min(Math.abs(hue-n),360-Math.abs(hue-n)));
+ return gaps.indexOf(Math.min(...gaps));
+}
+on('pick',async()=>{
+ const i=channelFor((await send({native:'pick'})).rgb);
+ if(i<0){note('Neutral or dark sample. Choose a color manually.');return}
+ if(await ask('Approximate display color: '+cfg.channels[i]+'. Use this mixer channel?','Select'))channelTo(i);
+});
+function safeValues(v){
+ const entries=Object.entries(v);
+ ensure(entries.length>0&&entries.length<=18&&entries.every(([k,n])=>cfg.locals.includes(k)&&Number.isFinite(n)&&Math.abs(n)<=10000),'Use 1 to 18 numeric local fields.');
+ return Object.fromEntries(entries)
+}
+function checked(obj,section='All'){
+ ensure(obj.schema===1&&(!obj.section||obj.section==='All'||obj.section===section),'Unsupported profile or wrong section.');
+ const take=k=>section==='All'||section.toLowerCase()===k;
+ const result=structuredClone(profile);
+ function text(s){return typeof s==='string'&&s.trim().length>0&&s.length<256}
+ if(take('recipes')){
+  ensure(Array.isArray(obj.recipes)&&obj.recipes.length<=100,'Too many recipes.');
+  const names=new Set(cfg.recipe);
+  result.recipes=obj.recipes.map(({name,tool,mode,values})=>{
+   ensure(text(name)&&name.length<=48&&!names.has(name)&&cfg.tools.includes(tool)&&['Add','Replace'].includes(mode),'Check the recipe name and mask tool.');
+   names.add(name);return {name,tool,mode,values:safeValues(values)};
+  })
+ }
+ if(take('pins')){
+  ensure(Array.isArray(obj.pins)&&obj.pins.length<=100,'Too many pins.');
+  result.pins=obj.pins.map(({id,name,group})=>{
+   ensure(typeof id==='string'&&/^[\w-]{1,64}$/.test(id)&&text(name)&&typeof group==='string'&&group.length<=256,'Invalid preset link.');
+   return {id,name,group};
+  });
+ }
+ if(take('shortcuts')){
+  const keys={};for(const [k,cmd] of Object.entries(obj.shortcuts)){
+   ensure(/^[A-Z0-9]$/.test(k)&&cfg.actions.includes(cmd),'The profile contains an unsupported shortcut.');keys[k]=cmd
+  }result.shortcuts=keys;
+ }
+ if(take('preferences')){
+  const {speed,reverse,right,contrast}=obj.preferences;
+  ensure(['8','4','2'].includes(speed)&&[reverse,right,contrast].every(x=>typeof x==='boolean'),'Unknown preferences.');
+  result.preferences={speed,reverse,right,contrast}
+ }
+ return result;
+}
+function save(){
+ dirty=true;saveTimer=Date.now()+250;
+}
+async function persist(){
+ dirty=false;
+ try{await send({native:'save',profile:checked(profile)})}catch(e){note('Save failed. '+e.message,true)}
+}
+function recipes(active){
+ list('book',[...cfg.recipe,...profile.recipes.map(x=>x.name)]);
+ if(active)$('book').value=active;
+ const i=$('book').selectedIndex;
+ const r=profile.recipes[i-cfg.recipe.length]||{name:'',mode:'Add',values:i===4?{local_Exposure:.2}:cfg.recipes[i],tool:cfg.tools[0]};
+ $('recipeName').value=r.name;$('values').value=JSON.stringify(r.values,null,2);
+ $('brush').value=r.tool;$('mode').value=r.mode;
+ show('removeRecipe',!!r.name)
+}
+$('book').onchange=()=>{release('Relink the mask for this recipe.');recipes($('book').value)};
+on('insert',()=>{const v=JSON.parse($('values').value);v[$('local').value]??=0;$('values').value=JSON.stringify(safeValues(v),null,2)});
+on('saveRecipe',async()=>{
+ const name=$('recipeName').value.trim(),tool=$('brush').value,mode=$('mode').value,values=safeValues(JSON.parse($('values').value));
+ const existing=profile.recipes.find(x=>x.name===name);
+ if(existing&&!await ask('Replace '+name+'?','Replace'))return;
+ profile=checked({...profile,recipes:[...profile.recipes.filter(x=>x!==existing),{name,tool,mode,values}]});
+ recipes(name);save();note('Recipe saved locally.')
+});
+on('removeRecipe',async()=>{
+ const name=$('book').value;
+ if(await ask('Delete the saved recipe '+name+'?','Delete')){
+  profile.recipes=profile.recipes.filter(x=>x.name!==name);recipes();save()
+ }
+});
+on('create',async()=>{if(await ask('Create '+$('brush').value+' on the selected photo?','Create mask'))await link(true)});
+async function submitRecipe(capture){
+ const data=safeValues(JSON.parse($('values').value));
+ if(!await ask((capture?'Read these local settings from':'Apply '+$('mode').value+' to')+' the finished mask currently selected in Lightroom?\n\n'+Object.keys(data).join(', '),capture?'Read values':'Apply to mask'))return;
+ await edit({capture,confirmed:true,values:data,mode:$('mode').value})
+}
+on('capture',()=>submitRecipe(true));
+function pins(){
+ list('pins',profile.pins,p=>((complete&&!presetList.some(x=>x.id===p.id))?'Missing · ':'')+p.name,p=>p.id);
+ $('pins').insertBefore(new Option('Choose a pin',''),$('pins').firstChild);$('pins').selectedIndex=0;
+}
+const presetTitle=p=>p.group+' / '+p.name;
+on('refresh',async()=>{
+ release('Reading Lightroom presets…');presetList=[];complete=false;list('presets',[]);
+ const r=await host({kind:'query',name:'presets'});if(!r)return;
+ ensure(Array.isArray(r.items),'Preset list unavailable.');
+ presetList=r.items;complete=!r.truncated;
+ list('presets',presetList,presetTitle,p=>p.id);$('presets').selectedIndex=-1;
+ pins();note(complete?presetList.length+' presets. Select one, then link.':'Incomplete preset list. Repair is disabled.')
+});
+$('pins').onchange=()=>{
+ release();
+ const id=$('pins').value,p=profile.pins.find(x=>x.id===id);
+ $('presets').value=id;
+ if(!p)return;
+ note($('presets').selectedIndex<0?'Select a replacement from a complete preset list, then choose Relink pin.':'Pinned preset selected. Link before applying.')
+};
+on('favorite',()=>{
+ const item=presetList.find(p=>p.id===$('presets').value);ensure(item,'Choose a preset.');
+ profile=checked({...profile,pins:[...profile.pins.filter(p=>p.id!==item.id),item]});pins();save();note('Preset pinned.')
+});
+on('unpin',()=>{profile.pins=profile.pins.filter(p=>p.id!==$('pins').value);pins();save()});
+on('relink',async()=>{
+ const old=profile.pins.find(x=>x.id===$('pins').value),p=presetList.find(x=>x.id===$('presets').value);
+ ensure(complete&&old&&p,'Select a pin and replacement from a complete preset list.');
+ if(await ask('Change this pin?\n'+presetTitle(old)+' ('+old.id+')\n→ '+presetTitle(p)+' ('+p.id+')','Relink')){
+  previous=structuredClone(profile);profile.pins=profile.pins.filter(x=>x!==old&&x.id!==p.id).concat(p);
+  pins();save();note('Pin relinked. Use Undo restore in Setup to revert.')
+ }
+});
+on('apply',async()=>{
+ if(group==='Recipe')return submitRecipe(false);
+ if(group==='Crop')return edit({handle:choices()});
+ if(group==='Filters')return edit({choice:$('filter').value,filterName:$('named').value.trim()});
+ if(group==='Remove')return edit({choice:$('removal').value});
+ if(group==='Preset'){
+  ensure($('presets').value,'Select a preset first.');
+  await edit({preset:$('presets').value})
+ }
+});
+const pretty=id=>id.replace(/([A-Z0-9])/g,' $1').replace(/^./,c=>c.toUpperCase());
+function actions(){
+ const q=$('search').value.trim().toLowerCase();
+ list('action',cfg.actions.filter(x=>pretty(x).toLowerCase().includes(q)),pretty);
+ list('keys',Object.keys(profile.shortcuts).sort(),k=>k+'   ·   '+pretty(profile.shortcuts[k]))
+}
+$('search').oninput=actions;
+async function execute(id){
+ if(wait||!cfg.actions.includes(id))return;
+ if(!await ask('Run '+pretty(id)+' on the active Lightroom selection?','Run action'))return;
+ release();const r=await host({kind:'command',name:id});if(r)note(r.message)
+}
+on('run',()=>execute($('action').value));
+on('bind',()=>{ensure($('action').value,'Choose an action.');bind=true;note('Press a letter or number to assign. Escape cancels.');$('bind').focus()});
+on('unbind',()=>{delete profile.shortcuts[$('keys').value];actions();save()});
+document.addEventListener('keydown',async e=>{
+ if($('dialog').open||e.metaKey||e.ctrlKey||e.altKey)return;
+ if(e.key==='Escape'){bind=false;release('Disconnected. Previous edits remain in Lightroom.');return}
+ if(e.repeat||/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)||wait)return;
+ const key=e.key.toUpperCase();
+ if(!/^[A-Z0-9]$/.test(key))return;
+ if(bind){
+  bind=false;
+  if(profile.shortcuts[key]&&!await ask('Replace the current '+key+' shortcut?','Replace'))return;
+  profile.shortcuts[key]=$('action').value;actions();save();note(key+' assigned.')
+ }else if(profile.shortcuts[key])execute(profile.shortcuts[key])
+});
+function refreshProfile(){
+ for(const key of ['contrast','reverse','right'])$(key).checked=profile.preferences[key];
+ $('speed').value=profile.preferences.speed;
+ document.body.classList.toggle('contrast',profile.preferences.contrast);
+ recipes();pins();actions();
+}
+for(const key of ['contrast','reverse','right','speed'])$(key).onchange=()=>{
+ profile.preferences[key]=key==='speed'?$(key).value:$(key).checked;save();
+ document.body.classList.toggle('contrast',profile.preferences.contrast);
+};
+on('export',async()=>{
+ const section=$('section').value,k=section.toLowerCase();
+ const block=section==='All'?profile:{schema:1,[k]:profile[k]};
+ await send({native:'export',profile:{...block,section,source:'Huefletch Mac Studio'}});note('Export complete.')
+});
+on('import',async()=>{
+ const section=$('section').value;
+ const candidate=checked((await send({native:'import'})).profile,section);
+ if(await ask('Replace '+section+'? The resulting profile has '+candidate.recipes.length+' recipes, '+candidate.pins.length+' pins and '+Object.keys(candidate.shortcuts).length+' shortcuts.','Restore')){
+  previous=profile;profile=candidate;refreshProfile();save();note('Profile restored. Undo is available until you quit.')
+ }
+});
+on('undo',()=>{
+ ensure(previous,'No profile change to undo.');profile=previous;previous=null;
+ refreshProfile();save();note('Previous profile restored.')
+});
+window.addEventListener('blur',()=>{drag=null;queued=[0,0,0];if(amount)release('Amount closed.')});
+refreshProfile();select('Grade');
+send({native:'load'}).then(r=>{if(r.profile){profile=checked(r.profile);refreshProfile()}}).catch(e=>note(e.message,true));
+</script></html>

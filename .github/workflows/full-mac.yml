@@ -1,0 +1,42 @@
+name: Huefletch full SwiftUI Mac build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, 'huefletch-build/**']
+
+permissions:
+  contents: read
+
+jobs:
+  universal:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Record Apple tools
+        run: |
+          xcodebuild -version
+          swift --version
+          xcrun --sdk macosx --show-sdk-version
+      - name: Build the SwiftUI app with keyboard monitoring
+        env:
+          HUEFLETCH_SIGN_IDENTITY: '-'
+          HUEFLETCH_BUILD_NUMBER: ${{ github.run_number }}
+        run: zsh Scripts/build-macos-app.sh --universal --output "$PWD/build/full-mac"
+      - name: Test the Swift keyboard engine and bridge
+        run: swift test --filter 'KeyEngine|ProtocolTests|ScrollStepAccumulatorTests|Keymap|MessageTests|KeyChordTests|KeyNameTests|IntentCoalescerTests|LightroomShortcutsTests|LightroomLanguageTests|ImportWindowRuleTests|LayoutCharactersTests'
+      - name: Verify, package and recheck the full application
+        shell: bash
+        run: bash Scripts/package-full-mac.sh
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Huefletch-Full-Mac-Universal
+          path: |
+            build/download/Huefletch-Full-Mac-Universal.zip
+            build/download/SHA256SUMS.txt
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
