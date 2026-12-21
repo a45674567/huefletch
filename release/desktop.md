@@ -1,3 +1,10 @@
+## What changed in Preview 4
+
+- **Mac** — Open Studio directly from the main toolbar. Check the Lightroom connection and toggle Shortcuts alongside it. The setup checklist shows your progress.
+- **Windows** — Studio now follows the selected theme, shows the link state beside the workspace name and uses a continuous wheel for grading. Use Disconnect to end an editing session.
+- **Mac and Linux** — Studio follows light and dark appearance. Workspace icons keep their text labels, selected controls report their state, and grading controls stack in narrow windows.
+- **Linux** — Find preset sliders under Tone or Presence and color. Checked adjustments are included in the exported XMP file.
+
 ## Choose a download
 
 | Platform | Package |
@@ -16,7 +23,7 @@ Quit Lightroom Classic and other shortcut handlers first. Windows installers inc
 
 ### Linux
 
-Use the XMP editor offline to create Develop presets with 11 keyboard-adjustable controls. The live Studio tabs require an existing Mac or Windows installation of Lightroom Classic and a secure tunnel. Keyboard input stays inside the focused Linux panel. [Linux installation and connection guide](https://github.com/a45674567/huefletch/blob/v0.10.0-preview.3/Linux/README.md).
+Use the XMP editor offline to create Develop presets with 11 keyboard-adjustable controls. The live Studio tabs require an existing Mac or Windows installation of Lightroom Classic and a secure tunnel. Keyboard input stays inside the focused Linux panel. [Linux installation and connection guide](https://github.com/a45674567/huefletch/blob/v0.10.0-preview.4/Linux/README.md).
 
 ### Preview limitations
 

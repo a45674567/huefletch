@@ -21,8 +21,11 @@ enum OnboardingSnapshots {
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let store = CommandStore()
         if ProcessInfo.processInfo.environment["HUEFLETCH_SETUP_ONLY"] == "1" {
-            captureSetup(store, name: "setup-light", to: directory, scheme: .light)
-            captureSetup(store, name: "setup-dark", to: directory, scheme: .dark)
+            capture(OnboardingView(store: store), width: 620, name: "setup-light", to: directory, scheme: .light)
+            capture(OnboardingView(store: store), width: 620, name: "setup-dark", to: directory, scheme: .dark)
+            let develop = MainWindowSnapshot(store: store, section: .develop)
+            capture(develop, width: 960, name: "develop-light", to: directory, scheme: .light)
+            capture(develop, width: 960, name: "develop-dark", to: directory, scheme: .dark)
             save(StatusMenu(store: store), name: "status-menu", to: directory)
             return
         }
@@ -147,14 +150,14 @@ enum OnboardingSnapshots {
 
     // ImageRenderer replaces native AppKit buttons with warning glyphs.
     // Render the hosting view in a real, offscreen window for the setup check.
-    private static func captureSetup(_ store: CommandStore, name: String, to directory: URL, scheme: ColorScheme) {
-        let root = OnboardingView(store: store)
+    private static func capture(_ view: some View, width: CGFloat, name: String, to directory: URL, scheme: ColorScheme) {
+        let root = view
             .environment(\.colorScheme, scheme)
             .environment(\.isSnapshotRendering, true)
-            .frame(width: 620)
+            .frame(width: width)
             .fixedSize(horizontal: false, vertical: true)
         let host = NSHostingView(rootView: root)
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 620, height: 530),
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: width, height: 530),
                               styleMask: .borderless, backing: .buffered, defer: false)
         window.appearance = NSAppearance(named: scheme == .dark ? .darkAqua : .aqua)
         window.contentView = host

@@ -34,7 +34,7 @@ jobs:
           export HUEFLETCH_RENDER_SETUP="$PWD/build/setup"
           export HUEFLETCH_SETUP_ONLY=1
           build/full-mac/Huefletch.app/Contents/MacOS/HuefletchApp
-          for screen in setup-light setup-dark status-menu; do
+          for screen in setup-light setup-dark develop-light develop-dark status-menu; do
             test -s "build/setup/$screen.png"
             sips -g pixelWidth -g pixelHeight "build/setup/$screen.png"
           done

@@ -21,14 +21,32 @@ def render():
     keys = json.loads((root/'Shared/fixtures/standard-layout.json').read_text())['develop']['dial']
     extra = (here/'presets.js').read_text().replace('/*KEYS*/', json.dumps({k: keys[k] for k in FIELDS}))
     css = """
-    nav {flex-wrap:wrap; gap:0 14px}
-    .rail {display:grid;grid-template-columns:18px 24px 92px 1fr 49px;align-items:center;gap:6px;padding:4px 2px;border-bottom:1px solid var(--line)}
-    .rail label{margin:0;font-size:13px}.rail input{accent-color:var(--accent);padding:0}
-    .rail output{text-align:right;font:14px monospace}
-    .rail kbd{padding:2px 4px;text-align:center;border:1px solid var(--line);border-radius:4px;background:var(--surface)}
-    .held kbd,.included output,.included label{color:var(--accent)}
-    .held{background:#433526}
-    footer{position:sticky;bottom:0;z-index:4}
+    .preset-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+    .preset-head h1{flex:1;margin:0;font-size:18px}
+    .preset-name{display:flex;gap:10px;align-items:center;margin:12px 0}
+    .preset-name input{flex:1}
+    .preset-name label{margin:0;color:var(--ink);font-size:13px}
+    .controls{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:0 10px}
+    #rails h2{font-size:13px;margin:14px 2px 6px}
+    #rails h2:first-child{margin-top:0}
+    .rail{display:grid;grid-template-columns:18px 24px 86px minmax(0,1fr) 46px;align-items:center;gap:6px;padding:5px 0;min-height:34px}
+    .rail+.rail{border-top:1px solid var(--line)}
+    .rail label{margin:0;font-size:13px}
+    .rail input{padding:0;margin:0}
+    .rail input[type=range]{accent-color:var(--muted)}
+    .included input[type=range],.held input[type=range]{accent-color:var(--accent)}
+    .rail input[type=checkbox]{width:16px;height:16px}
+    .rail output{text-align:end;font-variant-numeric:tabular-nums;font-weight:550}
+    .rail kbd{padding:1px 3px;text-align:center;border:1px solid var(--line);border-radius:5px;background:var(--canvas);font:500 12px/18px ui-monospace,monospace}
+    .held kbd{background:var(--accent);color:var(--on-accent)}
+    .included output{color:var(--accent)}
+    .included label{color:var(--ink);font-weight:600}
+    .held{background:var(--wash)}
+    @media(max-width:470px){
+      .rail{gap:4px;grid-template-columns:16px 21px 77px minmax(0,1fr) 38px}
+      .rail label{font-size:12px}
+      .preset-head h1{font-size:16px}
+    }
     """
     def replace(old, new):
         nonlocal page
@@ -38,7 +56,7 @@ def render():
     replace('<main>', '<main>'+(here/'presets.html').read_text())
     replace("buttons('tabs',['Grade'", "buttons('tabs',['XMP','Grade'")
     replace("show('edit',tab!=='Actions'", """dropDial();show('maker',tab==='XMP');
- if(tab==='XMP')note('Offline preset editor. Use Setup for a remote Lightroom connection.');
+ if(tab==='XMP')note('Only checked adjustments are saved. Use Setup to connect to Lightroom.');
  show('edit',tab!=='XMP'&&tab!=='Actions'""")
     replace("refreshProfile();select('Grade');", extra+"\nrefreshProfile();select('XMP');")
     replace("if(e.key==='Escape'){bind=false;", "if(e.key==='Escape'&&tab==='XMP'){dropDial();return} if(e.key==='Escape'){bind=false;")

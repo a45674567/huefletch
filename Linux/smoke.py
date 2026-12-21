@@ -33,7 +33,18 @@ def check(view, result, phase):
             w = app.window.get_window()
             shot = Gdk.pixbuf_get_from_window(w, 0, 0, w.get_width(), w.get_height())
             shot.savev('setup.png', 'png', [], [])
-            evaluate("select('Grade');document.getElementById('link').click();tab", 'studio')
+            app.window.resize(385, 510)
+            GLib.timeout_add(450, evaluate, """
+              const gradeButton = document.querySelectorAll('#tabs button')[1];
+              gradeButton.focus();
+              gradeButton.click();
+              [tab,document.activeElement.getAttribute('aria-pressed'),
+               document.documentElement.scrollWidth <= window.innerWidth,
+               document.querySelectorAll('#readout button.axis').length].join('/')
+            """, 'narrow')
+        elif phase == 'narrow':
+            assert value == 'Grade/true/true/3', value
+            evaluate("document.getElementById('link').click();tab", 'studio')
         elif phase == 'studio':
             assert value == 'Grade'
             GLib.timeout_add(500, evaluate,"document.getElementById('status').textContent",'disconnected')

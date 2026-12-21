@@ -31,15 +31,11 @@ struct ContentView: View {
             }
             .scrollContentBackground(.hidden)
         }
-        // The header row lives in the window toolbar: the title bar becomes
-        // 52 pt tall, the traffic lights sit centred beside the wordmark and
-        // pills, and clicks and window dragging work natively. The toolbar's
-        // own background is hidden, so the Synth surface runs to the top edge.
         .overlay(alignment: .top) {
             Rectangle().fill(Synth.gridLine).frame(height: 1).accessibilityHidden(true)
         }
         .toolbar { HeaderToolbar(store: store) }
-        .toolbarBackground(.hidden, for: .windowToolbar)
+        .toolbarBackground(Synth.isFlat ? .automatic : .hidden, for: .windowToolbar)
         .navigationTitle("")
         .background(SynthBackground())
         .background(SynthWindowChrome(onConfigure: { MainWindow.window = $0 }))
@@ -82,45 +78,20 @@ struct ContentView: View {
     }
 }
 
-/// Header row in the title bar: wordmark on the left; Lightroom state and the
-/// shortcut switch on the right. On macOS 26+ the items lose the shared glass
-/// background so they read as part of the Synth surface.
+/// Keep the editing panel and shortcut controls accessible from every section.
 private struct HeaderToolbar: ToolbarContent {
     let store: CommandStore
 
     var body: some ToolbarContent {
-        // The macOS 26 SDK APIs need Xcode 26+ to compile; older toolchains
-        // (Xcode 16) build the plain variant, which every macOS 14+ runs.
-        #if compiler(>=6.2)
-        if #available(macOS 26, *) {
-            ToolbarItem(placement: .navigation) { Wordmark() }
-                .sharedBackgroundVisibility(.hidden)
-            ToolbarSpacer(.flexible)
-            ToolbarItem(placement: .primaryAction) { HeaderStatus(store: store) }
-                .sharedBackgroundVisibility(.hidden)
-        } else {
-            ToolbarItem(placement: .navigation) { Wordmark() }
-            ToolbarItem(placement: .primaryAction) { HeaderStatus(store: store) }
-        }
-        #else
         ToolbarItem(placement: .navigation) { Wordmark() }
         ToolbarItem(placement: .primaryAction) { HeaderStatus(store: store) }
-        #endif
     }
 }
 
 private struct Wordmark: View {
     var body: some View {
         if Synth.isFlat {
-            // Galerist: Outfit semibold, and a full stop in the live colour.
-            (Text("Huefletch") + Text(".").foregroundStyle(Synth.live))
-                .font(SynthFont.font(.display, size: 17, weight: .semibold))
-                .tracking(-0.34)
-                .foregroundStyle(Synth.ice)
-                .fixedSize()
-                .padding(.leading, 6)
-                .accessibilityLabel("Huefletch")
-                .accessibilityAddTraits(.isHeader)
+            Text("Huefletch").font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
         } else {
             neon
         }
@@ -151,6 +122,13 @@ private struct HeaderStatus: View {
             } else {
                 StatusPill(text: "Lightroom · waiting", systemImage: "hourglass", tone: .waiting)
             }
+            Button {
+                store.studio.open(store)
+            } label: {
+                Label("Studio", systemImage: "circle.hexagongrid")
+                    .labelStyle(.titleAndIcon)
+            }
+            .help("Open the floating Studio panel")
             ShortcutSwitch(store: store)
         }
         .fixedSize()
@@ -158,64 +136,39 @@ private struct HeaderStatus: View {
     }
 }
 
-/// Galerist: "Lightroom · linked" with the live dot, or muted "waiting".
 private struct LinkState: View {
     let isLinked: Bool
 
     var body: some View {
-        HStack(spacing: Synth.Space.s) {
-            if isLinked {
-                Circle().fill(Synth.live).frame(width: 7, height: 7).accessibilityHidden(true)
-            }
-            Text(isLinked ? "Lightroom · linked" : "Lightroom · waiting")
-        }
-        .font(SynthFont.font(.mono, size: 11, weight: .medium))
-        .tracking(1.8)
-        .textCase(.uppercase)
-        .foregroundStyle(isLinked ? Synth.ice : Synth.steel)
-        .padding(.horizontal, 12)
-        .frame(height: 28)
-        .overlay(Rectangle().strokeBorder(Synth.gridLine, lineWidth: 1))
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(isLinked ? "Lightroom linked" : "Waiting for Lightroom")
+        Label(isLinked ? "Lightroom connected" : "Waiting for Lightroom",
+              systemImage: isLinked ? "checkmark.circle.fill" : "clock")
+            .labelStyle(.titleAndIcon)
+            .font(.callout)
+            .foregroundStyle(isLinked ? Color.primary : Color.secondary)
+            .accessibilityElement(children: .combine)
     }
 }
 
-/// "SHORTCUTS [ON]" switch: magenta when active, amber while macOS permission is pending.
 private struct ShortcutSwitch: View {
     let store: CommandStore
 
     var body: some View {
-        if Synth.isFlat {
-            flat
-        } else {
+        if !Synth.isFlat {
             neon
+        } else if store.isWaitingForPermission {
+            Button("Cancel Shortcut Setup") { store.toggleShortcuts() }
+                .help("Waiting for Accessibility permission")
+        } else {
+            Toggle("Shortcuts", isOn: Binding(
+                get: { store.shortcutsAreEnabled },
+                set: { enabled in
+                    if store.shortcutsAreEnabled != enabled { store.toggleShortcuts() }
+                }
+            ))
+            .toggleStyle(.switch)
+            .tint(Color.accentColor)
+            .help("Turn Lightroom keyboard and scroll shortcuts on or off")
         }
-    }
-
-    /// Galerist: "SHORTCUTS" in grey beside the square switch.
-    private var flat: some View {
-        let on = store.shortcutsAreEnabled
-        let waiting = store.isWaitingForPermission
-        return Button {
-            store.toggleShortcuts()
-        } label: {
-            HStack(spacing: 10) {
-                Text(waiting ? "Shortcuts · waiting" : "Shortcuts")
-                    .font(SynthFont.font(.mono, size: 11, weight: .medium))
-                    .tracking(1.8)
-                    .textCase(.uppercase)
-                    .foregroundStyle(Synth.steel)
-                FlatSwitch(isOn: on, isPending: waiting)
-            }
-            .frame(height: 28)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .themedTooltip(on ? "Turn keyboard + scroll shortcuts off" : "Turn keyboard + scroll shortcuts on")
-        .accessibilityLabel("Shortcuts")
-        .accessibilityValue(on ? "On" : waiting ? "Waiting for permission" : "Off")
-        .accessibilityAddTraits(.isToggle)
     }
 
     @ViewBuilder
@@ -256,10 +209,7 @@ private struct ShortcutSwitch: View {
     }
 }
 
-/// Uppercase tabs. Module pages on the left of the divider, settings on the
-/// right. Miami: the current one is outlined in teal. Galerist: mono small
-/// caps with their SF Symbols on the header band; the current one is ink
-/// with a 2 pt underline.
+/// Separate Lightroom modules from app preferences.
 private struct SectionTabs: View {
     @Binding var selection: MainSection
 
@@ -272,23 +222,16 @@ private struct SectionTabs: View {
     }
 
     private var flat: some View {
-        HStack(alignment: .center, spacing: 26) {
+        HStack(spacing: 6) {
             ForEach(MainSection.allCases.filter(\.isModulePage)) { flatTab($0) }
-            Rectangle()
-                .fill(Synth.gridLine)
-                .frame(width: 1, height: 18)
-                .accessibilityHidden(true)
+            Divider().frame(height: 18).padding(.horizontal, 6)
             ForEach(MainSection.allCases.filter { !$0.isModulePage }) { flatTab($0) }
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 32)
-        .frame(height: 46)
-        // Under the tabs, so the current tab's underline covers it.
-        .background(alignment: .bottom) {
-            Rectangle().fill(Synth.gridLine).frame(height: 1).accessibilityHidden(true)
-        }
-        // The band runs up behind the header row in the title bar.
-        .background(Synth.chrome.ignoresSafeArea(edges: .top).accessibilityHidden(true))
+        .padding(.horizontal, 16)
+        .frame(height: 48)
+        .background(Color(nsColor: .windowBackgroundColor))
+        .overlay(alignment: .bottom) { Divider() }
     }
 
     private func flatTab(_ section: MainSection) -> some View {
@@ -296,26 +239,23 @@ private struct SectionTabs: View {
         return Button {
             selection = section
         } label: {
-            HStack(spacing: 7) {
-                Image(systemName: section.systemImage)
-                    .font(.system(size: 11.5, weight: .medium))
-                    .accessibilityHidden(true)
-                Text(section.title)
-                    .font(SynthFont.font(.mono, size: 11, weight: .medium))
-                    .tracking(1.8)
-                    .textCase(.uppercase)
-                    .lineLimit(1)
-                    .fixedSize()
+            HStack(spacing: 6) {
+                Image(systemName: section.systemImage).accessibilityHidden(true)
+                Text(section.title).lineLimit(1)
             }
-            .foregroundStyle(selected ? Synth.ice : Synth.steel)
-            .frame(maxHeight: .infinity)
-            .overlay(alignment: .bottom) {
-                Rectangle().fill(selected ? Synth.magenta : Color.clear).frame(height: 2)
+            .font(.body.weight(selected ? .semibold : .regular))
+            .padding(.horizontal, 10)
+            .frame(minHeight: 30)
+            .foregroundStyle(selected ? Color.primary : Color.secondary)
+            .background {
+                if selected {
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(Color.accentColor.opacity(0.14))
+                }
             }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(section.title)
         .accessibilityAddTraits(selected ? [.isSelected] : [])
     }
 

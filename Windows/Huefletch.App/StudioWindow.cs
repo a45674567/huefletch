@@ -1,6 +1,8 @@
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Automation;
+using Huefletch.App.Design;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -14,14 +16,16 @@ internal sealed class StudioWindow : Window
     private readonly AppController app;
     private readonly StudioSession session = new();
     private readonly StackPanel stack = new() { Margin = new Thickness(18) };
+    private readonly TextBlock connection = new() { FontSize=12, VerticalAlignment=VerticalAlignment.Center };
+    private readonly TextBlock workspace = new() { FontWeight=FontWeights.SemiBold, FontSize=20 };
     private readonly ComboBox group = new(), choice = new(), tool = new(), mode = new();
-    private readonly TextBlock status = new() { TextWrapping = TextWrapping.Wrap, FontSize=15 };
+    private readonly TextBlock status = new() { TextWrapping = TextWrapping.Wrap, FontSize=13 };
     private readonly TextBlock hint = new() { TextWrapping=TextWrapping.Wrap };
     private readonly TextBox recipe = new() { TextWrapping=TextWrapping.Wrap, MaxLength=1024 };
     private readonly Canvas pad = new() { Width=258, Height=180, Background=Brushes.Transparent, Focusable=true };
     private readonly DispatcherTimer timer = new() { Interval=TimeSpan.FromMilliseconds(40) };
     private readonly Button link,apply,newMask,refresh,capture;
-    private readonly CheckBox verified=new() {Content="I verified the active preset and Amount slider",Foreground=Brushes.WhiteSmoke};
+    private readonly CheckBox verified=new() {Content="I verified the active preset and Amount slider"};
     private readonly TextBox named=new() {MaxLength=128,ToolTip="Exact Lightroom filter preset name"};
     private readonly string[] quick = ["D","F","G","J","H","S","L","B","C","M","P","I","R"];
     private Point? drag;
@@ -41,11 +45,33 @@ internal sealed class StudioWindow : Window
         Title="Huefletch Studio";
         Topmost=true;
         Width=384; Height=640; MinWidth=350; MinHeight=400;
-        Background=new SolidColorBrush(Color.FromRgb(20,42,45));
-        Foreground=Brushes.WhiteSmoke;
+        FontSize=13;
+        UseLayoutRounding=true;
+        SourceInitialized+=(_,_)=>Theme.ApplyTitleBar(this);
+        SetResourceReference(BackgroundProperty, "Synth.Abyss");
+        stack.SetResourceReference(TextBlock.ForegroundProperty, "Synth.Body");
         Content=new ScrollViewer { Content=stack, VerticalScrollBarVisibility=ScrollBarVisibility.Auto };
-        Add(new TextBlock {Text="Huefletch Studio",FontWeight=FontWeights.SemiBold,FontSize=24});
-        Add(group); Add(hint); Add(choice);
+        var header=new DockPanel();
+        DockPanel.SetDock(connection,Dock.Right);
+        header.Children.Add(connection);
+        header.Children.Add(workspace);
+        Add(header);
+        AutomationProperties.SetName(group,"Workspace");
+        AutomationProperties.SetName(choice,"Selection");
+        AutomationProperties.SetName(tool,"Mask tool");
+        AutomationProperties.SetName(mode,"Recipe mode");
+        AutomationProperties.SetName(recipe,"Local adjustments");
+        AutomationProperties.SetName(named,"Filter preset name");
+        AutomationProperties.SetLiveSetting(status, System.Windows.Automation.AutomationLiveSetting.Polite);
+        foreach(var box in new Control[] { group,choice,tool,mode,recipe,named }) {
+            box.MinHeight=32;
+            box.Padding=new Thickness(8,5,8,5);
+            box.VerticalContentAlignment=VerticalAlignment.Center;
+            box.SetResourceReference(ForegroundProperty,SystemColors.WindowTextBrushKey);
+            box.SetResourceReference(BackgroundProperty,SystemColors.WindowBrushKey);
+        }
+        verified.SetResourceReference(ForegroundProperty,"Synth.Body");
+        Add(group); Add(choice);
         refresh=Button("Refresh Lightroom presets",app.RequestPresets);
         Add(verified); Add(named);
         tool.ItemsSource=StudioData.Tools; tool.SelectedIndex=0;
@@ -56,10 +82,25 @@ internal sealed class StudioWindow : Window
         });
         mode.ItemsSource=new[]{"Add","Replace"}; mode.SelectedIndex=0;
         Add(mode); Add(recipe);
-        link=Button("Link current selection",()=>{Reset(""); Post(null);});
-        Add(pad);
+        var surface = new Border { CornerRadius=new CornerRadius(12), Padding=new Thickness(0,16,0,16),
+            BorderThickness=new Thickness(1), Child=pad };
+        surface.SetResourceReference(Border.BackgroundProperty,"Synth.Panel");
+        surface.SetResourceReference(Border.BorderBrushProperty,"Synth.GridLine");
+        surface.SetBinding(VisibilityProperty,new System.Windows.Data.Binding("Visibility") { Source=pad });
+        Add(surface);
+        hint.SetResourceReference(TextBlock.ForegroundProperty,"Synth.Steel");
+        hint.LineHeight=19;
+        Add(hint);
+        link=Button("Link selection",()=>{
+            if(session.Ready){Reset("Disconnected. Previous edits remain in Lightroom.");return;}
+            Reset(""); Post(null);
+        });
+        link.SetResourceReference(BackgroundProperty,"Synth.Teal");
+        link.SetResourceReference(ForegroundProperty,"Synth.OnTeal");
         capture=Button("Read listed mask values",()=>Apply(true));
         apply=Button("Apply",()=>Apply(false));
+        status.SetResourceReference(TextBlock.ForegroundProperty,"Synth.Body");
+        status.LineHeight=19;
         Add(status);
         var profiles=Button("Profile tools…",()=>ProfileTools.ShowFor(app));
         profiles.ToolTip="Selective backup, restore and preset repair";
@@ -130,7 +171,12 @@ internal sealed class StudioWindow : Window
     private void Add(FrameworkElement view) { view.Margin=new Thickness(0,5,0,5);stack.Children.Add(view); }
     private Button Button(string text,Action action)
     {
-        var button=new Button {Content=text,Padding=new Thickness(6)};
+        var button=new Button {Content=text,Padding=new Thickness(10,7,10,7),MinHeight=34,
+            FontWeight=FontWeights.SemiBold,BorderThickness=new Thickness(1)};
+        button.SetResourceReference(BackgroundProperty,"Synth.PanelRaised");
+        button.SetResourceReference(ForegroundProperty,"Synth.Body");
+        button.SetResourceReference(BorderBrushProperty,"Synth.Outline");
+        button.SetResourceReference(TemplateProperty, "Studio.Action");
         button.Click+=(_,_)=>action();Add(button);return button;
     }
     private static Visibility VisibleIf(bool visible)=>visible?Visibility.Visible:Visibility.Collapsed;
@@ -142,13 +188,15 @@ internal sealed class StudioWindow : Window
     }
     private void Configure()
     {
-        Reset("Link the current selection to begin");
+        workspace.Text=Index<4?"Color grading":mixer?"Color mixer":Group;
+        AutomationProperties.SetName(pad,workspace.Text+" adjustment pad");
+        Reset(Group=="Diagnostics"?"Ready to check Lightroom.":"Select one photo in Lightroom, then link it.");
         choice.ItemsSource=Group switch {
             "Crop"=>StudioData.Crop,"Filters"=>StudioData.Filters,"Remove"=>StudioData.Remove,"Recipe"=>StudioData.Recipe,
             _=>StudioData.Channels };
         choice.SelectedIndex=0;
         choice.Visibility=VisibleIf(Index>=4 && Group!="Diagnostics");
-        link.Content=Group=="Diagnostics"?"Check Lightroom capabilities":"Link current selection";
+
         apply.Visibility=VisibleIf(Index>=8 && Group!="Diagnostics");
         refresh.Visibility=verified.Visibility=VisibleIf(Group=="Preset");
         capture.Visibility=VisibleIf(Group=="Recipe");
@@ -156,7 +204,7 @@ internal sealed class StudioWindow : Window
         tool.Visibility=newMask.Visibility=mode.Visibility=recipe.Visibility=VisibleIf(Group=="Recipe");
         pad.Visibility=VisibleIf(Index<=8 || Group=="Preset");
         if(Group=="Preset"){Presets();app.RequestPresets();}
-        hint.Text=Index<4?"Drag for hue and saturation. Scroll for luminance. Shift or right button takes larger steps."
+        hint.Text=Index<4?"Drag to change hue and saturation. Scroll for luminance. Hold Shift for larger steps."
             :mixer?"Pick a color, then drag or scroll. Left and right arrows select channels."
             :Group switch {
              "Diagnostics"=>"Read available controls for this selection. No changes will be made.",
@@ -172,19 +220,54 @@ internal sealed class StudioWindow : Window
         pad.Children.Clear();
         if(Group=="Crop"){
             for(int i=0;i<9;i++){
-                var cell=new Border {Width=84,Height=58,Background=i==choice.SelectedIndex?Brushes.Teal:Brushes.DarkSlateGray,Child=new TextBlock { Text=StudioData.Crop[i], HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center }};
+                var active=i==choice.SelectedIndex;
+                var text=new TextBlock { Text=StudioData.Crop[i],HorizontalAlignment=HorizontalAlignment.Center,
+                    VerticalAlignment=VerticalAlignment.Center,FontWeight=active?FontWeights.Bold:FontWeights.Normal };
+                var cell=new Border {Width=84,Height=58,CornerRadius=new CornerRadius(6),Child=text};
+                cell.SetResourceReference(Border.BackgroundProperty,active?"Synth.Teal":"Synth.PanelRaised");
+                text.SetResourceReference(TextBlock.ForegroundProperty,active?"Synth.OnTeal":"Synth.Body");
                 Canvas.SetLeft(cell,i%3*86);Canvas.SetTop(cell,i/3*60);pad.Children.Add(cell);
             }
             return;
         }
-        Brush[] colors=[Brushes.Crimson,Brushes.Orange,Brushes.Yellow,Brushes.LimeGreen,Brushes.Turquoise,Brushes.RoyalBlue,Brushes.MediumPurple,Brushes.HotPink];
-        for(int i=0;i<8;i++){
-            var dot=new System.Windows.Shapes.Ellipse{Width=40,Height=40,Fill=colors[i],Stroke=Brushes.White,StrokeThickness=mixer&&choice.SelectedIndex==i?4:0};
-            Canvas.SetLeft(dot,109+Math.Cos(i*Math.PI/4)*69);Canvas.SetTop(dot,70+Math.Sin(i*Math.PI/4)*69);pad.Children.Add(dot);
+        // Match the mixer hit sectors. Grading uses a continuous spectrum instead.
+        if(Index<4){
+            var wheel=new System.Windows.Shapes.Ellipse{ Width=176, Height=176, Fill=Spectrum.Value };
+            Canvas.SetLeft(wheel,41);Canvas.SetTop(wheel,2);pad.Children.Add(wheel);
+        } else if(mixer){
+            Brush[] colors=[Brushes.Crimson,Brushes.Orange,Brushes.Gold,Brushes.LimeGreen,Brushes.Turquoise,Brushes.RoyalBlue,Brushes.MediumPurple,Brushes.HotPink];
+            for(int i=0;i<8;i++){
+                var dot=new System.Windows.Shapes.Ellipse{Width=38,Height=38,Fill=colors[i],
+                    StrokeThickness=choice.SelectedIndex==i?3:0,ToolTip=StudioData.Channels[i]};
+                dot.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty,"Synth.Ice");
+                Canvas.SetLeft(dot,110+Math.Cos(i*Math.PI/4)*69);Canvas.SetTop(dot,71+Math.Sin(i*Math.PI/4)*69);pad.Children.Add(dot);
+            }
         }
-        var label=new TextBlock { Text=mixer?Choice:Group=="Preset"?"Amount":"Hue × Sat",Width=100,TextAlignment=TextAlignment.Center };
-        Canvas.SetLeft(label,79);Canvas.SetTop(label,80);pad.Children.Add(label);
+        var label=new TextBlock { Text=mixer?Choice:Group=="Preset"?"Amount":"Hue × Sat",
+            FontWeight=FontWeights.SemiBold,Width=94,TextAlignment=TextAlignment.Center };
+        label.SetResourceReference(TextBlock.ForegroundProperty,"Synth.Ice");
+        Canvas.SetLeft(label,82);Canvas.SetTop(label,81);pad.Children.Add(label);
     }
+
+    private static readonly Lazy<Brush> Spectrum = new(() => {
+        const int size=512;
+        var pixels=new byte[size*size*4];
+        for(int y=0;y<size;y++)for(int x=0;x<size;x++){
+            double dx=x-255.5,dy=y-255.5;
+            double radius=Math.Sqrt(dx*dx+dy*dy);
+            if(radius<151)continue;
+            double hue=Math.Atan2(dx,-dy);
+            int i=4*(y*size+x);
+            for(int c=0;c<3;c++)
+                pixels[i+c]=(byte)(172+76*Math.Cos(hue+(c+1)*Math.PI*2/3));
+            pixels[i+3]=(byte)Math.Min(255,(radius-151)*128);
+        }
+        var image=System.Windows.Media.Imaging.BitmapSource.Create(size,size,96,96,PixelFormats.Bgra32,null,pixels,size*4);
+        var brush=new ImageBrush(image);
+        brush.Freeze();
+        return brush;
+    });
+
     private void Reset(string text)
     {
         x=y=z=0;amountActive=false;verified.IsChecked=false;session.Cancel(text);status.Text=text;Controls();
@@ -227,6 +310,8 @@ internal sealed class StudioWindow : Window
         capture.IsEnabled=session.Ready&&!session.Busy;
         verified.IsEnabled=amountActive&&!session.Busy;
         link.IsEnabled=!session.Busy;
+        connection.Text=session.Ready?"Linked":session.Busy?"Checking…":"Unlinked";
+        link.Content=session.Ready?"Disconnect":Group=="Diagnostics"?"Check Lightroom capabilities":"Link selection";
     }
     private void Tick()
     {

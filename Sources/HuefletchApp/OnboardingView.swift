@@ -47,11 +47,16 @@ struct OnboardingView: View {
                     .font(.largeTitle).foregroundStyle(Color.accentColor).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Set up Huefletch").font(.title.bold()).accessibilityAddTraits(.isHeader)
-                    Text("Control Lightroom Classic with your keyboard and scroll wheel.")
+                    Text("Use shortcuts and scrolling in Lightroom Classic.")
                         .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer()
-                Text("\(progress) of 4").monospacedDigit()
+                VStack(alignment: .trailing, spacing: 6) {
+                    Text("\(progress) of 4").monospacedDigit().font(.callout)
+                    ProgressView(value: Double(progress), total: 4)
+                        .progressViewStyle(.linear).frame(width: 88)
+                }
+                    .accessibilityElement(children: .ignore)
                     .accessibilityLabel("\(progress) of 4 steps complete")
             }.padding(20)
             Divider()
@@ -88,19 +93,22 @@ struct OnboardingView: View {
     }
 
     private var steps: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 0) {
             step(1, "Install the plug-in", installer.isReady, pluginDetail) { pluginActions }
             if case .failed(let message) = installer.phase {
                 Label(message, systemImage: "exclamationmark.triangle").textSelection(.enabled)
             } else if case .working(let message) = installer.phase {
                 HStack { ProgressView().controlSize(.small); Text(message) }
             }
+            Divider().padding(.leading, 46)
             step(2, "Connect Lightroom Classic", store.isConnected, lightroomDetail) { lightroomActions }
-            step(3, "Accessibility access", accessibilityGranted,
+            Divider().padding(.leading, 46)
+            step(3, "Allow keyboard control", accessibilityGranted,
                  accessibilityGranted ? "Huefletch can use shortcuts while Lightroom is in front." :
-                 "Huefletch uses Accessibility to match key presses and scrolling to Lightroom controls. Turn it on in Privacy & Security → Accessibility.") {
+                 "Huefletch needs Accessibility permission to use keyboard and scroll shortcuts in Lightroom.") {
                 Button("Open Settings…") { AccessibilityPermission.request() }
             }
+            Divider().padding(.leading, 46)
             step(4, "Try an adjustment", verified, tryDetail) {
                 if !store.shortcutsAreEnabled {
                     Button(store.isWaitingForPermission ? "Cancel Request" : "Turn On Shortcuts") {
@@ -109,12 +117,16 @@ struct OnboardingView: View {
                     .disabled(!accessibilityGranted && !store.isWaitingForPermission)
                 }
             }
-        }.padding(20)
+        }
+        .padding(.vertical, 2)
+        .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color(nsColor: .separatorColor)))
+        .padding(20)
     }
 
     private func step<Actions: View>(_ number: Int, _ title: String, _ done: Bool, _ detail: String,
                                     @ViewBuilder actions: () -> Actions) -> some View {
-        GroupBox {
+        Group {
             HStack(alignment: .center, spacing: 12) {
                 Image(systemName: done ? "checkmark.circle.fill" : "\(number).circle")
                     .font(.title2).foregroundStyle(done ? Color.accentColor : Color.secondary)
@@ -127,7 +139,7 @@ struct OnboardingView: View {
                 .accessibilityLabel("Step \(number). \(title). \(done ? "Complete." : "Incomplete.") \(detail)")
                 Spacer(minLength: 0)
                 if !done { actions().fixedSize() }
-            }.padding(8).frame(maxWidth: .infinity, alignment: .leading)
+            }.padding(14).frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 

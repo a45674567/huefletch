@@ -73,4 +73,23 @@
       </Setter.Value>
     </Setter>
   </Style>
+
+  <ControlTemplate x:Key="Studio.Action" TargetType="Button">
+    <Border x:Name="face" CornerRadius="8" Background="{TemplateBinding Background}"
+            BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
+            Padding="{TemplateBinding Padding}">
+      <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True" />
+    </Border>
+    <ControlTemplate.Triggers>
+      <Trigger Property="IsMouseOver" Value="True">
+        <Setter TargetName="face" Property="BorderBrush" Value="{DynamicResource Synth.Ice}" />
+      </Trigger>
+      <Trigger Property="IsPressed" Value="True">
+        <Setter TargetName="face" Property="Opacity" Value="0.8"/>
+      </Trigger>
+      <Trigger Property="IsEnabled" Value="False">
+        <Setter TargetName="face" Property="Opacity" Value="0.55"/>
+      </Trigger>
+    </ControlTemplate.Triggers>
+  </ControlTemplate>
 </ResourceDictionary>

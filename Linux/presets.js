@@ -27,7 +27,8 @@ for (const spec of cfg.controls.filter(c => layout[c.id])) {
  slider.oninput = () => { include.checked = true; render() };
  include.onchange = render;
  row.append(include, keycap, title, slider, output);
- $('rails').append(row);
+ const presence = ['Texture','Clarity','Dehaze','Vibrance','Saturation'].includes(spec.id);
+ $(presence ? 'presenceGroup' : 'toneGroup').append(row);
  rails.set(layout[spec.id], {spec, row, slider, include, render});
  render();
 }
