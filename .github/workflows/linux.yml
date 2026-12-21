@@ -24,13 +24,14 @@ jobs:
         run: |
           python3 Linux/build.py
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends xvfb xauth imagemagick dbus-x11 ./build/linux/*.deb
+          sudo apt-get install -y --no-install-recommends xvfb xauth imagemagick dbus-x11 fonts-cantarell at-spi2-core ./build/linux/*.deb
           command -v huefletch
           mkdir -p build/portable
           tar xzf build/linux/*.tar.gz -C build/portable
           diff -r /usr/share/huefletch build/portable/Huefletch
           for package in /usr/share/huefletch "$PWD/build/portable/Huefletch"; do
             xvfb-run -a dbus-run-session -- /usr/bin/python3 -B Linux/smoke.py "$package"
+            xvfb-run -a dbus-run-session -- /usr/bin/python3 -B Linux/smoke_live.py "$package"
           done
           xvfb-run -a bash -c 'huefletch & pid=$!; sleep 4; kill -0 "$pid" && kill "$pid"'
       - uses: actions/upload-artifact@v6

@@ -45,7 +45,7 @@ def preset():
     app.window.activate_action('win.export', None)
     data = ElementTree.parse(destination).getroot()[0][0].attrib
     assert data['{http://ns.adobe.com/camera-raw-settings/1.0/}Exposure2012'] == '+0.05'
-    later(light)
+    later(light, 3400)
 
 
 def light():
@@ -59,43 +59,10 @@ def narrow():
     shot('narrow')
     assert app.window.get_width() <= 402, app.window.get_width()
     assert app.editor.page.get_child().get_width() <= 400
-    app.window.activate_action('win.live', None)
-    assert app.web
-    app.web.connect('load-changed', begin)
-
-
-def check(view, result, phase):
     global passed
-    try:
-        value = view.evaluate_javascript_finish(result).to_string()
-        print(phase, value, flush=True)
-        if phase == 'studio':
-            assert value == 'Grade/true/true/3', value
-            shot('live')
-            evaluate("document.getElementById('link').click();tab", 'connect')
-        elif phase == 'connect':
-            later(lambda: evaluate("document.getElementById('status').textContent", 'disconnected'))
-        else:
-            assert 'Setup' in value, value
-            app.window.close()
-            assert (folder/'huefletch/window.json').is_file()
-            passed = True
-    except Exception:
-        traceback.print_exc()
-        app.quit()
-
-
-def evaluate(code, phase):
-    app.web.evaluate_javascript(code, -1, None, None, None, check, phase)
-
-
-def begin(view, event):
-    if event.value_nick == 'finished':
-        later(lambda: evaluate("""
-          [tab,document.querySelector('#tabs button').getAttribute('aria-pressed'),
-           document.documentElement.scrollWidth <= window.innerWidth,
-           document.querySelectorAll('#readout button.axis').length].join('/')
-        """, 'studio'), 1100)
+    app.window.close()
+    assert (folder/'huefletch/window.json').is_file()
+    passed = True
 
 
 app.connect_after('activate', lambda *_: later(preset, 1000))
