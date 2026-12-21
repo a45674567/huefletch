@@ -1,6 +1,9 @@
 using System.Windows;
 using System.Windows.Controls;
 using Microsoft.Win32;
+using Huefletch.App.Design;
+using Huefletch.App.Design.Controls;
+using System.Windows.Automation;
 using Huefletch.Core;
 using Huefletch.App.Services;
 
@@ -10,10 +13,21 @@ internal static class ProfileTools
 {
     public static void ShowFor(AppController app)
     {
-        var panel = new StackPanel {Margin=new Thickness(18)};
-        var w = new Window {Title="Huefletch • Profiles",Content=panel,Topmost=true,Width=395,SizeToContent=SizeToContent.Height};
-        panel.Children.Add(new TextBlock {Text="Replace one section from a Windows profile. Other sections are preserved. Exported partial profiles use defaults elsewhere.",TextWrapping=TextWrapping.Wrap});
+        var panel = new StackPanel {Margin=new Thickness(24)};
+        var w = new Window {Title="Huefletch • Profiles",Content=panel,Topmost=true,Width=450,MinWidth=410,WindowStartupLocation=WindowStartupLocation.CenterScreen,SizeToContent=SizeToContent.Height};
+        w.SetResourceReference(FrameworkElement.StyleProperty, "Synth.Window");
+        w.SourceInitialized += (_, _) => Theme.ApplyTitleBar(w);
+        void Heading(string label)
+        {
+            var title = SynthText.Title(label, 16);
+            title.Margin = new Thickness(0, 12, 0, 4);
+            panel.Children.Add(title);
+        }
+        panel.Children.Add(SynthText.Title("Profile tools", 24));
+        Heading("Profile section");
+        panel.Children.Add(SynthText.Body("Restoring replaces only the chosen section. Partial exports use defaults for other sections.", 13, color: Ink.Steel));
         var pick=new ComboBox { ItemsSource=ProfileSections.Names,SelectedIndex=0,Margin=new Thickness(0,12,0,8) };
+        AutomationProperties.SetName(pick,"Profile section");
         panel.Children.Add(pick);
         string Section() => (string)pick.SelectedItem;
         var backup=Path.Combine(AppPaths.DataFolder,"before-profile-change.json");
@@ -42,6 +56,7 @@ internal static class ProfileTools
             var source=KeymapStore.Decode(File.ReadAllText(file.FileName).Replace("lumerist.cropZoom","huefletch.cropZoom",StringComparison.Ordinal));
             Commit(ProfileSections.Replace(app.Keymap,source,Section()),"Replace "+Section()+" from "+file.SafeFileName+"? Review macro shortcuts before triggering them.");
         });
+        Heading("Lightroom presets");
         ActionButton("Refresh Lightroom presets",app.RequestPresets);
         ActionButton("Review missing preset links…",()=>{
             var changes=new List<string>();
@@ -50,7 +65,11 @@ internal static class ProfileTools
             if(changes.Count==0)MessageBox.Show(w,"No unique replacements. Ambiguous links are unchanged.");
             else Commit(map,string.Join("\n",changes.Distinct()));
         });
+        Heading("Recovery");
         ActionButton("Restore previous full profile",()=>Commit(KeymapStore.Decode(File.ReadAllText(backup)),"Restore the last backup?"));
+        var done = new Button { Content = "Done", IsCancel = true, MinWidth = 100, HorizontalAlignment = HorizontalAlignment.Right,
+            Margin = new Thickness(0, 16, 0, 0) };
+        panel.Children.Add(done);
         w.ShowDialog();
     }
 }

@@ -344,7 +344,7 @@ internal sealed class TrayMenuColors : Forms.ProfessionalColorTable
     /// <summary>Galerist: the panel white (or charcoal); Miami: the abyss.</summary>
     private static Drawing.Color Background => Token(Theme.IsFlat ? nameof(ThemePalette.Panel) : nameof(ThemePalette.Abyss));
 
-    private static Drawing.Color Hover => Theme.IsFlat ? Token(nameof(ThemePalette.GridLine)) : Blend(Token(nameof(ThemePalette.Teal)), Background, 0.18);
+    private static Drawing.Color Hover => Theme.IsFlat ? Token(nameof(ThemePalette.Tint)) : Blend(Token(nameof(ThemePalette.Teal)), Background, 0.18);
 
     private static Drawing.Color Frame => Theme.IsFlat ? Token(nameof(ThemePalette.GridLine)) : Blend(Token(nameof(ThemePalette.Teal)), Background, 0.7);
 

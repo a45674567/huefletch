@@ -172,7 +172,7 @@ internal sealed class FloatingPanelsScreen(ScreenContext context) : Screen(conte
         FrameworkElement face;
         if (Theme.IsFlat)
         {
-            var radio = SynthText.Icon(isSelected ? Icons.RadioOn : Icons.RadioOff, 12, isSelected ? Ink.Ice : Ink.Steel);
+            var radio = SynthText.Icon(isSelected ? Icons.RadioOn : Icons.RadioOff, 16, isSelected ? Ink.Teal : Ink.Steel);
             radio.VerticalAlignment = VerticalAlignment.Top;
             radio.Margin = new Thickness(0, 3, 0, 0);
             var text = Layout.VStack(4, SynthText.Body(name, 15, FontWeights.SemiBold, Ink.Ice), SynthText.Body(detail, 13, color: Ink.Steel));
@@ -183,7 +183,8 @@ internal sealed class FloatingPanelsScreen(ScreenContext context) : Screen(conte
             {
                 Padding = new Thickness(18),
                 Background = Ink.Panel,
-                BorderBrush = isSelected ? Ink.Ice : Ink.GridLine,
+                CornerRadius = new CornerRadius(8),
+                BorderBrush = isSelected ? Ink.Teal : Ink.GridLine,
                 BorderThickness = new Thickness(isSelected ? 2 : 1),
                 Child = Layout.VStack(14, FlatMiniature(style), caption),
             };
@@ -215,7 +216,7 @@ internal sealed class FloatingPanelsScreen(ScreenContext context) : Screen(conte
     /// <summary>Galerist: a small HUD in the charcoal of the real one, with the red needle.</summary>
     private static FrameworkElement FlatMiniature(OverlaySettings.HudStyle style)
     {
-        var dark = ThemePalette.GaleristDark;
+        var dark = Theme.HudPalette;
         SolidColorBrush Dark(uint hex, double opacity = 1) => Ink.Faded(new SolidColorBrush(Theme.FromHex(hex)), opacity);
         SpacedText Caps(string text, double size, double tracking = 0.18) =>
             SynthText.Caps(text, Theme.MonoFont, size, FontWeights.Medium, tracking * size, Dark(dark.Steel));

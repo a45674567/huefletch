@@ -12,7 +12,7 @@ namespace Huefletch.App.Design.Controls;
 internal static class Surfaces
 {
     /// <summary>Left and right inset of a row inside a panel (as in <see cref="SettingRow"/>).</summary>
-    public static double RowInset => Theme.IsFlat ? 18 : 14;
+    public static double RowInset => 16;
 
     /// <summary>A table or card: panel fill (translucent in Miami) with a 1 px grid-line outline.</summary>
     public static Border Panel(UIElement? content = null, double padding = 0) => new()
@@ -20,42 +20,23 @@ internal static class Surfaces
         Background = Theme.IsFlat ? Ink.Panel : Ink.Faded(Ink.Panel, 0.82),
         BorderBrush = Ink.GridLine,
         BorderThickness = new Thickness(1),
-        CornerRadius = new CornerRadius(Theme.IsFlat ? 0 : 6),
+        CornerRadius = new CornerRadius(8),
         Padding = new Thickness(padding),
         Child = content,
         SnapsToDevicePixels = true,
     };
 
-    /// <summary>
-    /// Screen title. Galerist: the read-out as a small-caps eyebrow above a
-    /// large sentence-case title. Miami: uppercase title with the read-out beside it.
-    /// </summary>
     public static FrameworkElement ScreenHeader(string title, string? readout = null)
     {
-        var heading = SynthText.Title(title, Theme.IsFlat ? 30 : 24);
+        var heading = SynthText.Title(title, 28);
         AutomationProperties.SetHeadingLevel(heading, AutomationHeadingLevel.Level1);
-        if (Theme.IsFlat)
-            return Layout.VStack(Theme.Space.S, readout is null ? null : SynthText.Label(readout, 11), heading);
-        var row = Layout.HStack(Theme.Space.M, heading);
-        heading.VerticalAlignment = VerticalAlignment.Bottom;
-        if (readout is not null)
-        {
-            var label = SynthText.Label(readout, 12);
-            label.VerticalAlignment = VerticalAlignment.Bottom;
-            label.Margin = new Thickness(0, 0, 0, 4);
-            row.Children.Add(label);
-        }
-        return row;
+        return Layout.HStack(12, heading, readout == null ? null : SynthText.Body(readout, 14, color: Ink.Steel));
     }
 
-    /// <summary>Galerist section title: an optional icon and the name in mono small caps.</summary>
-    public static FrameworkElement SectionTitle(string title, string? icon = null, double size = 12)
+    public static FrameworkElement SectionTitle(string title, string? icon = null, double size = 14)
     {
-        var text = SynthText.Caps(title, Theme.MonoFont, size, FontWeights.SemiBold, 0.16 * size, Ink.Ice);
-        if (icon is null) return text;
-        var glyph = SynthText.Icon(icon, size - 0.5, Ink.Teal);
-        glyph.Width = 16;
-        return Layout.HStack(Theme.Space.S, glyph, text);
+        var text = SynthText.Body(title, size, FontWeights.SemiBold, Ink.Ice);
+        return icon is null ? text : Layout.HStack(10, SynthText.Icon(icon, 16, Ink.Ice), text);
     }
 
     /// <summary>A titled group of settings rows inside a panel, with an optional footer.</summary>
@@ -73,8 +54,8 @@ internal static class Surfaces
     /// <summary>A setting's title and description.</summary>
     public static FrameworkElement SettingText(string title, string? detail = null, bool isEnabled = true) =>
         Layout.VStack(3,
-            SynthText.Body(title, Theme.IsFlat ? 14 : 13, FontWeights.SemiBold, isEnabled ? Ink.Ice : Ink.Disabled),
-            detail is null ? null : SynthText.Body(detail, Theme.IsFlat ? 12.5 : 12, color: isEnabled ? Ink.Steel : Ink.Disabled));
+            SynthText.Body(title, 14, FontWeights.Normal, isEnabled ? Ink.Ice : Ink.Disabled),
+            detail is null ? null : SynthText.Body(detail, 12.5, color: isEnabled ? Ink.Steel : Ink.Disabled));
 
     /// <summary>One setting: title and description on the left, the control on the right, a divider below.</summary>
     public static Border SettingRow(string title, string? detail, UIElement? control, bool isEnabled = true)
@@ -127,8 +108,8 @@ internal static class Surfaces
                 Child = number,
                 Background = Ink.Magenta,
                 Padding = new Thickness(6, 0, 6, 0),
-                Height = Theme.IsFlat ? 17 : 16,
-                CornerRadius = new CornerRadius(Theme.IsFlat ? 0 : 8),
+                Height = 20,
+                CornerRadius = new CornerRadius(10),
             };
             AutomationProperties.SetName(badge, $"{count} assigned");
         }
@@ -137,6 +118,7 @@ internal static class Surfaces
         var face = new Border
         {
             Child = row,
+            CornerRadius = new CornerRadius(8),
             SnapsToDevicePixels = true,
         };
         if (Theme.IsFlat)

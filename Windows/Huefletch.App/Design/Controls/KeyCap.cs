@@ -44,7 +44,7 @@ internal static class KeyCap
         var row = Layout.HStack(5);
         if (state == KeyCapState.Conflict) row.Children.Add(SynthText.Icon(Icons.Warning, 9, Ink.Amber));
         if (state == KeyCapState.Recording)
-            row.Children.Add(new Ellipse { Width = 6, Height = 6, Fill = Ink.Live, VerticalAlignment = VerticalAlignment.Center });
+            row.Children.Add(new Ellipse { Width = 6, Height = 6, Fill = Ink.OnMagenta, VerticalAlignment = VerticalAlignment.Center });
         row.Children.Add(Label(state == KeyCapState.Empty ? "+" : text,
             state == KeyCapState.Recording ? 11 : state == KeyCapState.Empty ? 14 : 13,
             state == KeyCapState.Empty ? FontWeights.Normal : FontWeights.Medium,
@@ -54,8 +54,9 @@ internal static class KeyCap
         {
             MinWidth = minWidth,
             MinHeight = 28,
+            CornerRadius = new CornerRadius(4),
             Padding = new Thickness(8, 0, 8, 0),
-            Background = state == KeyCapState.Recording ? Ink.Magenta : state == KeyCapState.Empty ? Brushes.Transparent : Ink.Panel,
+            Background = state == KeyCapState.Recording ? Ink.Magenta : state == KeyCapState.Empty ? Ink.PanelRaised : Ink.Tint,
             BorderBrush = border,
             BorderThickness = new Thickness(1),
             Child = row,

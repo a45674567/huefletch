@@ -195,7 +195,7 @@ internal sealed class KeyReferenceView
         var palette = PanelLook.Palette;
         var flat = PanelLook.IsFlat;
         var title = flat
-            ? PanelLook.Caps(entry.Title, 9, PanelLook.Brush(palette.Ice), FontWeights.SemiBold)
+            ? PanelLook.Caps(entry.Title, 12, PanelLook.Brush(palette.Ice), FontWeights.SemiBold)
             : PanelLook.Label(entry.Title, 9, PanelLook.Brush(palette.Amber));
         title.VerticalAlignment = VerticalAlignment.Bottom;
         title.HorizontalAlignment = HorizontalAlignment.Left;
@@ -215,12 +215,14 @@ internal sealed class KeyReferenceView
         var keys = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         foreach (var key in entry.Keys)
         {
-            var text = PanelLook.Mono(key, 11, FontWeights.Medium, ice);
+            var text = PanelLook.Mono(key, 12, FontWeights.Medium, ice);
             text.HorizontalAlignment = HorizontalAlignment.Center;
             text.VerticalAlignment = VerticalAlignment.Center;
             keys.Children.Add(new Border
             {
-                BorderBrush = PanelLook.Brush(palette.Ice, 0.85),
+                BorderBrush = PanelLook.Brush(palette.Outline),
+                Background = PanelLook.Brush(palette.PanelRaised),
+                CornerRadius = new CornerRadius(4),
                 BorderThickness = new Thickness(1),
                 Padding = new Thickness(6, 0, 6, 0),
                 MinWidth = 30,

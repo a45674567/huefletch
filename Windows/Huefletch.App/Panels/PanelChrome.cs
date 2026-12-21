@@ -38,10 +38,10 @@ internal static class PanelChrome
         {
             PanelLook.Icon("line.3.horizontal", flat ? 11 : 10, PanelLook.Brush(palette.Steel)),
             flat
-                ? PanelLook.Caps(title, 11, PanelLook.Brush(palette.Ice), FontWeights.SemiBold)
+                ? PanelLook.Caps(title, 14, PanelLook.Brush(palette.Ice), FontWeights.SemiBold)
                 : PanelLook.Label(title, 11, PanelLook.Brush(accent)),
         };
-        if (subtitle is not null) labels.Add(flat ? PanelLook.Caps(subtitle, 10) : PanelLook.Label(subtitle, 9));
+        if (subtitle is not null) labels.Add(flat ? PanelLook.Caps(subtitle, 12) : PanelLook.Label(subtitle, 9));
         var column = 0;
         foreach (var label in labels)
         {
@@ -86,7 +86,7 @@ internal static class PanelChrome
         root.Children.Add(stack);
         root.Children.Add(new Border
         {
-            BorderBrush = flat ? PanelLook.Brush(palette.GridLine) : PanelLook.Brush(accent),
+            BorderBrush = flat ? PanelLook.Brush(palette.Outline) : PanelLook.Brush(accent),
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(radius),
             IsHitTestVisible = false,
@@ -97,7 +97,7 @@ internal static class PanelChrome
     /// <summary>A 22 × 22 symbol button for the title bar (pin, close).</summary>
     public static PanelButton TitleButton(string symbol, Brush color, string label, Action action, string? help = null)
     {
-        var face = new Grid { Width = 22, Height = 22, Background = Brushes.Transparent };
+        var face = new Grid { Width = 28, Height = 28, Background = Brushes.Transparent };
         face.Children.Add(PanelLook.Icon(symbol, 11, color));
         var button = new PanelButton(face, action, label: label);
         if (help is not null) button.ToolTip = help;

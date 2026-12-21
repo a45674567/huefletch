@@ -40,16 +40,16 @@ internal static class SynthControls
 
     public static Style Style(string key) => (Style)Styles[key];
 
-    private static string Look => Theme.IsFlat ? "Flat" : "Neon";
+    private static string Look => "Flat";
 
     // Buttons ---------------------------------------------------------------------
 
     /// <summary>A text button in small caps.</summary>
     public static Button Button(string title, Kind kind, Action onClick, string? tooltip = null, string? icon = null)
     {
-        UIElement label = new SpacedText { Text = title.ToUpperInvariant(), Tracking = Theme.IsFlat ? 1.6 : 1, VerticalAlignment = VerticalAlignment.Center };
+        UIElement label = new TextBlock { Text = title, VerticalAlignment = VerticalAlignment.Center };
         // An icon before the title, as in the Mac's Label(title, systemImage:).
-        if (icon is not null) label = Layout.HStack(6, SynthText.Icon(icon, 10), label);
+        if (icon is not null) label = Layout.HStack(6, SynthText.Icon(icon, 14), label);
         var button = new Button
         {
             Style = Style($"Synth.Button.{Look}.{kind}"),
@@ -124,42 +124,11 @@ internal static class SynthControls
         return toggle;
     }
 
-    /// <summary>
-    /// Galerist's square switch as a drawing only (the header's Shortcuts
-    /// switch): ink with the knob right when on, grey outline with the knob
-    /// left when off, the knob centred while pending.
-    /// </summary>
-    public static FrameworkElement FlatSwitch(bool isOn, bool isEnabled = true, bool isPending = false)
-    {
-        var ink = isEnabled ? Ink.Magenta : Ink.Disabled;
-        var off = isEnabled ? Ink.Steel : Ink.Disabled;
-        var grid = new Grid { Width = 38, Height = 22, SnapsToDevicePixels = true };
-        grid.Children.Add(new Border { Background = isOn && !isPending ? ink : Brushes.Transparent });
-        grid.Children.Add(new Border { BorderBrush = isOn || isPending ? ink : off, BorderThickness = new Thickness(1) });
-        grid.Children.Add(new Border
-        {
-            Width = 14,
-            Height = 14,
-            Margin = new Thickness(4, 0, 4, 0),
-            HorizontalAlignment = isPending ? HorizontalAlignment.Center : isOn ? HorizontalAlignment.Right : HorizontalAlignment.Left,
-            Background = isOn && !isPending ? (isEnabled ? Ink.OnMagenta : Ink.Panel) : isPending ? ink : off,
-        });
-        return grid;
-    }
-
-    // Segmented control -------------------------------------------------------------
-
-    /// <summary>
-    /// Small uppercase segmented control (sub-tabs, modes). Galerist: hairline
-    /// cells side by side, the selected one filled with ink. Miami: one
-    /// outlined capsule, the selected cell magenta.
-    /// </summary>
     public static FrameworkElement Segmented<T>(IReadOnlyList<T> items, T selection, Func<T, string> title, Action<T> onSelect,
         bool isEnabled = true, string? name = null)
     {
         var group = Guid.NewGuid().ToString("N");
-        // Galerist: cells overlap by 1 px so neighbouring borders read as one hairline.
-        var row = new Stack { Orientation = Orientation.Horizontal, Spacing = Theme.IsFlat ? -1 : 0 };
+        var row = new Stack { Orientation = Orientation.Horizontal, Spacing = 4 };
         foreach (var item in items)
         {
             var text = title(item);
@@ -168,7 +137,7 @@ internal static class SynthControls
                 Style = Style($"Synth.Segment.{Look}"),
                 GroupName = group,
                 IsChecked = EqualityComparer<T>.Default.Equals(item, selection),
-                Content = new SpacedText { Text = text.ToUpperInvariant(), Tracking = Theme.IsFlat ? 1.6 : 1 },
+                Content = new TextBlock { Text = text },
             };
             cell.Checked += (_, _) => onSelect(item);
             AutomationProperties.SetName(cell, text);
@@ -215,7 +184,7 @@ internal static class SynthControls
             Padding = new Thickness(10, 0, 10, 0),
             BorderBrush = Ink.Outline,
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(Theme.IsFlat ? 0 : 4),
+            CornerRadius = new CornerRadius(4),
             Background = Brushes.Transparent,
             Child = Layout.Bar(Theme.Space.S, [label], [chevron], stretchFirst: true),
             SnapsToDevicePixels = true,
@@ -247,7 +216,7 @@ internal static class SynthControls
             Height = 28,
             BorderBrush = Theme.IsFlat ? Ink.Outline : Ink.GridLine,
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(Theme.IsFlat ? 0 : 4),
+            CornerRadius = new CornerRadius(4),
             Background = Brushes.Transparent,
             Child = SynthText.Icon(Icons.More, 12, Ink.Steel),
         };
@@ -410,12 +379,12 @@ internal static class SynthControls
         grid.Children.Add(clear);
         return new Border
         {
-            Height = Theme.IsFlat ? 32 : 30,
+            Height = 34,
             Padding = new Thickness(Theme.IsFlat ? 12 : 10, 0, Theme.IsFlat ? 12 : 10, 0),
             Background = Theme.IsFlat ? Ink.Panel : Ink.Abyss,
             BorderBrush = Ink.Outline,
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(Theme.IsFlat ? 0 : 4),
+            CornerRadius = new CornerRadius(4),
             Child = grid,
             SnapsToDevicePixels = true,
         };

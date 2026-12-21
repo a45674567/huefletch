@@ -7,24 +7,13 @@ using Huefletch.App.Design;
 
 namespace Huefletch.App.Panels;
 
-/// <summary>
-/// Colours, type and symbols of the floating panels and the Value HUD. They
-/// are always dark (they sit over Lightroom's dark interface), so the theme
-/// tokens resolve to their dark side: Miami's neon, or Galerist's charcoal
-/// greys, whatever the main window's light/dark choice.
-/// </summary>
+/// <summary>Shared Fluent colors and dimensions for the nonactivating windows.</summary>
 internal static class PanelLook
 {
-    /// <summary>The palette in effect for panels: Miami, or Galerist's dark side.</summary>
-    public static ThemePalette Palette => Theme.Current == AppTheme.Miami ? ThemePalette.Miami : ThemePalette.GaleristDark;
-
-    /// <summary>Galerist: no glow, gradients or rounded corners.</summary>
+    public static ThemePalette Palette => Theme.Palette;
     public static bool IsFlat => Theme.IsFlat;
-
-    /// <summary>The Mac's Synth.Radius.control / container (Miami only).</summary>
-    public static double ControlRadius => IsFlat ? 0 : 4;
-
-    public static double ContainerRadius => IsFlat ? 0 : 6;
+    public static double ControlRadius => 4;
+    public static double ContainerRadius => 8;
 
     public static Color Color(uint hex, double opacity = 1) =>
         Theme.FromHex(hex, (byte)Math.Round(Math.Clamp(opacity, 0, 1) * 255));
@@ -38,13 +27,13 @@ internal static class PanelLook
 
     /// <summary>The Mac's synthLabel: small uppercase mono; Galerist spaces it wider.</summary>
     public static TrackedText Label(string text, double size = 10, Brush? color = null) =>
-        new(text.ToUpperInvariant(), Theme.MonoFont, size, IsFlat ? FontWeights.Medium : FontWeights.SemiBold,
-            color ?? Brush(Palette.Steel), IsFlat ? 0.18 * size : 1.5);
+        new(text, Theme.TextFont, Math.Max(11, size), IsFlat ? FontWeights.Medium : FontWeights.SemiBold,
+            color ?? Brush(Palette.Steel), 0);
 
     /// <summary>The Mac's panelCaps: Galerist's mono small caps, tracked <paramref name="tracking"/> em.</summary>
     public static TrackedText Caps(string text, double size = 10, Brush? color = null, FontWeight? weight = null,
         double tracking = 0.18) =>
-        new(text.ToUpperInvariant(), Theme.MonoFont, size, weight ?? FontWeights.Medium, color ?? Brush(Palette.Steel), tracking * size);
+        new(text, Theme.TextFont, Math.Max(11, size), weight ?? FontWeights.Medium, color ?? Brush(Palette.Steel), 0);
 
     /// <summary>
     /// A label that may wrap (the Palette's last line): <see cref="Caps"/>
@@ -59,8 +48,8 @@ internal static class PanelLook
         if (line.DesiredSize.Width <= width) return line;
         return new TextBlock
         {
-            Text = text.ToUpperInvariant(),
-            FontFamily = Theme.MonoFont,
+            Text = text,
+            FontFamily = Theme.TextFont,
             FontSize = size,
             FontWeight = caps || IsFlat ? FontWeights.Medium : FontWeights.SemiBold,
             Foreground = color ?? Brush(Palette.Steel),
@@ -93,7 +82,7 @@ internal static class PanelLook
     public static TextBlock Mono(string text, double size, FontWeight weight, Brush color) => new()
     {
         Text = text,
-        FontFamily = Theme.MonoFont,
+        FontFamily = Theme.TextFont,
         FontSize = size,
         FontWeight = weight,
         Foreground = color,
@@ -197,6 +186,8 @@ internal sealed class PanelButton : Button
         normal = fill ?? Brushes.Transparent;
         pressed = pressedFill;
         Background = normal;
+        MouseEnter += (_, _) => Background = pressed ?? PanelLook.Brush(PanelLook.Palette.Tint);
+        MouseLeave += (_, _) => Background = normal;
         BorderThickness = new Thickness(0);
         Padding = new Thickness(0);
         HorizontalContentAlignment = HorizontalAlignment.Stretch;
@@ -214,6 +205,7 @@ internal sealed class PanelButton : Button
     private static ControlTemplate CreateTemplate()
     {
         var border = new FrameworkElementFactory(typeof(Border));
+        border.SetValue(Border.CornerRadiusProperty, new CornerRadius(4));
         border.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(BackgroundProperty));
         border.SetValue(Border.BorderBrushProperty, new TemplateBindingExtension(BorderBrushProperty));
         border.SetValue(Border.BorderThicknessProperty, new TemplateBindingExtension(BorderThicknessProperty));

@@ -26,7 +26,7 @@ internal static class PaletteView
     public const double Width = 330;
 
     /// <summary>Galerist's mask tool cells: 4 per row, 74 px wide, 1 px hairlines between them.</summary>
-    private const double CellWidth = 74;
+    private const double CellWidth = 72;
 
     public static PanelFrame Build(PaletteState state, PaletteHandlers handlers)
     {
@@ -193,7 +193,7 @@ internal static class PaletteView
         const double padding = 14;
         var stack = new StackPanel { Margin = new Thickness(padding) };
         var header = new StackPanel();
-        header.Children.Add(PanelLook.Caps(PaletteMenu.CreateNewMask, 10));
+        header.Children.Add(PanelLook.Caps(PaletteMenu.CreateNewMask, 14, PanelLook.Brush(palette.Ice), FontWeights.SemiBold));
         if (state.Masking)
         {
             var hint = FlatModeHint(state.Held);
@@ -209,16 +209,15 @@ internal static class PaletteView
         for (var index = 0; index < PaletteMenu.MenuToolIds.Count; index++)
         {
             var cell = FlatToolCell(PaletteMenu.MenuToolIds[index], state, handlers);
-            cell.Margin = new Thickness(0, 0, index % 4 < 3 ? 1 : 0, index / 4 < rows - 1 ? 1 : 0);
+            cell.Margin = new Thickness(0, 0, index % 4 < 3 ? 4 : 0, index / 4 < rows - 1 ? 4 : 0);
             Grid.SetColumn(cell, index % 4);
             Grid.SetRow(cell, index / 4);
             grid.Children.Add(cell);
         }
-        // The hairlines are the grid's background between the cells.
         stack.Children.Add(new Border
         {
-            Background = PanelLook.Brush(palette.GridLine),
-            Padding = new Thickness(1),
+            Background = Brushes.Transparent,
+            Padding = new Thickness(0),
             HorizontalAlignment = HorizontalAlignment.Left,
             Margin = new Thickness(0, Theme.Space.M, 0, 0),
             SnapsToDevicePixels = true,
@@ -297,11 +296,12 @@ internal static class PaletteView
             var lit = mode == held;
             hint.Children.Add(new Border
             {
-                Background = lit ? PanelLook.Brush(palette.Ice) : Brushes.Transparent,
+                Background = lit ? PanelLook.Brush(palette.Tint) : Brushes.Transparent,
+                CornerRadius = new CornerRadius(4),
                 Padding = new Thickness(6, 3, 6, 3),
                 Margin = new Thickness(0, 0, 6, 0),
                 // The panel's own dark on the light fill: OnMagenta is white here, as the fill nearly is.
-                Child = PanelLook.Caps(mode.HintText(), 9, PanelLook.Brush(lit ? palette.Abyss : palette.Steel),
+                Child = PanelLook.Caps(mode.HintText(), 9, PanelLook.Brush(lit ? palette.TealLight : palette.Steel),
                     lit ? FontWeights.SemiBold : FontWeights.Medium, 0.12),
             });
         }
@@ -323,7 +323,7 @@ internal static class PaletteView
         stack.Children.Add(iconBox);
         stack.Children.Add(new Viewbox
         {
-            Child = PanelLook.Caps(title, 9, ice, tracking: 0.08),
+            Child = PanelLook.Caps(title, 12, ice, tracking: 0.08),
             StretchDirection = StretchDirection.DownOnly,
             MaxWidth = CellWidth - 8,
             Margin = new Thickness(4, 7, 4, 0),
@@ -338,6 +338,6 @@ internal static class PaletteView
             mark.Margin = new Thickness(0, 3, 5, 0);
             face.Children.Add(mark);
         }
-        return ToolCell(face, id, title, state.Masking, handlers, PanelLook.Brush(palette.Panel), PanelLook.Brush(palette.PanelRaised));
+        return ToolCell(face, id, title, state.Masking, handlers, PanelLook.Brush(palette.PanelRaised), PanelLook.Brush(palette.Tint));
     }
 }

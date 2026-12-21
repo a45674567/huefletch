@@ -51,7 +51,7 @@ internal static class HudView
         {
             area.Children.Add(new Rectangle
             {
-                Stroke = PanelLook.Brush(PanelLook.Palette.Magenta),
+                Stroke = PanelLook.Brush(Theme.HudPalette.Magenta),
                 StrokeThickness = 1.5,
                 StrokeDashArray = [5 / 1.5, 4 / 1.5],
                 RadiusX = PanelLook.ContainerRadius,
@@ -81,30 +81,30 @@ internal static class HudView
 
     private static uint FrameColor(HudReadout content) => content.Accent switch
     {
-        HudAccent.Teal => PanelLook.Palette.Teal,
-        HudAccent.Magenta => PanelLook.Palette.Magenta,
-        HudAccent.Neutral => PanelLook.Palette.Steel,
-        _ => PanelLook.Palette.Error,
+        HudAccent.Teal => Theme.HudPalette.Teal,
+        HudAccent.Magenta => Theme.HudPalette.Magenta,
+        HudAccent.Neutral => Theme.HudPalette.Steel,
+        _ => Theme.HudPalette.Error,
     };
 
     private static uint NameColor(HudReadout content) => content.Accent switch
     {
-        HudAccent.Teal => PanelLook.Palette.Teal,
-        HudAccent.Magenta => PanelLook.Palette.MagentaLight,
-        HudAccent.Neutral => PanelLook.Palette.Ice,
-        _ => PanelLook.Palette.Error,
+        HudAccent.Teal => Theme.HudPalette.Teal,
+        HudAccent.Magenta => Theme.HudPalette.MagentaLight,
+        HudAccent.Neutral => Theme.HudPalette.Ice,
+        _ => Theme.HudPalette.Error,
     };
 
     /// <summary>The cursor uses the opposite neon so it stands out from the frame.</summary>
     private static uint CursorColor(HudReadout content) =>
-        content.Accent == HudAccent.Magenta ? PanelLook.Palette.Teal : PanelLook.Palette.Magenta;
+        content.Accent == HudAccent.Magenta ? Theme.HudPalette.Teal : Theme.HudPalette.Magenta;
 
     private static uint ValueAccent(HudReadout content) =>
-        content.Accent == HudAccent.Magenta ? PanelLook.Palette.MagentaLight : PanelLook.Palette.Teal;
+        content.Accent == HudAccent.Magenta ? Theme.HudPalette.MagentaLight : Theme.HudPalette.Teal;
 
     /// <summary>Galerist: white names; a rejection keeps the error colour.</summary>
     private static uint FlatNameColor(HudReadout content) =>
-        content.Accent == HudAccent.Error ? PanelLook.Palette.Error : PanelLook.Palette.Ice;
+        content.Accent == HudAccent.Error ? Theme.HudPalette.Error : Theme.HudPalette.Ice;
 
     private static string? NoticeSymbol(HudReadout content) => content.NoticeIcon switch
     {
@@ -123,7 +123,7 @@ internal static class HudView
         var grid = new Grid { Width = width };
         grid.Children.Add(new Border
         {
-            Background = PanelLook.Brush(PanelLook.Palette.Abyss, opacity),
+            Background = PanelLook.Brush(Theme.HudPalette.Abyss, opacity),
             BorderBrush = PanelLook.Brush(frame),
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(PanelLook.ControlRadius),
@@ -183,7 +183,7 @@ internal static class HudView
         }
         if (content.Detail is { } detail)
         {
-            var text = PanelLook.Body(detail, 12, PanelLook.Brush(content.Accent == HudAccent.Error ? PanelLook.Palette.Error : PanelLook.Palette.Body),
+            var text = PanelLook.Body(detail, 12, PanelLook.Brush(content.Accent == HudAccent.Error ? Theme.HudPalette.Error : Theme.HudPalette.Body),
                 maxLines: 2);
             text.Margin = new Thickness(0, 8, 0, 0);
             body.Children.Add(text);
@@ -213,7 +213,7 @@ internal static class HudView
         if (content.ValueText is { } value)
             header.Children.Add(ValueReadout(value, content.Unit, 18, ValueAccent(content)));
         else if (content.Detail is { } detail)
-            header.Children.Add(PanelLook.BodyLine(detail, 12, PanelLook.Brush(PanelLook.Palette.Body)));
+            header.Children.Add(PanelLook.BodyLine(detail, 12, PanelLook.Brush(Theme.HudPalette.Body)));
         body.Children.Add(header);
         if (content.Bar is { } bar)
         {
@@ -229,7 +229,7 @@ internal static class HudView
     private static Grid RangeRow((string Low, string High) range, double size, Thickness margin)
     {
         var row = new Grid { Margin = margin };
-        var steel = PanelLook.Brush(PanelLook.Palette.Steel);
+        var steel = PanelLook.Brush(Theme.HudPalette.Steel);
         row.Children.Add(PanelLook.Mono(range.Low, size, FontWeights.Medium, steel));
         var high = PanelLook.Mono(range.High, size, FontWeights.Medium, steel);
         high.HorizontalAlignment = HorizontalAlignment.Right;
@@ -254,7 +254,7 @@ internal static class HudView
             var origin = bar.Zero ?? 0;
             var start = Math.Min(origin, bar.Fraction) * width;
             var end = Math.Max(origin, bar.Fraction) * width;
-            var track = new Rectangle { Width = width, Height = 2, Fill = PanelLook.Brush(PanelLook.Palette.Steel, 0.3) };
+            var track = new Rectangle { Width = width, Height = 2, Fill = PanelLook.Brush(Theme.HudPalette.Steel, 0.3) };
             Canvas.SetLeft(track, inset);
             Canvas.SetTop(track, 8);
             canvas.Children.Add(track);
@@ -289,7 +289,7 @@ internal static class HudView
 
         protected override void OnRender(DrawingContext context)
         {
-            var palette = PanelLook.Palette;
+            var palette = Theme.HudPalette;
             var major = PanelLook.Brush(palette.Ice, 0.9);
             var minor = PanelLook.Brush(palette.Steel, 0.6);
             foreach (var tick in bar.Ticks)
@@ -325,11 +325,12 @@ internal static class HudView
     private static FrameworkElement FlatFrame(HudReadout content, double opacity, FrameworkElement body, double width)
     {
         var grid = new Grid { Width = width, SnapsToDevicePixels = true };
-        grid.Children.Add(new Border { Background = PanelLook.Brush(PanelLook.Palette.Abyss, opacity) });
+        grid.Children.Add(new Border { CornerRadius = new CornerRadius(8), Background = PanelLook.Brush(Theme.HudPalette.Abyss, SystemParameters.HighContrast ? 1 : opacity) });
         grid.Children.Add(body);
         grid.Children.Add(new Border
         {
-            BorderBrush = PanelLook.Brush(content.Accent == HudAccent.Error ? PanelLook.Palette.Error : PanelLook.Palette.GridLine),
+            CornerRadius = new CornerRadius(8),
+            BorderBrush = PanelLook.Brush(content.Accent == HudAccent.Error ? Theme.HudPalette.Error : Theme.HudPalette.Outline),
             BorderThickness = new Thickness(1),
             IsHitTestVisible = false,
         });
@@ -339,7 +340,7 @@ internal static class HudView
     /// <summary>The value in Outfit semibold with tabular figures; the unit in mono small caps.</summary>
     private static BaselineRow FlatValue(string value, string? unit, double size)
     {
-        var row = new BaselineRow(new TrackedText(value, Theme.TextFont, size, FontWeights.SemiBold, PanelLook.Brush(PanelLook.Palette.Ice),
+        var row = new BaselineRow(new TrackedText(value, Theme.TextFont, size, FontWeights.SemiBold, PanelLook.Brush(Theme.HudPalette.Ice),
             -0.02 * size, tabular: true))
         {
             Spacing = size * 0.16,
@@ -385,7 +386,7 @@ internal static class HudView
         }
         if (content.Detail is { } detail)
         {
-            var text = PanelLook.Body(detail, 12, PanelLook.Brush(content.Accent == HudAccent.Error ? PanelLook.Palette.Error : PanelLook.Palette.Body),
+            var text = PanelLook.Body(detail, 12, PanelLook.Brush(content.Accent == HudAccent.Error ? Theme.HudPalette.Error : Theme.HudPalette.Body),
                 maxLines: 2);
             text.Margin = new Thickness(0, 6, 0, 0);
             body.Children.Add(text);
@@ -413,7 +414,7 @@ internal static class HudView
         if (content.ValueText is { } value)
             header.Children.Add(FlatValue(value, content.Unit, 20));
         else if (content.Detail is { } detail)
-            header.Children.Add(PanelLook.BodyLine(detail, 12, PanelLook.Brush(PanelLook.Palette.Body)));
+            header.Children.Add(PanelLook.BodyLine(detail, 12, PanelLook.Brush(Theme.HudPalette.Body)));
         body.Children.Add(header);
         if (content.Bar is { } bar)
             body.Children.Add(new FlatScale(bar, ruler: false) { Height = 20, Margin = new Thickness(0, 7, 0, 0) });
@@ -438,7 +439,7 @@ internal static class HudView
 
         protected override void OnRender(DrawingContext context)
         {
-            var palette = PanelLook.Palette;
+            var palette = Theme.HudPalette;
             var width = Math.Floor(ActualWidth - Inset * 2);
             double X(double fraction) => Inset + Round(fraction * width);
             var live = PanelLook.Brush(palette.Live);
@@ -486,7 +487,7 @@ internal static class HudView
     /// <summary>Under the sample being placed: what to do, and the way out.</summary>
     private static FrameworkElement PlacingCaption(double width, Action onDone)
     {
-        var palette = PanelLook.Palette;
+        var palette = Theme.HudPalette;
         var row = new Grid { Margin = new Thickness(10, 0, 0, 0) };
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -517,9 +518,9 @@ internal static class HudView
     /// <summary>The Mac's neonPrimary button: the main action, filled.</summary>
     private static PanelButton PrimaryButton(string title, Action action)
     {
-        var palette = PanelLook.Palette;
+        var palette = Theme.HudPalette;
         var label = PanelLook.IsFlat
-            ? new TrackedText(title.ToUpperInvariant(), Theme.MonoFont, 11, FontWeights.Medium, PanelLook.Brush(palette.OnMagenta), 1.6)
+            ? new TrackedText(title, Theme.TextFont, 13, FontWeights.SemiBold, PanelLook.Brush(palette.OnMagenta), 0)
             : new TrackedText(title.ToUpperInvariant(), Theme.DisplayFont, 12, FontWeights.Bold, PanelLook.Brush(palette.OnMagenta), 1);
         label.HorizontalAlignment = HorizontalAlignment.Center;
         label.VerticalAlignment = VerticalAlignment.Center;

@@ -45,7 +45,8 @@ internal sealed class StudioWindow : Window
         Title="Huefletch Studio";
         Topmost=true;
         Width=384; Height=640; MinWidth=350; MinHeight=400;
-        FontSize=13;
+        FontSize=14;
+        SetResourceReference(FontFamilyProperty,"Synth.Font.Text");
         UseLayoutRounding=true;
         SourceInitialized+=(_,_)=>Theme.ApplyTitleBar(this);
         SetResourceReference(BackgroundProperty, "Synth.Abyss");
@@ -67,8 +68,6 @@ internal sealed class StudioWindow : Window
             box.MinHeight=32;
             box.Padding=new Thickness(8,5,8,5);
             box.VerticalContentAlignment=VerticalAlignment.Center;
-            box.SetResourceReference(ForegroundProperty,SystemColors.WindowTextBrushKey);
-            box.SetResourceReference(BackgroundProperty,SystemColors.WindowBrushKey);
         }
         verified.SetResourceReference(ForegroundProperty,"Synth.Body");
         Add(group); Add(choice);
@@ -82,7 +81,7 @@ internal sealed class StudioWindow : Window
         });
         mode.ItemsSource=new[]{"Add","Replace"}; mode.SelectedIndex=0;
         Add(mode); Add(recipe);
-        var surface = new Border { CornerRadius=new CornerRadius(12), Padding=new Thickness(0,16,0,16),
+        var surface = new Border { CornerRadius=new CornerRadius(8), Padding=new Thickness(0,16,0,16),
             BorderThickness=new Thickness(1), Child=pad };
         surface.SetResourceReference(Border.BackgroundProperty,"Synth.Panel");
         surface.SetResourceReference(Border.BorderBrushProperty,"Synth.GridLine");
@@ -223,7 +222,7 @@ internal sealed class StudioWindow : Window
                 var active=i==choice.SelectedIndex;
                 var text=new TextBlock { Text=StudioData.Crop[i],HorizontalAlignment=HorizontalAlignment.Center,
                     VerticalAlignment=VerticalAlignment.Center,FontWeight=active?FontWeights.Bold:FontWeights.Normal };
-                var cell=new Border {Width=84,Height=58,CornerRadius=new CornerRadius(6),Child=text};
+                var cell=new Border {Width=84,Height=58,CornerRadius=new CornerRadius(4),Child=text};
                 cell.SetResourceReference(Border.BackgroundProperty,active?"Synth.Teal":"Synth.PanelRaised");
                 text.SetResourceReference(TextBlock.ForegroundProperty,active?"Synth.OnTeal":"Synth.Body");
                 Canvas.SetLeft(cell,i%3*86);Canvas.SetTop(cell,i/3*60);pad.Children.Add(cell);

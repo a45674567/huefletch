@@ -1,18 +1,11 @@
-## Mac interface update in Preview 5
+## Windows Fluent update in Preview 6
 
-- Find existing shortcuts on the keyboard map by symbol, key label or color. Select an assigned key to reach its editor.
-- Open a step in Develop or Library and adjust the two increments with sliders or enter exact numbers.
-- Press Command-Comma to open Settings without leaving the active module. Adjust General, Mouse & Trackpad and Floating Panels there.
-- The Palette and Key Reference follow your appearance. The value HUD stays dark for photo editing and respects Reduce Transparency.
-- The Mac interface uses system fonts and controls across the app. Existing Miami preferences retain a dark appearance with teal accents.
+- Find assignments on the keyboard map by icon and label. Select an assigned key to reach its editor or hover to read its full assignment.
+- Open a step in Develop or Library. Adjust the two increments with sliders, type exact values, or restore the defaults.
+- Choose General → Appearance to follow Windows, select light or dark, or keep the dark Miami style with a teal accent. The new layout keeps your existing shortcuts and profiles.
+- Open Studio from the main toolbar. The setup guide, commands, settings, profile tools, Palette, and Key Reference share the new Windows styling. The value HUD keeps a dark backdrop over photos.
 
-## Linux interface update
-
-- Create presets in the native GTK 4 and Libadwaita window. Each slider shows its key and numeric value. Choose which adjustments to include, then press Ctrl+Shift+E to export.
-- Open Keyboard Shortcuts from the main menu. The editor follows the desktop appearance and remembers its window size.
-- Choose Lightroom or press Alt+2 to open the connected tools in a separate GTK 3 and WebKitGTK 4.1 window. Closing this window ends the session.
-
-The Windows packages are rebuilt from the same source revision.
+The Mac and Linux packages are rebuilt from the same source revision.
 
 ## Choose a download
 
@@ -32,7 +25,7 @@ Quit Lightroom Classic and other shortcut handlers first. Windows installers inc
 
 ### Linux
 
-Use the XMP editor offline to create Develop presets with 11 keyboard-adjustable controls. The live Studio tabs require an existing Mac or Windows installation of Lightroom Classic and a secure tunnel. Keyboard input stays inside the focused Linux panel. [Linux installation and connection guide](https://github.com/a45674567/huefletch/blob/v0.10.0-preview.5/Linux/README.md).
+Use the XMP editor offline to create Develop presets with 11 keyboard-adjustable controls. The live Studio tabs require an existing Mac or Windows installation of Lightroom Classic and a secure tunnel. Keyboard input stays inside the focused Linux panel. [Linux installation and connection guide](https://github.com/a45674567/huefletch/blob/v0.10.0-preview.6/Linux/README.md).
 
 ### Preview limitations
 

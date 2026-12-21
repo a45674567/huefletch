@@ -16,6 +16,7 @@ internal static class ViewsSnapshots
     [ModuleInitializer]
     internal static void Register()
     {
+        SnapshotRegistry.Add("step-editor", 366, 200, StepEditor.Preview);
         Add("main-develop", MainSection.Develop, ModuleTab.Sliders, 2000);
         Add("main-library", MainSection.Library, ModuleTab.Sliders, 1150);
         Add("main-importWindow", MainSection.Import, null, 900);

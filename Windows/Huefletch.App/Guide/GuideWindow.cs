@@ -294,7 +294,7 @@ internal sealed class GuideView : LiveView
             Width = 34,
             Height = 34,
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(flat ? 0 : 17),
+            CornerRadius = new CornerRadius(17),
             VerticalAlignment = VerticalAlignment.Center,
             Child = digit,
         };

@@ -6,7 +6,7 @@ using Microsoft.Win32;
 
 namespace Huefletch.App.Design;
 
-/// <summary>The available looks (the Mac's <c>AppTheme</c>).</summary>
+// Persisted values. Galerist is now Windows, Miami is the teal dark variant.
 internal enum AppTheme
 {
     Galerist,
@@ -22,38 +22,14 @@ internal enum ThemeAppearance
     Dark,
 }
 
-/// <summary>
-/// The look of the app (the Mac's <c>Synth</c> and <c>ThemeController</c>).
-/// <see cref="Apply"/> writes every token into the application resources, so
-/// XAML uses <c>{DynamicResource Synth.Teal}</c> and code uses
-/// <see cref="Brush(string)"/>; both follow a theme change.
-/// </summary>
-/// <remarks>
-/// Resource keys:
-/// <list type="bullet">
-/// <item><c>Synth.&lt;Token&gt;</c>: a frozen <see cref="SolidColorBrush"/> for each
-/// <see cref="ThemePalette"/> token (Synth.Abyss, Synth.Teal…), and
-/// <c>Synth.&lt;Token&gt;.Color</c> the <see cref="Color"/>;</item>
-/// <item><c>Synth.Font.Display</c>, <c>Synth.Font.Text</c>, <c>Synth.Font.Mono</c>:
-/// Chakra Petch / Inter / JetBrains Mono in Miami, Outfit / Outfit / JetBrains
-/// Mono in Galerist;</item>
-/// <item><c>Synth.Radius.Control</c>, <c>Synth.Radius.Row</c>,
-/// <c>Synth.Radius.Container</c>: <see cref="CornerRadius"/> 4 / 3 / 6 in Miami,
-/// 0 in Galerist;</item>
-/// <item><c>Synth.IsFlat</c>: true in Galerist (no glow, gradients, grid or
-/// rounded corners).</item>
-/// </list>
-/// Windows that build text from code (uppercase titles in Miami) rebuild
-/// their content on <see cref="Changed"/>, as the Mac rebuilds its views.
-/// </remarks>
 internal static partial class Theme
 {
     public static AppTheme Current { get; private set; } = AppTheme.Galerist;
 
     public static ThemeAppearance Appearance { get; private set; } = ThemeAppearance.System;
 
-    /// <summary>Galerist: no glow, gradients, grid or rounded corners.</summary>
-    public static bool IsFlat => Current == AppTheme.Galerist;
+    // Both saved styles use the same Fluent geometry.
+    public static bool IsFlat => true;
 
     /// <summary>Whether the theme in effect is dark (always in Miami).</summary>
     public static bool IsDark => Current == AppTheme.Miami || Appearance switch
@@ -63,9 +39,10 @@ internal static partial class Theme
         _ => SystemUsesDarkApps(),
     };
 
-    public static ThemePalette Palette => Current == AppTheme.Miami
-        ? ThemePalette.Miami
-        : IsDark ? ThemePalette.GaleristDark : ThemePalette.GaleristLight;
+    public static ThemePalette Palette { get; private set; } = ThemePalette.Resolve(false, false);
+
+    // A consistent backdrop for exposure and color judgments over a photo.
+    public static ThemePalette HudPalette { get; private set; } = ThemePalette.GaleristDark;
 
     /// <summary>Raised on the UI thread after the theme or the light/dark choice changed.</summary>
     public static event Action? Changed;
@@ -80,19 +57,9 @@ internal static partial class Theme
     public static readonly TimeSpan OverlayIn = TimeSpan.FromMilliseconds(120);
     public static readonly TimeSpan OverlayOut = TimeSpan.FromMilliseconds(250);
 
-    public static FontFamily DisplayFont => IsFlat ? Outfit : ChakraPetch;
-    public static FontFamily TextFont => IsFlat ? Outfit : Inter;
-    public static FontFamily MonoFont => JetBrainsMono;
-
-    private static readonly Uri FontBase = new("pack://application:,,,/");
-    private static readonly FontFamily Inter = new(FontBase, "./Assets/Fonts/#Inter, Segoe UI");
-    private static readonly FontFamily JetBrainsMono = new(FontBase, "./Assets/Fonts/#JetBrains Mono, Consolas");
-
-    /// <summary>Galerist's font, whatever the theme in effect (the Appearance previews draw both looks).</summary>
-    public static readonly FontFamily Outfit = new(FontBase, "./Assets/Fonts/#Outfit, Segoe UI");
-
-    /// <summary>Miami's display font, whatever the theme in effect.</summary>
-    public static readonly FontFamily ChakraPetch = new(FontBase, "./Assets/Fonts/#Chakra Petch, Segoe UI");
+    public static FontFamily DisplayFont { get; } = new("Segoe UI Variable Display, Segoe UI");
+    public static FontFamily TextFont { get; } = new("Segoe UI Variable Text, Segoe UI");
+    public static FontFamily MonoFont { get; } = new("Cascadia Mono, Consolas");
 
     private static bool listensToSystem;
 
@@ -106,6 +73,13 @@ internal static partial class Theme
             listensToSystem = true;
             SystemEvents.UserPreferenceChanged += OnSystemPreferenceChanged;
         }
+        Palette = ThemePalette.Resolve(IsDark, theme == AppTheme.Miami);
+        HudPalette = ThemePalette.Resolve(true, theme == AppTheme.Miami);
+        // Use the built-in WPF Fluent templates for standard controls and dialogs.
+#pragma warning disable WPF0001
+        if (Application.Current is { } app)
+            app.ThemeMode = IsDark ? ThemeMode.Dark : ThemeMode.Light;
+#pragma warning restore WPF0001
         WriteResources(Application.Current?.Resources);
         if (Application.Current is { } application)
             foreach (Window window in application.Windows) ApplyTitleBar(window);
@@ -123,8 +97,7 @@ internal static partial class Theme
     public static Color FromHex(uint hex, byte alpha = 0xFF) =>
         Color.FromArgb(alpha, (byte)(hex >> 16), (byte)(hex >> 8), (byte)hex);
 
-    /// <summary>Titles are uppercase in Miami and sentence case in Galerist.</summary>
-    public static string TitleText(string text) => IsFlat ? text : text.ToUpperInvariant();
+    public static string TitleText(string text) => text;
 
     /// <summary>Writes every token into <paramref name="resources"/> (the application's, or a render's own).</summary>
     public static void WriteResources(ResourceDictionary? resources)
@@ -140,23 +113,14 @@ internal static partial class Theme
         resources["Synth.Font.Display"] = DisplayFont;
         resources["Synth.Font.Text"] = TextFont;
         resources["Synth.Font.Mono"] = MonoFont;
-        resources["Synth.Radius.Control"] = new CornerRadius(IsFlat ? 0 : 4);
-        resources["Synth.Radius.Row"] = new CornerRadius(IsFlat ? 0 : 3);
-        resources["Synth.Radius.Container"] = new CornerRadius(IsFlat ? 0 : 6);
+        resources["Synth.Radius.Control"] = new CornerRadius(4);
+        resources["Synth.Radius.Row"] = new CornerRadius(4);
+        resources["Synth.Radius.Container"] = new CornerRadius(8);
         resources["Synth.IsFlat"] = IsFlat;
-        // Tooltips (Styles.xaml): Galerist paper and hairline, Miami's raised panel with a neon edge.
-        resources["Synth.ToolTip.Background"] = Frozen(ColorOf(IsFlat ? nameof(ThemePalette.Panel) : nameof(ThemePalette.PanelRaised)));
-        resources["Synth.ToolTip.Border"] = Frozen(ColorOf(IsFlat ? nameof(ThemePalette.Outline) : nameof(ThemePalette.Teal)));
-        resources["Synth.ToolTip.Glow"] = IsFlat ? null : ToolTipGlow(ColorOf(nameof(ThemePalette.Teal)));
-        // Room around the frame for the glow, which a tooltip's window would otherwise cut.
-        resources["Synth.ToolTip.Margin"] = new Thickness(IsFlat ? 0 : 8);
-    }
-
-    private static System.Windows.Media.Effects.DropShadowEffect ToolTipGlow(Color color)
-    {
-        var glow = new System.Windows.Media.Effects.DropShadowEffect { Color = color, BlurRadius = 10, ShadowDepth = 0, Opacity = 0.45 };
-        glow.Freeze();
-        return glow;
+        resources["Synth.ToolTip.Background"] = Frozen(ColorOf(nameof(ThemePalette.Panel)));
+        resources["Synth.ToolTip.Border"] = Frozen(ColorOf(nameof(ThemePalette.Outline)));
+        resources["Synth.ToolTip.Glow"] = null;
+        resources["Synth.ToolTip.Margin"] = new Thickness(0);
     }
 
     /// <summary>A dark or light title bar to match the theme. Call once the window has a handle (SourceInitialized).</summary>
@@ -192,7 +156,7 @@ internal static partial class Theme
 
     private static void OnSystemPreferenceChanged(object? sender, UserPreferenceChangedEventArgs e)
     {
-        if (e.Category != UserPreferenceCategory.General || Current != AppTheme.Galerist || Appearance != ThemeAppearance.System) return;
+        if (e.Category is not (UserPreferenceCategory.General or UserPreferenceCategory.Color or UserPreferenceCategory.Accessibility or UserPreferenceCategory.VisualStyle)) return;
         Application.Current?.Dispatcher.BeginInvoke(() => Apply(Current, Appearance));
     }
 

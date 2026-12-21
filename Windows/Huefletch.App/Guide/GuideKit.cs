@@ -84,7 +84,7 @@ internal static class GuideKit
     /// <summary>Small upper-case monospaced label (the Mac's synthLabel).</summary>
     public static TextBlock Label(string text, double size, string color = nameof(ThemePalette.Steel))
     {
-        var block = Text(text.ToUpperInvariant(), size, color, Theme.IsFlat ? FontWeights.Medium : FontWeights.SemiBold, "Mono");
+        var block = Text(text, size, color, Theme.IsFlat ? FontWeights.Medium : FontWeights.SemiBold, "Text");
         AutomationProperties.SetName(block, text);
         return block;
     }
@@ -94,7 +94,7 @@ internal static class GuideKit
     /// <summary>A button in the Mac's style for the theme in effect: the label is drawn in capitals, read as written.</summary>
     public static Button Button(string label, GuideButtonKind kind, Action onClick, GuideIcon? icon = null)
     {
-        var text = new TextBlock { Text = label.ToUpperInvariant(), VerticalAlignment = VerticalAlignment.Center };
+        var text = new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center };
         object content = text;
         if (icon is { } symbol)
         {
@@ -118,8 +118,8 @@ internal static class GuideKit
     public static FrameworkElement Pill(string text)
     {
         var color = Theme.IsFlat ? nameof(ThemePalette.Ice) : nameof(ThemePalette.Teal);
-        var label = Text(text.ToUpperInvariant(), Theme.IsFlat ? 10.5 : 11, color,
-                         Theme.IsFlat ? FontWeights.Medium : FontWeights.SemiBold, "Mono");
+        var label = Text(text, 12, color,
+                         Theme.IsFlat ? FontWeights.Medium : FontWeights.SemiBold, "Text");
         label.TextWrapping = TextWrapping.NoWrap;
         label.VerticalAlignment = VerticalAlignment.Center;
         var check = Icon(GuideIcon.Check, 10, color, thickness: 2);
@@ -205,7 +205,7 @@ internal static class GuideKit
     {
         var glyph = Icon(icon, 11.5, nameof(ThemePalette.Teal));
         glyph.Margin = new Thickness(2, 0, 8, 0);
-        var name = Text(title.ToUpperInvariant(), 12, nameof(ThemePalette.Ice), FontWeights.SemiBold, "Mono");
+        var name = Text(title, 12, nameof(ThemePalette.Ice), FontWeights.SemiBold, "Text");
         name.VerticalAlignment = VerticalAlignment.Center;
         AutomationProperties.SetName(name, title);
         AutomationProperties.SetHeadingLevel(name, AutomationHeadingLevel.Level2);

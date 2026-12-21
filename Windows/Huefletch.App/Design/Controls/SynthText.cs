@@ -31,7 +31,7 @@ internal static class SynthText
         }
         return new SpacedText
         {
-            Text = text.ToUpperInvariant(),
+            Text = text,
             FontFamily = Theme.DisplayFont,
             FontSize = size,
             FontWeight = FontWeights.Bold,
@@ -44,11 +44,11 @@ internal static class SynthText
     /// <summary>Small uppercase monospaced label (table headers, read-outs); Galerist spaces it wider.</summary>
     public static SpacedText Label(string text, double size = 10, Brush? color = null, bool wrap = false) => new()
     {
-        Text = text.ToUpperInvariant(),
-        FontFamily = Theme.MonoFont,
-        FontSize = size,
+        Text = text,
+        FontFamily = Theme.TextFont,
+        FontSize = Math.Max(size, 12),
         FontWeight = Theme.IsFlat ? FontWeights.Medium : FontWeights.SemiBold,
-        Tracking = Theme.IsFlat ? 0.18 * size : 1.5,
+        Tracking = 0,
         Foreground = color ?? Ink.Steel,
         Wrap = wrap,
     };
@@ -79,11 +79,11 @@ internal static class SynthText
     {
         var caps = new SpacedText
         {
-            Text = text.ToUpperInvariant(),
-            FontFamily = font,
-            FontSize = size,
+            Text = text,
+            FontFamily = Theme.TextFont,
+            FontSize = Math.Max(size, 12),
             FontWeight = weight,
-            Tracking = tracking,
+            Tracking = 0,
         };
         // Without a colour it inherits one (a button's foreground).
         if (color is not null) caps.Foreground = color;

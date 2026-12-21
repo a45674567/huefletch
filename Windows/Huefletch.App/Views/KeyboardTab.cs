@@ -54,27 +54,14 @@ internal static class KeyboardTab
         }
         AutomationProperties.SetName(drawing, state.Layer == KeyboardLayer.Plain ? "Keyboard, plain keys" : "Keyboard, combos");
 
-        FrameworkElement card = drawing;
-        if (Theme.IsFlat)
-        {
-            // Galerist: the keyboard sits in a white card (charcoal in dark) on the grey page.
-            card = new Border
-            {
-                Padding = new Thickness(Theme.Space.XL),
-                Background = Ink.Panel,
-                BorderBrush = Ink.GridLine,
-                BorderThickness = new Thickness(1),
-                Child = drawing,
-            };
-        }
-
-        var stack = Layout.VStack(Theme.Space.L,
-            Layout.Bar(Theme.Space.M, [Tooltips.Explained(layers, KeyTypeHelp.Combos(comboKey))], [Legend(scope)]),
-            card);
+        var card = Surfaces.Panel(drawing, 12);
+        card.Background = Ink.PanelRaised;
+        var stack = Layout.VStack(12,
+            Layout.Bar(12, [Tooltips.Explained(layers, KeyTypeHelp.Combos(comboKey))], [ClearMenu(page, keymap, moduleName)]),
+            card, Legend(scope));
         if (state.Layer == KeyboardLayer.Combos && comboKey is null)
             stack.Children.Add(SynthText.Body("There is no Combo Key, so combos are off. Set one to use them.", 12, color: Ink.Amber));
-        var hint = SynthText.Body("Click a coloured key to open its slider or command.", 12, color: Ink.Steel);
-        stack.Children.Add(Layout.Bar(Theme.Space.M, [hint], [ClearMenu(page, keymap, moduleName)]));
+        stack.Children.Add(SynthText.Body("Select an assigned key to edit it. Hover over a key to see all its shortcuts.", 13, color: Ink.Steel));
         if (ConflictList(keymap, scope) is { } conflictList) stack.Children.Add(conflictList);
         if (OffDrawingList(all.Where(item => !drawn.Contains(item.Chord.ScanCode)).ToList(), keymap, conflicts) is { } others)
             stack.Children.Add(others);
@@ -183,32 +170,12 @@ internal static class KeyboardTab
                 _ => KeyTypeHelp.Conflict,
             });
 
-        if (Theme.IsFlat)
-        {
-            // Galerist: the same fills and borders as the keys.
-            return Layout.HStack(Theme.Space.M,
-                Item(new Border { Width = 12, Height = 12, Background = Ink.Teal }, "Dial Key"),
-                Item(new Border { Width = 12, Height = 12, BorderBrush = Ink.Teal, BorderThickness = new Thickness(2) }, "Nudge − / +"),
-                Item(new Border { Width = 12, Height = 12, Background = Ink.Tint, BorderBrush = Ink.Faded(Ink.Magenta, 0.45), BorderThickness = new Thickness(1) },
-                    "Command Key"),
-                Item(new Border { Width = 12, Height = 12, Background = Ink.Panel, BorderBrush = Ink.Ice, BorderThickness = new Thickness(1) }, "System key"),
-                Item(new Grid { Width = 12, Height = 12, Children = { new Ellipse { Width = 7, Height = 7, Fill = Ink.Live } } }, "Conflict"));
-        }
-        static FrameworkElement Swatch(SolidColorBrush color) => new Border
-        {
-            Width = 12,
-            Height = 12,
-            CornerRadius = new CornerRadius(2),
-            Background = Ink.Faded(color, 0.18),
-            BorderBrush = color,
-            BorderThickness = new Thickness(1),
-        };
-        return Layout.HStack(Theme.Space.M,
-            Item(Swatch(KeyFace.Color(KeyAssignment.Kind.Dial)), "Dial Key"),
-            Item(Swatch(KeyFace.Color(KeyAssignment.Kind.NudgeUp)), "Nudge − / +"),
-            Item(Swatch(KeyFace.Color(KeyAssignment.Kind.Command)), "Command Key"),
-            Item(Swatch(KeyFace.Color(KeyAssignment.Kind.System)), "System key"),
-            Item(SynthText.Icon(Icons.Warning, 9, Ink.Error), "Conflict"));
+        return Layout.HStack(20,
+            Item(SynthText.Icon(Icons.Gauge, 14, Ink.Teal), "Dial Key"),
+            Item(Layout.HStack(2, SynthText.Icon(Icons.Minus, 12, Ink.Success), SynthText.Icon(Icons.Add, 12, Ink.Success)), "Nudge − / +"),
+            Item(SynthText.Icon(Icons.Forward, 14, Ink.Teal), "Command Key"),
+            Item(SynthText.Icon(Icons.Settings, 14, Ink.Steel), "System key"),
+            Item(SynthText.Icon(Icons.Warning, 14, Ink.Error), "Conflict"));
     }
 }
 
@@ -287,7 +254,7 @@ internal static class KeyFace
         var isInert = spot.ScanCode is null;
         var keyName = spot.Caption ?? (spot.ScanCode is { } code ? KeyNames.Name(code) : "");
 
-        var style = Theme.IsFlat ? FlatStyle(primary, isInert, isHeld) : NeonStyle(primary, isInert, isHeld);
+        var style = FlatStyle(primary, isInert, isHeld);
         var outline = KeyOutline(spot, style);
         var content = Content(spot, keyName, assignments, primary, conflict, isHeld, isInert, style);
         var face = new Grid { Background = Brushes.Transparent, ClipToBounds = false };
@@ -306,8 +273,8 @@ internal static class KeyFace
             var button = SynthControls.Plain(face, () => reveal(target));
             AutomationProperties.SetHelpText(button, target.Hint);
             // Hover: Galerist lightens the fill, Miami brightens the glow.
-            button.MouseEnter += (_, _) => outline.Opacity = 0.85;
-            button.MouseLeave += (_, _) => outline.Opacity = 1;
+            button.MouseEnter += (_, _) => outline.StrokeThickness = 2;
+            button.MouseLeave += (_, _) => outline.StrokeThickness = style.BorderWidth;
             result = button;
         }
         if (tooltip.Length > 0) result.ToolTip = tooltip;
@@ -317,37 +284,18 @@ internal static class KeyFace
         return result;
     }
 
-    /// <summary>
-    /// Galerist key colours: Dial Key filled blue with the opposite text;
-    /// Command Key a soft tint; System Key with a 1 px ink border; Nudge Keys
-    /// with a 2 px blue border; plain keys white with a hairline; modifiers on
-    /// the page grey.
-    /// </summary>
     private static Style FlatStyle(KeyAssignment? primary, bool isInert, bool isHeld)
     {
         if (isHeld) return new Style(Ink.Magenta, Ink.Magenta, 1, Ink.OnMagenta, Ink.OnMagenta);
         if (isInert) return new Style(Ink.Abyss, Ink.GridLine, 1, Ink.Steel, Ink.Steel);
         return primary?.Type switch
         {
-            KeyAssignment.Kind.Dial => new Style(Ink.Teal, Ink.Teal, 1, Ink.OnTeal, Ink.OnTeal),
-            KeyAssignment.Kind.Command => new Style(Ink.Tint, Ink.Faded(Ink.Magenta, 0.45), 1, Ink.Ice, Ink.Ice),
+            KeyAssignment.Kind.Dial => new Style(Ink.Tint, Ink.Teal, 1, Ink.Ice, Ink.Ice),
+            KeyAssignment.Kind.Command => new Style(Ink.Panel, Ink.Teal, 1.5, Ink.Ice, Ink.Ice),
             KeyAssignment.Kind.System => new Style(Ink.Panel, Ink.Ice, 1, Ink.Ice, Ink.Ice),
-            KeyAssignment.Kind.NudgeDown or KeyAssignment.Kind.NudgeUp => new Style(Ink.Panel, Ink.Teal, 2, Ink.Teal, Ink.Ice),
+            KeyAssignment.Kind.NudgeDown or KeyAssignment.Kind.NudgeUp => new Style(Ink.Panel, Ink.Success, 1.5, Ink.Success, Ink.Ice),
             _ => new Style(Ink.Panel, Ink.Outline, 1, Ink.Steel, Ink.Steel),
         };
-    }
-
-    private static Style NeonStyle(KeyAssignment? primary, bool isInert, bool isHeld)
-    {
-        var color = isHeld ? Ink.Amber : primary is not null ? Color(primary.Type) : isInert ? Ink.GridLine : Ink.Outline;
-        Brush fill = isHeld ? Ink.Faded(Ink.Amber, 0.22)
-            : primary is not null ? Ink.Faded(Color(primary.Type), 0.11)
-            : isInert ? Brushes.Transparent
-            : Ink.Faded(Ink.Abyss, 0.55);
-        Brush stroke = isInert ? Ink.Faded(color, 0.6) : color;
-        var glyph = primary is null && !isHeld ? Ink.Steel : Ink.Ice;
-        var name = isHeld ? Ink.Amber : primary is not null ? TextColor(primary.Type) : Ink.Steel;
-        return new Style(fill, stroke, 1, isInert || (primary is null && !isHeld) ? Ink.Steel : glyph, name);
     }
 
     /// <summary>A rounded rectangle, or the ISO Enter's shape (narrower at the bottom on the left).</summary>
@@ -367,8 +315,8 @@ internal static class KeyFace
             Fill = style.Fill,
             Stroke = style.Border,
             StrokeThickness = style.BorderWidth,
-            RadiusX = Theme.IsFlat ? 0 : 4,
-            RadiusY = Theme.IsFlat ? 0 : 4,
+            RadiusX = 5,
+            RadiusY = 5,
             SnapsToDevicePixels = true,
         };
     }
@@ -394,7 +342,7 @@ internal static class KeyFace
             return label;
         }
 
-        var grid = new Grid { Margin = Theme.IsFlat ? new Thickness(6, 5, 6, 5) : new Thickness(5, 4, 5, 4) };
+        var grid = new Grid { Margin = Theme.IsFlat ? new Thickness(4, 3, 4, 3) : new Thickness(4, 3, 4, 3) };
         grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -412,16 +360,25 @@ internal static class KeyFace
         FrameworkElement? badge = null;
         if (conflict is not null)
         {
-            // Galerist: the one red, a key that clashes with another. Miami: a warning sign.
-            badge = Theme.IsFlat
-                ? new Ellipse { Width = 7, Height = 7, Fill = Ink.Live, Margin = new Thickness(0, 2, 0, 0), VerticalAlignment = VerticalAlignment.Top }
-                : SynthText.Icon(Icons.Warning, 9, Ink.Error);
+            badge = SynthText.Icon(Icons.Warning, 11, Ink.Error);
         }
         else if (assignments.Count > 1)
         {
             badge = SynthText.Mono($"+{assignments.Count - 1}", 9, Theme.IsFlat ? FontWeights.Medium : FontWeights.Bold,
                 Theme.IsFlat ? Ink.Faded((SolidColorBrush)style.Name, 0.7) : Ink.Steel);
             badge.VerticalAlignment = VerticalAlignment.Top;
+        }
+        else if (primary is not null && !isHeld)
+        {
+            var (symbol, color) = primary.Type switch
+            {
+                KeyAssignment.Kind.Dial => (Icons.Gauge, Ink.Teal),
+                KeyAssignment.Kind.Command => (Icons.Forward, Ink.Teal),
+                KeyAssignment.Kind.NudgeUp => (Icons.Add, Ink.Success),
+                KeyAssignment.Kind.NudgeDown => (Icons.Minus, Ink.Success),
+                _ => (Icons.Settings, Ink.Steel),
+            };
+            badge = SynthText.Icon(symbol, 11, color);
         }
         var top = Layout.Bar(2, [name], badge is null ? [] : [badge], stretchFirst: true);
         top.VerticalAlignment = VerticalAlignment.Top;
@@ -436,7 +393,12 @@ internal static class KeyFace
         {
             bottom = new ScaledFaceText
             {
-                Text = primary.FaceText,
+                Text = primary.FaceText switch
+                {
+                    "Temperature" => "Temp.", "Saturation" => "Sat.", "Highlights" => "Highs",
+                    "Straighten angle" => "Angle", "Curve highlights" => "Curve highs",
+                    _ => primary.FaceText,
+                },
                 FontFamily = Theme.TextFont,
                 FontWeight = Theme.IsFlat ? FontWeights.Medium : FontWeights.SemiBold,
                 Foreground = style.Name,

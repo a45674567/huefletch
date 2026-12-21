@@ -75,7 +75,6 @@ internal static class SlidersTab
         var searching = state.Search.Trim().Length > 0;
         if (Theme.IsFlat)
         {
-            // Galerist: open groups stand apart; closed ones form one hairline list (rows share their lines).
             var list = Layout.VStack(0);
             foreach (var (section, parameters) in sections)
             {
@@ -89,7 +88,7 @@ internal static class SlidersTab
                 else
                 {
                     var header = Header(section, parameters, false);
-                    header.Margin = new Thickness(0, -1, 0, 0);
+                    header.Margin = new Thickness(0, 3, 0, 0);
                     list.Children.Add(header);
                 }
             }
@@ -241,9 +240,9 @@ internal static class SlidersTab
         {
             Child = text,
             Padding = new Thickness(8, 0, 8, 0),
-            MinHeight = 26,
-            CornerRadius = new CornerRadius(Theme.IsFlat ? 0 : 4),
-            Background = steps.IsCustom && !Theme.IsFlat ? Ink.Faded(Ink.Magenta, 0.10) : Brushes.Transparent,
+            MinHeight = 30,
+            CornerRadius = new CornerRadius(4),
+            Background = steps.IsCustom ? Ink.Tint : Ink.PanelRaised,
             // Galerist: your own steps get the ink border of a key; the defaults a hairline.
             BorderBrush = steps.IsCustom ? Ink.Magenta : Theme.IsFlat ? Ink.Outline : Ink.GridLine,
             BorderThickness = new Thickness(1),
@@ -273,12 +272,12 @@ internal static class StepEditor
         var controller = page.Context.Controller;
         var frame = new Border
         {
-            Width = 280,
+            Width = 366,
             Padding = new Thickness(14),
             Background = Theme.IsFlat ? Ink.Panel : Ink.PanelRaised,
             BorderBrush = Ink.Outline,
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(Theme.IsFlat ? 0 : 6),
+            CornerRadius = new CornerRadius(8),
         };
         var popup = new Popup
         {
@@ -297,6 +296,13 @@ internal static class StepEditor
             controller.KeymapChanged -= update;
             page.Release();
         };
+        frame.PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key != System.Windows.Input.Key.Escape) return;
+            e.Handled = true;
+            popup.IsOpen = false;
+            anchor.Focus();
+        };
         popup.IsOpen = true;
     }
 
@@ -304,6 +310,14 @@ internal static class StepEditor
     /// Builds the popover's content once and returns how to bring it up to
     /// date: the fields keep the focus while a change is saved.
     /// </summary>
+    public static FrameworkElement Preview(AppController controller)
+    {
+        var frame = Surfaces.Panel(padding: 14);
+        frame.VerticalAlignment = VerticalAlignment.Top;
+        Content(controller, ParameterCatalog.Descriptor(ParameterScope.Develop, "Exposure")!, frame);
+        return frame;
+    }
+
     private static Action Content(AppController controller, ParameterDescriptor descriptor, Border frame)
     {
         var swapped = controller.Keymap.Input.SwapNormalAndCoarse;
@@ -311,13 +325,13 @@ internal static class StepEditor
         var back = SynthControls.Button("Back to default", SynthControls.Kind.Quiet, () =>
             KeymapEditor.Edit(controller, edited => edited.UpdateSlot(descriptor.Key, slot => slot with { NormalStep = null, CoarseStep = null })));
         AutomationProperties.SetName(back, $"Back to the default steps of {descriptor.Label}");
-        var (alone, aloneBox) = Field(controller, descriptor, "Key alone", normal: !swapped);
+        var alone = Field(controller, descriptor, "Key alone", normal: !swapped);
         var shifted = Field(controller, descriptor, "With Shift", normal: swapped);
         frame.Child = Layout.VStack(Theme.Space.M,
             Layout.VStack(2,
                 SynthText.Title(descriptor.Label, 14),
                 SynthText.Label($"From {StepPair.Text(descriptor.StepMinimum)} to {StepPair.Text(descriptor.StepMaximum)} {SlidersTabText.EditorUnit(descriptor.Unit)}", 9)),
-            alone,
+            alone.Row,
             shifted.Row,
             Layout.Bar(Theme.Space.S, [defaults], [back], stretchFirst: true));
 
@@ -328,15 +342,8 @@ internal static class StepEditor
             var steps = StepPair.For(descriptor, slot, swapped);
             defaults.Text = $"Default {StepPair.Text(steps.DefaultPlain)} · Shift {StepPair.Text(steps.DefaultShifted)}";
             back.IsEnabled = steps.IsCustom;
-            Show(aloneBox, slot, normal: !swapped);
-            Show(shifted.Box, slot, normal: swapped);
-        }
-
-        void Show(TextBox box, ParameterSlot? slot, bool normal)
-        {
-            if (box.IsKeyboardFocusWithin) return;
-            var current = (normal ? slot?.NormalStep : slot?.CoarseStep) ?? (normal ? descriptor.NormalStep : descriptor.CoarseStep);
-            box.Text = StepPair.FieldText(current);
+            alone.Refresh(slot);
+            shifted.Refresh(slot);
         }
 
         Update();
@@ -344,18 +351,49 @@ internal static class StepEditor
     }
 
     /// <summary>One step field; <paramref name="normal"/> picks the stored value it edits (the small step, or the large one).</summary>
-    private static (FrameworkElement Row, TextBox Box) Field(AppController controller, ParameterDescriptor descriptor, string title, bool normal)
+    private static (FrameworkElement Row, Action<ParameterSlot?> Refresh) Field(AppController controller, ParameterDescriptor descriptor, string title, bool normal)
     {
         var slot = controller.Keymap.Slot(descriptor.Key);
         var current = (normal ? slot?.NormalStep : slot?.CoarseStep) ?? (normal ? descriptor.NormalStep : descriptor.CoarseStep);
-        var field = SynthControls.Field(StepPair.FieldText(current), 84, text =>
+        var label = $"{descriptor.Label} step, {title}";
+        var slider = new Slider
         {
-            if (StepPair.Parse(text) is not { } value) return;
-            // Clamped into the allowed range; the default value means "no override".
+            Style = SynthControls.Style("Synth.Slider"),
+            Minimum = descriptor.StepMinimum, Maximum = descriptor.StepMaximum, Value = current,
+            SmallChange = descriptor.StepMinimum, LargeChange = normal ? descriptor.NormalStep : descriptor.CoarseStep,
+            Width = 144, VerticalAlignment = VerticalAlignment.Center,
+        };
+        AutomationProperties.SetName(slider, label);
+        bool updating = false;
+        void Save(double value)
+        {
             var stored = StepPair.Stored(descriptor, value, normal);
             KeymapEditor.Edit(controller, keymap => keymap.UpdateSlot(descriptor.Key, existing =>
                 normal ? existing with { NormalStep = stored } : existing with { CoarseStep = stored }));
-        }, $"{descriptor.Label} step, {(title == "With Shift" ? "with Shift" : "key alone")}");
-        return (Layout.Bar(Theme.Space.S, [SynthText.Body(title, 13, FontWeights.Medium, Ink.Ice)], [field], stretchFirst: true), field);
+        }
+        var field = SynthControls.Field(StepPair.FieldText(current), 84, text =>
+        {
+            if (StepPair.Parse(text) is { } value && double.IsFinite(value)) Save(value);
+        }, label);
+        void Refresh(ParameterSlot? slot)
+        {
+            var value = (normal ? slot?.NormalStep : slot?.CoarseStep) ?? (normal ? descriptor.NormalStep : descriptor.CoarseStep);
+            updating = true;
+            slider.Value = value;
+            field.Text = StepPair.FieldText(value);
+            updating = false;
+        }
+        double Rounded() => Math.Round(slider.Value, 3);
+        slider.ValueChanged += (_, _) =>
+        {
+            if (updating) return;
+            field.Text = StepPair.FieldText(Rounded());
+            if (!slider.IsMouseCaptureWithin) Save(Rounded());
+        };
+        slider.LostMouseCapture += (_, _) => { if (!updating) Save(Rounded()); };
+        field.LostKeyboardFocus += (_, _) => Refresh(controller.Keymap.Slot(descriptor.Key));
+        var caption = SynthText.Body(title, 14, color: Ink.Ice);
+        caption.Width = 76;
+        return (Layout.HStack(10, caption, slider, field), Refresh);
     }
 }
