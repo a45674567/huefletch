@@ -1,0 +1,23 @@
+/* The live editor shares the window palette and native keyboard focus contrast. */
+:root {
+  --canvas:#fafafa; --surface:#fff; --ink:#202020; --muted:#555;
+  --line:#d8d8d8; --track:#ebebeb; --accent:#175bb3; --wash:#e0eaf8;
+  font-family:system-ui,sans-serif; font-size:14px;
+}
+@media (prefers-color-scheme:dark) {
+  :root {
+    --canvas:#242424; --surface:#353535; --ink:#fff; --muted:#ccc;
+    --line:#515151; --track:#171717; --accent:#99c1f1; --wash:#293d55;
+  }
+}
+@media (prefers-contrast:more) {
+  :root { --line:var(--ink); --muted:var(--ink) }
+  button, select, input, textarea { border:2px solid currentColor }
+}
+main { padding-block:18px }
+button { min-height:34px }
+nav { padding-block:6px 10px }
+header { flex-wrap:wrap }
+nav button { min-height:52px }
+nav .on { background:var(--track); color:var(--ink) }
+@media(max-width:450px) { nav button {flex-basis:30%} }

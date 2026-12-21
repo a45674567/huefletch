@@ -1,6 +1,7 @@
-"""Run under Xvfb against the installed GTK and WebKit application."""
-import sys
+"""Run the packaged window in Xvfb, including WebKitGTK and native XMP export."""
 import os
+import subprocess
+import sys
 import tempfile
 import traceback
 from pathlib import Path
@@ -9,13 +10,58 @@ sys.path.insert(0, sys.argv[1])
 temp = tempfile.TemporaryDirectory()
 folder = Path(temp.name)
 os.environ['XDG_CONFIG_HOME'] = str(folder)
-from huefletch import Studio, Gtk, GLib
+from huefletch import Studio, Gtk, GLib, Adw
 from gi.repository import Gdk
 
 app = Studio()
 passed = False
 destination = folder/'example.xmp'
-app.choose = lambda *args: destination
+app.choose = lambda title, filename, callback: callback(destination)
+
+
+def shot(name):
+    subprocess.run(['import', '-window', 'root', '-trim', '+repage', name+'.png'], check=True)
+
+
+def later(callback, pause=700):
+    def run():
+        try:
+            callback()
+        except Exception:
+            traceback.print_exc()
+            app.quit()
+        return False
+    GLib.timeout_add(pause, run)
+
+
+def preset():
+    editor = app.editor
+    assert len(editor.rows) == 11 and not editor.export.get_sensitive()
+    editor.rows['Q'][2].grab_focus()
+    assert editor.press(None, Gdk.KEY_q, 24, 0)
+    assert editor.scroll(Gtk.EventControllerScroll.new(Gtk.EventControllerScrollFlags.VERTICAL), 0, -1)
+    editor.release(None, Gdk.KEY_q, 24, 0)
+    assert editor.held is None and editor.export.get_sensitive()
+    app.window.activate_action('win.export', None)
+    data = ElementTree.parse(destination).getroot()[0][0].attrib
+    assert data['{http://ns.adobe.com/camera-raw-settings/1.0/}Exposure2012'] == '+0.05'
+    later(light)
+
+
+def light():
+    shot('setup')
+    Adw.StyleManager.get_default().set_color_scheme(Adw.ColorScheme.FORCE_DARK)
+    app.window.set_default_size(390, 610)
+    later(narrow)
+
+
+def narrow():
+    shot('narrow')
+    assert app.window.get_width() <= 402, app.window.get_width()
+    assert app.editor.page.get_child().get_width() <= 400
+    app.window.activate_action('win.live', None)
+    assert app.web
+    app.web.connect('load-changed', begin)
 
 
 def check(view, result, phase):
@@ -23,57 +69,36 @@ def check(view, result, phase):
     try:
         value = view.evaluate_javascript_finish(result).to_string()
         print(phase, value, flush=True)
-        if phase == 'launch':
-            assert value == 'XMP/11/0.05', value
-            GLib.timeout_add(700, evaluate, "document.getElementById('status').textContent", "export")
-        elif phase == 'export':
-            assert value.startswith('Preset saved.'), value
-            data = ElementTree.parse(destination).getroot()[0][0].attrib
-            assert data['{http://ns.adobe.com/camera-raw-settings/1.0/}Exposure2012'] == '+0.05'
-            w = app.window.get_window()
-            shot = Gdk.pixbuf_get_from_window(w, 0, 0, w.get_width(), w.get_height())
-            shot.savev('setup.png', 'png', [], [])
-            app.window.resize(385, 510)
-            GLib.timeout_add(450, evaluate, """
-              const gradeButton = document.querySelectorAll('#tabs button')[1];
-              gradeButton.focus();
-              gradeButton.click();
-              [tab,document.activeElement.getAttribute('aria-pressed'),
-               document.documentElement.scrollWidth <= window.innerWidth,
-               document.querySelectorAll('#readout button.axis').length].join('/')
-            """, 'narrow')
-        elif phase == 'narrow':
+        if phase == 'studio':
             assert value == 'Grade/true/true/3', value
-            evaluate("document.getElementById('link').click();tab", 'studio')
-        elif phase == 'studio':
-            assert value == 'Grade'
-            GLib.timeout_add(500, evaluate,"document.getElementById('status').textContent",'disconnected')
+            shot('live')
+            evaluate("document.getElementById('link').click();tab", 'connect')
+        elif phase == 'connect':
+            later(lambda: evaluate("document.getElementById('status').textContent", 'disconnected'))
         else:
             assert 'Setup' in value, value
+            app.window.close()
+            assert (folder/'huefletch/window.json').is_file()
             passed = True
-            app.window.destroy()
     except Exception:
         traceback.print_exc()
-        app.window.destroy()
+        app.quit()
 
 
 def evaluate(code, phase):
-    app.web.evaluate_javascript(code,-1,None,None,None,check,phase)
-    return False
+    app.web.evaluate_javascript(code, -1, None, None, None, check, phase)
 
 
 def begin(view, event):
     if event.value_nick == 'finished':
-        GLib.timeout_add(1200, evaluate, """
-        window.dispatchEvent(new KeyboardEvent('keydown',{key:'q'}));
-        window.dispatchEvent(new WheelEvent('wheel',{deltaY:-1}));
-        window.dispatchEvent(new KeyboardEvent('keyup',{key:'q'}));
-        document.getElementById('writeXmp').click();
-        [tab,rails.size,document.getElementById('rail-Exposure').value].join('/')
-        """, 'launch')
+        later(lambda: evaluate("""
+          [tab,document.querySelector('#tabs button').getAttribute('aria-pressed'),
+           document.documentElement.scrollWidth <= window.innerWidth,
+           document.querySelectorAll('#readout button.axis').length].join('/')
+        """, 'studio'), 1100)
 
 
-app.web.connect('load-changed', begin)
-GLib.timeout_add_seconds(35, app.window.destroy)
-Gtk.main()
+app.connect_after('activate', lambda *_: later(preset, 1000))
+GLib.timeout_add_seconds(32, app.quit)
+app.run([])
 sys.exit(0 if passed else 1)

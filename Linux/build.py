@@ -16,52 +16,29 @@ version = (root/'VERSION').read_text().strip()
 out.mkdir(parents=True, exist_ok=True)
 
 
+def layout():
+    keys = json.loads((root/'Shared/fixtures/standard-layout.json').read_text())['develop']['dial']
+    return {k: keys[k] for k in FIELDS}
+
+
+def controls():
+    params = json.loads((root/'Shared/parameters.json').read_text())['parameters']
+    specs = {p["id"]: p for p in params if p["scope"] == "develop"}
+    return [dict(key=key, **{k: specs[name][k] for k in ("id","label","normal","coarse")})
+            for name, key in layout().items()]
+
+
 def render():
     page = runpy.run_path(str(root/'MacStudio/build.py'))['page']()
-    keys = json.loads((root/'Shared/fixtures/standard-layout.json').read_text())['develop']['dial']
-    extra = (here/'presets.js').read_text().replace('/*KEYS*/', json.dumps({k: keys[k] for k in FIELDS}))
-    css = """
-    .preset-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-    .preset-head h1{flex:1;margin:0;font-size:18px}
-    .preset-name{display:flex;gap:10px;align-items:center;margin:12px 0}
-    .preset-name input{flex:1}
-    .preset-name label{margin:0;color:var(--ink);font-size:13px}
-    .controls{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:0 10px}
-    #rails h2{font-size:13px;margin:14px 2px 6px}
-    #rails h2:first-child{margin-top:0}
-    .rail{display:grid;grid-template-columns:18px 24px 86px minmax(0,1fr) 46px;align-items:center;gap:6px;padding:5px 0;min-height:34px}
-    .rail+.rail{border-top:1px solid var(--line)}
-    .rail label{margin:0;font-size:13px}
-    .rail input{padding:0;margin:0}
-    .rail input[type=range]{accent-color:var(--muted)}
-    .included input[type=range],.held input[type=range]{accent-color:var(--accent)}
-    .rail input[type=checkbox]{width:16px;height:16px}
-    .rail output{text-align:end;font-variant-numeric:tabular-nums;font-weight:550}
-    .rail kbd{padding:1px 3px;text-align:center;border:1px solid var(--line);border-radius:5px;background:var(--canvas);font:500 12px/18px ui-monospace,monospace}
-    .held kbd{background:var(--accent);color:var(--on-accent)}
-    .included output{color:var(--accent)}
-    .included label{color:var(--ink);font-weight:600}
-    .held{background:var(--wash)}
-    @media(max-width:470px){
-      .rail{gap:4px;grid-template-columns:16px 21px 77px minmax(0,1fr) 38px}
-      .rail label{font-size:12px}
-      .preset-head h1{font-size:16px}
-    }
-    """
+    extra = (here/'presets.js').read_text().replace('/*KEYS*/', json.dumps(layout()))
     def replace(old, new):
         nonlocal page
         assert page.count(old) == 1, old
         page = page.replace(old, new)
-    replace('</style>', css+'</style>')
-    replace('<main>', '<main>'+(here/'presets.html').read_text())
-    replace("buttons('tabs',['Grade'", "buttons('tabs',['XMP','Grade'")
-    replace("show('edit',tab!=='Actions'", """dropDial();show('maker',tab==='XMP');
- if(tab==='XMP')note('Only checked adjustments are saved. Use Setup to connect to Lightroom.');
- show('edit',tab!=='XMP'&&tab!=='Actions'""")
-    replace("refreshProfile();select('Grade');", extra+"\nrefreshProfile();select('XMP');")
-    replace("if(e.key==='Escape'){bind=false;", "if(e.key==='Escape'&&tab==='XMP'){dropDial();return} if(e.key==='Escape'){bind=false;")
-    replace("if(bind){", "if(tab==='XMP')return; if(bind){")
-    replace("linked?'Linked':'Unlinked'", "tab==='XMP'?'Offline':linked?'Linked':'Unlinked'")
+    replace("refreshProfile();select('Grade');", extra+"\nrefreshProfile();select('Grade');")
+    replace("tab=next;group=", "dropDial();tab=next;group=")
+    replace("<strong>Studio</strong>", "<strong>Lightroom Classic</strong>")
+    replace('</style>', (here/'studio.css').read_text()+'</style>')
     replace("Keep only one Huefletch companion running.", "Use the connection instructions in the Linux guide.")
     replace("Quit Lightroom and Lumerist, then install the included plugin. Open Classic with a test catalog and select one photo in Develop.",
             "Run the plug-in on a Mac or Windows host. Quit the other companion, forward ports 50650 and 50651 over SSH, then select a private copy of the host’s bridge-token file. The token stays in memory for this session.")
@@ -76,8 +53,10 @@ def build():
         base = Path(td)
         app = base/'usr/share/huefletch'
         app.mkdir(parents=True)
-        for file in ('core.py','huefletch.py','README.md'):
+        for file in ('core.py','editor.py','huefletch.py','README.md'):
             shutil.copyfile(here/file, app/file)
+        (app/'controls.json').write_text(json.dumps(controls()))
+        (app/'VERSION').write_text(version)
         shutil.copyfile(root/'LICENSE',app/'LICENSE')
         shutil.copyfile(root/'Resources/Icon/icon-1024.png',app/'huefletch.png')
         (app/'Studio.html').write_text(render())
@@ -91,9 +70,12 @@ def build():
         (base/'usr/bin').mkdir()
         (base/'usr/bin/huefletch').symlink_to('../share/huefletch/huefletch')
         (base/'usr/share/applications').mkdir()
-        (base/'usr/share/applications/huefletch.desktop').write_text(
+        icon = base/'usr/share/icons/hicolor/1024x1024/apps/io.github.a45674567.Huefletch.png'
+        icon.parent.mkdir(parents=True)
+        shutil.copyfile(app/'huefletch.png', icon)
+        (base/'usr/share/applications/io.github.a45674567.Huefletch.desktop').write_text(
             '[Desktop Entry]\nName=Huefletch Studio\nType=Application\nExec=huefletch\n'
-            'Icon=/usr/share/huefletch/huefletch.png\nCategories=Graphics;Photography;\nTerminal=false\n')
+            'Icon=io.github.a45674567.Huefletch\nCategories=Graphics;Photography;\nTerminal=false\n')
         (base/'DEBIAN').mkdir()
         (base/'DEBIAN/control').write_text(f"""Package: huefletch
 Version: {version.replace('-', '~')}
@@ -101,7 +83,7 @@ Section: graphics
 Priority: optional
 Architecture: all
 Maintainer: Huefletch contributors <111618947+a45674567@users.noreply.github.com>
-Depends: python3 (>= 3.10), python3-gi, gir1.2-gtk-3.0, gir1.2-webkit2-4.1, libwebkit2gtk-4.1-0 (>= 2.40)
+Depends: python3 (>= 3.10), python3-gi, gir1.2-gtk-4.0 (>= 4.12), gir1.2-adw-1 (>= 1.5), gir1.2-webkit-6.0
 Description: Huefletch Studio for Linux
  Create XMP presets offline or use a forwarded Lightroom Classic plug-in.
 """)
