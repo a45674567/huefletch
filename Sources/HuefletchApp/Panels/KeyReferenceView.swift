@@ -36,58 +36,46 @@ struct KeyReferenceView: View {
             subtitle: scope == .develop ? (store.context.isMasking ? "Develop · mask" : "Develop") : "Library",
             trailing: AnyView(
                 Button { store.setKeyReferenceVisible(false) } label: {
-                    Image(systemName: "xmark").foregroundStyle(Synth.steel).frame(width: 22, height: 22).contentShape(Rectangle())
+                    Image(systemName: "xmark").foregroundStyle(Synth.steel).frame(width: 28, height: 28).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Hide the Key Reference")
             )
         ) {
-            let flat = Synth.isFlat
-            VStack(alignment: .leading, spacing: flat ? 10 : Synth.Space.s) {
-                SynthSearchField(prompt: "Search", text: $search)
+            VStack(alignment: .leading, spacing: 10) {
+                SynthSearchField(prompt: "Find a key or action", text: $search)
                     .onChange(of: search) { page = 0 }
                 VStack(spacing: 0) {
                     if visible.isEmpty {
-                        Text(search.isEmpty ? "No keys assigned in this module." : "Nothing matches.")
+                        Text(search.isEmpty ? "Assign keys in Develop or Library to see them here." : "No matching keys. Try a different name.")
                             .synthBody(12, color: Synth.steel)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.vertical, 10)
                     }
                     ForEach(visible) { entry in
                         if entry.isHeader {
-                            if flat {
-                                Text(entry.title)
-                                    .panelCaps(9, color: Synth.ice, weight: .semibold)
-                                    .frame(maxWidth: .infinity, minHeight: 30, alignment: .bottomLeading)
-                                    .padding(.bottom, 4)
-                                    .accessibilityAddTraits(.isHeader)
-                            } else {
-                                Text(entry.title)
-                                    .synthLabel(9, color: Synth.amber)
-                                    .frame(maxWidth: .infinity, minHeight: 26, alignment: .bottomLeading)
-                                    .accessibilityAddTraits(.isHeader)
-                            }
-                        } else if flat {
-                            flatRow(entry)
+                            Text(entry.title).font(.headline)
+                                .frame(maxWidth: .infinity, minHeight: 30, alignment: .leading)
+                                .accessibilityAddTraits(.isHeader)
                         } else {
-                            row(entry)
+                            flatRow(entry)
                         }
                     }
                 }
                 if pages > 1 {
                     HStack {
-                        Button { page = max(0, current - 1) } label: { Image(systemName: "chevron.left") }
-                            .buttonStyle(.neonQuiet).disabled(current == 0).accessibilityLabel("Previous page")
+                        Button { page = max(0, current - 1) } label: { Image(systemName: "chevron.backward").frame(width: 26, height: 22) }
+                            .buttonStyle(.borderless).disabled(current == 0).accessibilityLabel("Previous page")
                         Spacer()
                         Text("\(current + 1) / \(pages)").synthLabel(10)
                         Spacer()
-                        Button { page = min(pages - 1, current + 1) } label: { Image(systemName: "chevron.right") }
-                            .buttonStyle(.neonQuiet).disabled(current >= pages - 1).accessibilityLabel("Next page")
+                        Button { page = min(pages - 1, current + 1) } label: { Image(systemName: "chevron.forward").frame(width: 26, height: 22) }
+                            .buttonStyle(.borderless).disabled(current >= pages - 1).accessibilityLabel("Next page")
                     }
-                    .padding(.top, flat ? 2 : 0)
+                    .padding(.top, 2)
                 }
             }
-            .padding(.horizontal, flat ? 14 : 12)
+            .padding(.horizontal, 14)
             .padding(.vertical, 12)
         }
         .frame(width: 340)
@@ -105,37 +93,17 @@ struct KeyReferenceView: View {
                         .lineLimit(1)
                         .padding(.horizontal, 6)
                         .frame(minWidth: 30, minHeight: 20)
-                        .overlay(Rectangle().strokeBorder(Synth.ice.opacity(0.85), lineWidth: 1))
+                        .background(Synth.panel, in: RoundedRectangle(cornerRadius: 5))
+                        .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Synth.gridLine, lineWidth: 0.5))
                 }
             }
             .frame(width: 88, alignment: .leading)
-            Text(entry.title).synthBody(13, color: Synth.ice).lineLimit(1)
+            Text(entry.title).font(.body).lineLimit(1).help(entry.title)
             Spacer(minLength: 4)
-            Text(entry.kind).panelCaps(8)
+            Text(entry.kind).font(.subheadline).foregroundStyle(.secondary)
         }
-        .frame(height: 30)
+        .frame(height: 32)
         .overlay(alignment: .top) { Rectangle().fill(Synth.gridLine).frame(height: 1) }
-        .accessibilityElement(children: .combine)
-    }
-
-    private func row(_ entry: Entry) -> some View {
-        HStack(spacing: 6) {
-            HStack(spacing: 3) {
-                ForEach(entry.keys, id: \.self) { key in
-                    Text(key)
-                        .font(SynthFont.font(.mono, size: 11, weight: .bold))
-                        .foregroundStyle(Synth.teal)
-                        .padding(.horizontal, 5)
-                        .frame(minWidth: 22, minHeight: 20)
-                        .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Synth.teal.opacity(0.8), lineWidth: 1))
-                }
-            }
-            .frame(width: 104, alignment: .leading)
-            Text(entry.title).synthBody(12, weight: .medium, color: Synth.ice).lineLimit(1)
-            Spacer(minLength: 4)
-            Text(entry.kind).synthLabel(8)
-        }
-        .frame(height: 26)
         .accessibilityElement(children: .combine)
     }
 

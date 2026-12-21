@@ -35,7 +35,7 @@ struct LightroomSection: View {
                     } else {
                         StatusPill(text: "Waiting", systemImage: "hourglass", tone: .waiting)
                     }
-                    Button("Reconnect") { store.reconnect() }.buttonStyle(.neonSecondary)
+                    Button("Reconnect") { store.reconnect() }.buttonStyle(.bordered)
                 }
             }
             SettingRow(title: "Lightroom's language", detail: Self.languageDetail(store.context.language)) {
@@ -44,8 +44,8 @@ struct LightroomSection: View {
             SettingRow(title: "Try the link",
                        detail: "Check connection waits for the plug-in to answer. The test exposure adds +0.1 EV to the selected photo in Develop.") {
                 HStack(spacing: Synth.Space.s) {
-                    Button("Check connection") { store.sendConnectionCheck() }.buttonStyle(.neonSecondary)
-                    Button("Send test exposure…") { confirmsTestExposure = true }.buttonStyle(.neonQuiet)
+                    Button("Check connection") { store.sendConnectionCheck() }.buttonStyle(.bordered)
+                    Button("Send test exposure…") { confirmsTestExposure = true }.buttonStyle(.borderless)
                 }
             }
             if let latestError = store.errors.first {
@@ -71,7 +71,7 @@ struct LightroomSection: View {
                     checkedCatalog = true
                     store.checkParameterCatalog()
                 }
-                .buttonStyle(.neonSecondary)
+                .buttonStyle(.bordered)
                 .disabled(!store.isConnected)
             }
         }
@@ -122,7 +122,7 @@ struct LightroomSection: View {
         SettingRow(title: title, detail: detail) {
             Toggle(title, isOn: Binding(get: { value }, set: { newValue in store.editKeymap { apply(&$0, newValue) } }))
                 .labelsHidden()
-                .toggleStyle(.neon)
+                .toggleStyle(.switch)
         }
     }
 }

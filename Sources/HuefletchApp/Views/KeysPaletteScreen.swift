@@ -20,7 +20,7 @@ struct KeysPaletteScreen: View {
                 SettingRow(title: "Position",
                            detail: "If you dragged the Palette somewhere, it opens there. Reset sends it back under the pointer.") {
                     Button("Reset position") { FloatingPanels.shared.resetPalettePosition() }
-                        .buttonStyle(.neonSecondary)
+                        .buttonStyle(.bordered)
                         .accessibilityHint("The Palette opens under the pointer again")
                 }
             }
@@ -30,10 +30,10 @@ struct KeysPaletteScreen: View {
                     Text("Palette favourites").synthTitle(15).accessibilityAddTraits(.isHeader)
                     Spacer()
                     Button("Refresh presets") { store.refreshPresets() }
-                        .buttonStyle(.neonQuiet)
+                        .buttonStyle(.borderless)
                         .accessibilityHint("Reloads the Develop presets from Lightroom")
                 }
-                NeonPanel {
+                ControlGroupSurface {
                     VStack(spacing: 0) {
                         if menu.favourites.isEmpty {
                             Text("Nothing here yet. The main mask tools are always in the Palette under Create New Mask; add the presets and other mask tools you use most.")
@@ -47,7 +47,7 @@ struct KeysPaletteScreen: View {
                         }
                         HStack(spacing: Synth.Space.s) {
                             presetAdder
-                            NeonMenu(
+                            SelectionMenu(
                                 title: "Add mask tool…",
                                 accessibilityLabel: "Add a mask tool to the Palette favourites",
                                 items: MaskTool.all,
@@ -78,15 +78,9 @@ struct KeysPaletteScreen: View {
     @ViewBuilder
     private func demo(_ keymap: Keymap) -> some View {
         let key = keymap.systemKeys.paletteKey.map { keymap.displayText(for: $0) }
-        if Synth.isFlat {
-            flatDemo(key: key)
-        } else {
-            neonDemo(key: key)
-        }
+        flatDemo(key: key)
     }
 
-    /// Galerist: the words on white, the Palette in its own grey well on the
-    /// right, dark as it is over Lightroom.
     private func flatDemo(key: String?) -> some View {
         HStack(alignment: .top, spacing: 0) {
             VStack(alignment: .leading, spacing: Synth.Space.m) {
@@ -107,7 +101,6 @@ struct KeysPaletteScreen: View {
                 .frame(maxHeight: .infinity)
 
             PaletteView(store: store)
-                .environment(\.colorScheme, .dark)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
                 .padding(Synth.Space.xl)
@@ -116,35 +109,10 @@ struct KeysPaletteScreen: View {
         }
         .fixedSize(horizontal: false, vertical: true)
         .background(Synth.panel)
-        .overlay(Rectangle().strokeBorder(Synth.gridLine, lineWidth: 1))
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Synth.gridLine, lineWidth: 0.5))
     }
 
-    private func neonDemo(key: String?) -> some View {
-        NeonPanel {
-            HStack(alignment: .top, spacing: Synth.Space.xl) {
-                VStack(alignment: .leading, spacing: Synth.Space.s) {
-                    Text("This is the Palette").synthTitle(15).accessibilityAddTraits(.isHeader)
-                    Text(key.map { "In Lightroom's Develop module, hold \($0) and this panel appears under the pointer." }
-                         ?? "Set a Palette Key below and this panel appears under the pointer in Develop.")
-                        .synthBody(13, color: Synth.ice)
-                    Text("Click a tool under Create New Mask to start a mask, or one of your favourite presets to apply it. With a mask already selected, hold ⇧ to add to it, ⌥ to subtract or both to intersect.")
-                        .synthBody(12, color: Synth.steel)
-                    Text("Hold the key for a quick look: it closes when you let go. Tap it instead and the Palette stays open until you press the key again. The key never reaches Lightroom, so it does nothing else. Your favourites below show up in it straight away.")
-                        .synthBody(12, color: Synth.steel)
-                }
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-                PaletteView(store: store)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-            }
-            .padding(Synth.Space.l)
-        }
-    }
-
-    /// One line on the Palette Key: what opens the Palette, and that clearing
-    /// the key switches it off.
     private func keyNote(_ keymap: Keymap) -> String {
         guard let key = keymap.systemKeys.paletteKey else {
             let off = "The Palette is off: it has no key. Set one above."
@@ -155,10 +123,10 @@ struct KeysPaletteScreen: View {
 
     private var presetAdder: some View {
         let groups = Dictionary(grouping: store.presets, by: \.group)
-        return NeonMenu(
+        return SelectionMenu(
             title: store.presets.isEmpty ? "Add preset… (refresh first)" : "Add preset…",
             accessibilityLabel: "Add a Develop preset to the Palette favourites",
-            groups: groups.keys.sorted().map { NeonMenu<PresetItem>.Group(title: $0, items: groups[$0] ?? []) },
+            groups: groups.keys.sorted().map { SelectionMenu<PresetItem>.Group(title: $0, items: groups[$0] ?? []) },
             selection: nil,
             itemTitle: { $0.name },
             onSelect: { preset in
@@ -178,11 +146,11 @@ struct KeysPaletteScreen: View {
             Text(entry.kind == .preset ? "Preset" : "Mask tool").synthLabel(9)
             Spacer()
             Button { move(index, by: -1) } label: { Image(systemName: "arrow.up") }
-                .buttonStyle(.neonQuiet).disabled(index == 0).accessibilityLabel("Move \(entry.title) up")
+                .buttonStyle(.borderless).disabled(index == 0).accessibilityLabel("Move \(entry.title) up")
             Button { move(index, by: 1) } label: { Image(systemName: "arrow.down") }
-                .buttonStyle(.neonQuiet).disabled(index == count - 1).accessibilityLabel("Move \(entry.title) down")
+                .buttonStyle(.borderless).disabled(index == count - 1).accessibilityLabel("Move \(entry.title) down")
             Button { store.editKeymap { $0.palette.favourites.remove(at: index) } } label: { Image(systemName: "xmark") }
-                .buttonStyle(.neonRemove).accessibilityLabel("Remove \(entry.title)")
+                .buttonStyle(.borderless).tint(.red).accessibilityLabel("Remove \(entry.title)")
         }
         .padding(.horizontal, 14)
         .frame(minHeight: 38)

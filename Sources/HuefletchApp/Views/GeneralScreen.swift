@@ -13,7 +13,7 @@ struct GeneralScreen: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Synth.Space.xl) {
-            ScreenHeader(title: "General", readout: "appearance · permission · startup · keys · lightroom · profile")
+            ScreenHeader(title: "General")
 
             AppearanceSection(preferences: store.preferences)
 
@@ -75,7 +75,7 @@ struct GeneralScreen: View {
                     }
                 ))
                 .labelsHidden()
-                .toggleStyle(.neon)
+                .toggleStyle(.switch)
             }
             SettingRow(title: "Start with the window hidden",
                        detail: "Huefletch opens straight to the menu bar. Click its icon there, or in the Dock, when you want this window.") {
@@ -84,7 +84,7 @@ struct GeneralScreen: View {
                     set: { store.preferences.startHidden = $0 }
                 ))
                 .labelsHidden()
-                .toggleStyle(.neon)
+                .toggleStyle(.switch)
             }
             SettingRow(title: "Open Huefletch when Lightroom starts",
                        detail: "The plug-in launches Huefletch quietly, with no window. Applies from Lightroom's next start.") {
@@ -93,7 +93,7 @@ struct GeneralScreen: View {
                     set: { store.preferences.openWithLightroom = $0 }
                 ))
                 .labelsHidden()
-                .toggleStyle(.neon)
+                .toggleStyle(.switch)
             }
             SettingRow(title: "When Lightroom quits",
                        detail: quits
@@ -134,12 +134,12 @@ struct GeneralScreen: View {
             SettingRow(title: "Profile file",
                        detail: "Save everything to a JSON file, or load one.") {
                 HStack(spacing: Synth.Space.s) {
-                    Button("Export…") { exportProfile() }.buttonStyle(.neonSecondary)
-                    Button("Import…") { importProfile() }.buttonStyle(.neonSecondary)
+                    Button("Export…") { exportProfile() }.buttonStyle(.bordered)
+                    Button("Import…") { importProfile() }.buttonStyle(.bordered)
                 }
             }
             SettingRow(title: "Standard layout", detail: "Brings back the keys Huefletch ships with. Your options stay as they are.") {
-                Button("Restore…") { confirmsRestore = true }.buttonStyle(.neonDestructive)
+                Button("Restore…") { confirmsRestore = true }.buttonStyle(.bordered).tint(.red)
             }
             // The stored keymap was written by another version (or damaged):
             // it was copied, not written over (KeymapStore).
@@ -148,7 +148,7 @@ struct GeneralScreen: View {
                            detail: "This version of Huefletch can't read the keys saved earlier, perhaps by a newer version, so it started from the standard layout. They are not written over until you change a key, and a copy is kept.") {
                     if let backup = unreadable.backup {
                         Button("Show copy") { NSWorkspace.shared.activateFileViewerSelecting([backup]) }
-                            .buttonStyle(.neonQuiet)
+                            .buttonStyle(.borderless)
                             .accessibilityHint("Shows the copy of the earlier keys in Finder")
                     } else {
                         Text("Copy kept in Huefletch's settings").synthBody(12, color: Synth.steel)
@@ -168,14 +168,14 @@ struct GeneralScreen: View {
                     Button("Show in Finder") {
                         NSWorkspace.shared.activateFileViewerSelecting([DebugLog.fileURL])
                     }
-                    .buttonStyle(.neonQuiet)
+                    .buttonStyle(.borderless)
                     .disabled(!FileManager.default.fileExists(atPath: DebugLog.fileURL.path))
                     Toggle("Write a debug log", isOn: Binding(
                         get: { store.preferences.debugLogEnabled },
                         set: { store.preferences.debugLogEnabled = $0 }
                     ))
                     .labelsHidden()
-                    .toggleStyle(.neon)
+                    .toggleStyle(.switch).labelsHidden()
                 }
             }
         }
@@ -230,7 +230,7 @@ private struct PermissionSection: View {
                         StatusPill(text: "Not allowed yet", systemImage: "lock", tone: .waiting)
                     }
                     Button("Open Privacy & Security…") { AccessibilityPermission.openSettings() }
-                        .buttonStyle(.neonQuiet)
+                        .buttonStyle(.borderless)
                 }
             }
             SettingRow(title: "Shortcuts", detail: shortcutsDetail) {
@@ -243,7 +243,7 @@ private struct PermissionSection: View {
                     }
                 ))
                 .labelsHidden()
-                .toggleStyle(.neon)
+                .toggleStyle(.switch)
                 .accessibilityValue(store.shortcutsAreEnabled ? "On" : store.isWaitingForPermission ? "Waiting for permission" : "Off")
             }
         }
@@ -263,5 +263,32 @@ private struct PermissionSection: View {
             return "Waiting for macOS: shortcuts start by themselves once Accessibility is allowed."
         }
         return "Every key goes straight to Lightroom, as if Huefletch were not there."
+    }
+}
+
+/// Command-comma opens preferences without leaving the active Lightroom module.
+struct PreferencesWindow: View {
+    let store: CommandStore
+    @AppStorage("org.huefletch.settings-pane") private var pane = "general"
+
+    var body: some View {
+        TabView(selection: $pane) {
+            page { GeneralScreen(store: store) }
+                .tabItem { Label("General", systemImage: "gearshape") }.tag("general")
+            page { MouseTrackpadScreen(store: store) }
+                .tabItem { Label("Mouse & Trackpad", systemImage: "computermouse") }.tag("input")
+            page { FloatingPanelsScreen(store: store) }
+                .tabItem { Label("Floating Panels", systemImage: "rectangle.on.rectangle") }.tag("panels")
+        }
+        .frame(width: 780, height: 550)
+        .environment(\.comboKey, store.keymap.keymap.systemKeys.comboKey)
+        .id(store.preferences.themeKey)
+        .tint(Synth.teal)
+        .keymapEditorAlerts()
+        .onAppear { FloatingPanels.shared.attach(store) }
+    }
+
+    private func page(@ViewBuilder content: () -> some View) -> some View {
+        ScrollView { content().padding(20) }
     }
 }

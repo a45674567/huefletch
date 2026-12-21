@@ -136,9 +136,9 @@ struct KeySlot: View {
             if chord != nil && !recording {
                 Button(action: onClear) {
                     Image(systemName: "xmark")
-                        .font(.system(size: 8, weight: .heavy))
+                        .font(.system(size: 10, weight: .medium))
                         .foregroundStyle(isHoveringClear ? Synth.error : isHovering ? Synth.ice : Synth.steel)
-                        .frame(width: 14, height: 14)
+                        .frame(width: 20, height: 24)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -146,7 +146,7 @@ struct KeySlot: View {
                 .opacity(isHovering ? 1 : 0.55)
                 .accessibilityLabel("Clear \(accessibilityName)")
             } else {
-                Color.clear.frame(width: 14, height: 14).accessibilityHidden(true)
+                Color.clear.frame(width: 20, height: 24).accessibilityHidden(true)
             }
         }
         .onHover { isHovering = $0 }
@@ -154,116 +154,46 @@ struct KeySlot: View {
 
     /// "PRESS", or "TAB + …" while the Combo Key is held during recording.
     private var recordingPrompt: String {
-        guard recorder.isComboKeyDown, let comboKey else { return "PRESS" }
+        guard recorder.isComboKeyDown, let comboKey else { return "Press…" }
         return "\(comboKey.displayText) + …"
     }
 }
 
-/// A search field in Synth style.
 struct SynthSearchField: View {
     let prompt: String
     @Binding var text: String
+    @FocusState private var focused: Bool
 
     var body: some View {
         HStack(spacing: 6) {
-            Image(systemName: "magnifyingglass")
-                .font(.system(size: 11, weight: .bold))
-                .foregroundStyle(Synth.steel)
-            TextField(prompt, text: $text)
-                .textFieldStyle(.plain)
-                .font(SynthFont.font(.text, size: 13))
-                .foregroundStyle(Synth.ice)
+            Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
+            TextField(prompt, text: $text).textFieldStyle(.plain).focused($focused)
+                .onExitCommand { if text.isEmpty { focused = false } else { text = "" } }
             if !text.isEmpty {
-                Button { text = "" } label: {
-                    Image(systemName: "xmark.circle.fill").foregroundStyle(Synth.steel)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Clear search")
+                Button { text = ""; focused = true } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary).frame(width: 20, height: 20)
+                }.buttonStyle(.plain).accessibilityLabel("Clear search")
             }
         }
-        .padding(.horizontal, Synth.isFlat ? 12 : 10)
-        .frame(height: Synth.isFlat ? 32 : 30)
-        .background(RoundedRectangle(cornerRadius: Synth.Radius.control).fill(Synth.isFlat ? Synth.panel : Synth.abyss))
-        .overlay(RoundedRectangle(cornerRadius: Synth.Radius.control).strokeBorder(Synth.outline, lineWidth: 1))
+        .padding(.horizontal, 8).frame(height: 28)
+        .background(Synth.panel, in: RoundedRectangle(cornerRadius: 8))
+        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(
+            focused ? Color(nsColor: .keyboardFocusIndicatorColor) : Synth.gridLine, lineWidth: focused ? 2 : 0.7))
     }
 }
 
-/// Small uppercase segmented control (sub-tabs, sort, modes). Galerist:
-/// hairline cells side by side, the selected one filled with ink.
 struct SynthSegmented<Item: Hashable>: View {
     let items: [Item]
     @Binding var selection: Item
     let title: (Item) -> String
-    @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {
-        if Synth.isFlat {
-            flat
-        } else {
-            neon
-        }
-    }
-
-    private var flat: some View {
-        // Cells overlap by 1 pt so neighbouring borders read as one hairline;
-        // the selected cell is drawn on top with its ink border.
-        HStack(spacing: -1) {
-            ForEach(items, id: \.self) { item in
-                let selected = item == selection
-                Button {
-                    selection = item
-                } label: {
-                    Text(title(item))
-                        .font(SynthFont.font(.mono, size: 11, weight: .medium))
-                        .tracking(1.6)
-                        .textCase(.uppercase)
-                        .lineLimit(1)
-                        .foregroundStyle(isEnabled ? (selected ? Synth.onMagenta : Synth.ice) : (selected ? Synth.panel : Synth.disabled))
-                        .padding(.horizontal, 14)
-                        .frame(height: 32)
-                        .background(Rectangle().fill(selected ? (isEnabled ? Synth.magenta : Synth.disabled) : Synth.panel))
-                        .overlay(Rectangle().strokeBorder(selected ? (isEnabled ? Synth.magenta : Synth.disabled) : Synth.outline,
-                                                          lineWidth: 1))
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .zIndex(selected ? 1 : 0)
-                .accessibilityLabel(title(item))
-                .accessibilityAddTraits(selected ? [.isSelected] : [])
-            }
-        }
-    }
-
-    private var neon: some View {
-        HStack(spacing: 0) {
-            ForEach(items, id: \.self) { item in
-                let selected = item == selection
-                Button {
-                    selection = item
-                } label: {
-                    Text(title(item))
-                        .font(SynthFont.font(.mono, size: 11, weight: .semibold))
-                        .tracking(1)
-                        .textCase(.uppercase)
-                        .foregroundStyle(selected ? Synth.onMagenta : (isEnabled ? Synth.steel : Synth.disabled))
-                        .padding(.horizontal, 12)
-                        .frame(height: 26)
-                        .background(selected ? (isEnabled ? Synth.magenta : Synth.disabled) : Color.clear)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(title(item))
-                .accessibilityAddTraits(selected ? [.isSelected] : [])
-            }
-        }
-        .clipShape(RoundedRectangle(cornerRadius: Synth.Radius.control))
-        .overlay(RoundedRectangle(cornerRadius: Synth.Radius.control).strokeBorder(Synth.outline, lineWidth: 1))
+        Picker(title(selection), selection: $selection) {
+            ForEach(items, id: \.self) { item in Text(title(item)).tag(item) }
+        }.pickerStyle(.segmented).labelsHidden().fixedSize()
     }
 }
 
-/// A collapsible section header with a counter. Galerist: chevron and mono
-/// small-caps title with a square ink badge; a closed section is a white
-/// hairline row (stack closed rows with `padding(.top, -1)` to share lines).
 struct CollapsibleHeader: View {
     let title: String
     let count: Int
@@ -271,70 +201,25 @@ struct CollapsibleHeader: View {
     let toggle: () -> Void
 
     var body: some View {
-        if Synth.isFlat {
-            flat
-        } else {
-            neon
-        }
-    }
-
-    private var flat: some View {
         Button(action: toggle) {
-            HStack(spacing: 10) {
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 10, weight: .bold))
-                    .rotationEffect(.degrees(isExpanded ? 90 : 0))
-                    .foregroundStyle(Synth.ice)
-                SectionTitle(title: title)
-                if count > 0 {
-                    Text("\(count)")
-                        .font(SynthFont.font(.mono, size: 10, weight: .medium))
-                        .monospacedDigit()
-                        .foregroundStyle(Synth.onMagenta)
-                        .padding(.horizontal, 6)
-                        .frame(height: 17)
-                        .background(Rectangle().fill(Synth.magenta))
-                        .accessibilityLabel("\(count) assigned")
-                }
+            HStack(spacing: 8) {
+                Image(systemName: isExpanded ? "chevron.down" : "chevron.forward")
+                    .font(.subheadline.bold()).foregroundStyle(.secondary).frame(width: 14)
+                Text(title).font(.headline)
                 Spacer()
+                if count > 0 {
+                    Text("\(count)").font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+                        .padding(.horizontal, 8).padding(.vertical, 2)
+                        .background(.quaternary, in: Capsule())
+                }
             }
-            .padding(.horizontal, isExpanded ? 0 : 18)
-            .frame(height: isExpanded ? 32 : 44)
-            .background(isExpanded ? Color.clear : Synth.panel)
-            .overlay(Rectangle().strokeBorder(isExpanded ? Color.clear : Synth.gridLine, lineWidth: 1))
+            .padding(.horizontal, 12).frame(minHeight: 36)
+            .background(Synth.panel, in: RoundedRectangle(cornerRadius: 9))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(title)
-        .accessibilityValue(isExpanded ? "Expanded" : "Collapsed")
-        .animation(Synth.Motion.quick, value: isExpanded)
-    }
-
-    private var neon: some View {
-        Button(action: toggle) {
-            HStack(spacing: Synth.Space.s) {
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 10, weight: .bold))
-                    .rotationEffect(.degrees(isExpanded ? 90 : 0))
-                    .foregroundStyle(Synth.teal)
-                Text(title).synthTitle(14)
-                if count > 0 {
-                    Text("\(count)")
-                        .font(SynthFont.font(.mono, size: 10, weight: .bold))
-                        .foregroundStyle(Synth.onMagenta)
-                        .padding(.horizontal, 6)
-                        .frame(height: 16)
-                        .background(Capsule().fill(Synth.magenta))
-                        .accessibilityLabel("\(count) assigned")
-                }
-                Spacer()
-            }
-            .padding(.vertical, 8)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(title)
-        .accessibilityValue(isExpanded ? "Expanded" : "Collapsed")
-        .animation(Synth.Motion.quick, value: isExpanded)
+        .accessibilityValue("\(count) assigned, \(isExpanded ? "expanded" : "collapsed")")
+        .accessibilityHint(isExpanded ? "Collapse group" : "Expand group")
     }
 }

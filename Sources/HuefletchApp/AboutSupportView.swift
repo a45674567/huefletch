@@ -22,14 +22,14 @@ struct PluginSection: View {
                     NSApp.activate()
                     openWindow(id: Onboarding.windowID)
                 }
-                .buttonStyle(.neonSecondary)
+                .buttonStyle(.bordered)
             }
             SettingRow(title: "Plug-in files", detail: installer.installedLocation?.path(percentEncoded: false)) {
                 HStack(spacing: Synth.Space.s) {
                     Button("Show in Finder") { installer.revealInFinder() }
-                        .buttonStyle(.neonQuiet)
+                        .buttonStyle(.borderless)
                     Button("Remove…") { confirmsRemove = true }
-                        .buttonStyle(.neonDestructive)
+                        .buttonStyle(.bordered).tint(.red)
                         .disabled(installer.status == .notInstalled || installer.status == nil
                                   || installer.isLightroomRunning || installer.isWorking)
                 }
@@ -88,11 +88,11 @@ struct PluginSection: View {
             }
             if installer.isLightroomRunning {
                 Button("Quit Lightroom & \(label.lowercased())") { Task { await installer.quitLightroomAndInstall() } }
-                    .buttonStyle(.neonPrimary)
+                    .buttonStyle(.borderedProminent)
                     .disabled(installer.isWorking)
             } else {
                 Button(label) { installer.install() }
-                    .buttonStyle(.neonPrimary)
+                    .buttonStyle(.borderedProminent)
                     .disabled(installer.isWorking)
             }
         }
@@ -102,7 +102,7 @@ struct PluginSection: View {
         switch installer.phase {
         case .idle: nil
         // Progress, not a warning: grey in Galerist (its amber is the REC red).
-        case .working(let text): (text, Synth.isFlat ? Synth.steel : Synth.amber)
+        case .working(let text): (text, Synth.steel)
         case .finished(let text): (text, Synth.teal)
         case .failed(let text): (text, Synth.error)
         }
@@ -120,12 +120,12 @@ struct UpdatesSection: View {
                 HStack(spacing: Synth.Space.s) {
                     if case .available(let update) = checker.state {
                         Button("Update…") { UpdatePrompter.shared.offer(update, current: UpdateEnvironment.currentVersion, trigger: .manual) }
-                            .buttonStyle(.neonPrimary)
+                            .buttonStyle(.borderedProminent)
                     }
                     Button(checker.state == .checking ? "Checking…" : "Check for updates") {
                         Task { await checker.check(trigger: .manual) }
                     }
-                    .buttonStyle(.neonSecondary)
+                    .buttonStyle(.bordered)
                     .disabled(checker.state == .checking)
                 }
             }
@@ -135,7 +135,7 @@ struct UpdatesSection: View {
                     set: { checker.checksAutomatically = $0 }
                 ))
                 .labelsHidden()
-                .toggleStyle(.neon)
+                .toggleStyle(.switch)
             }
         }
     }
@@ -167,7 +167,7 @@ struct AboutSupportSection: View {
                 HStack(spacing: Synth.Space.s) {
                     link("GitHub", SupportLinks.repository)
                     Button("Report a problem") { NSWorkspace.shared.open(SupportLinks.bugReport) }
-                        .buttonStyle(.neonQuiet)
+                        .buttonStyle(.borderless)
                         .themedTooltip("Opens GitHub's bug form with the version, macOS, Mac and keyboard filled in")
                     link("Ideas", SupportLinks.discussions)
                 }
@@ -190,7 +190,7 @@ struct AboutSupportSection: View {
                         } label: {
                             Label(donation.title, systemImage: donation.systemImage)
                         }
-                        .buttonStyle(.neonSecondary)
+                        .buttonStyle(.bordered)
                         .themedTooltip(donation.detail)
                     }
                 }
@@ -213,7 +213,7 @@ struct AboutSupportSection: View {
                     .accessibilityElement(children: .combine)
                 } else {
                     Button(GaleristOptIn.Copy.aboutButton) { stayInTouch.presentFromAbout() }
-                        .buttonStyle(.neonSecondary)
+                        .buttonStyle(.bordered)
                 }
             }
             SettingRow(title: "Licences",
@@ -225,6 +225,6 @@ struct AboutSupportSection: View {
 
     private func link(_ title: String, _ url: URL) -> some View {
         Button(title) { NSWorkspace.shared.open(url) }
-            .buttonStyle(.neonQuiet)
+            .buttonStyle(.borderless)
     }
 }

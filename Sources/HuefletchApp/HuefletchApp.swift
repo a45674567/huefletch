@@ -29,7 +29,7 @@ struct HuefletchApp: App {
             ContentView(store: store)
                 .background(MainWindowOpenerRegistration(startHidden: store.preferences.startHidden))
         }
-        .defaultSize(width: 860, height: 760)
+        .defaultSize(width: 960, height: 760)
         .commands {
             CommandMenu("Lightroom") {
                 Button("Open Studio") { store.studio.open(store) }
@@ -44,6 +44,10 @@ struct HuefletchApp: App {
                 }
                 Button("Check Connection") { store.sendConnectionCheck() }
             }
+        }
+
+        Settings {
+            PreferencesWindow(store: store)
         }
 
         // First-run setup guide; reopened from General and the menu bar.

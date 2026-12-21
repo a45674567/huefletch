@@ -25,7 +25,7 @@ struct CommandsTab: View {
                 } label: {
                     Label("Add Command Key", systemImage: "plus")
                 }
-                .buttonStyle(.neonPrimary)
+                .buttonStyle(.borderedProminent)
                 Text(hint(comboKey: keymap.systemKeys.comboKey))
                     .synthBody(12, color: Synth.steel)
                     .fixedSize(horizontal: false, vertical: true)
@@ -34,7 +34,7 @@ struct CommandsTab: View {
             }
 
             if actions.isEmpty {
-                NeonPanel {
+                ControlGroupSurface {
                     Text(search.isEmpty ? "No Command Keys in \(scope == .develop ? "Develop" : "Library") yet." : "Nothing matches “\(search)”.")
                         .synthBody(13, color: Synth.steel)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -42,24 +42,7 @@ struct CommandsTab: View {
                 }
             }
 
-            if Synth.isFlat {
-                // Galerist: open groups stand apart; closed ones form one hairline list.
-                VStack(alignment: .leading, spacing: 0) {
-                    ForEach(groups, id: \.0) { group, items in
-                        let isOpen = !collapsed.contains(group)
-                        if isOpen {
-                            VStack(alignment: .leading, spacing: 10) {
-                                groupHeader(group, count: items.count, isOpen: true)
-                                groupPanel(items, conflicts: conflicts)
-                            }
-                            .padding(.vertical, 10)
-                        } else {
-                            groupHeader(group, count: items.count, isOpen: false)
-                                .padding(.top, -1)
-                        }
-                    }
-                }
-            } else {
+            Group {
                 ForEach(groups, id: \.0) { group, items in
                     let isOpen = !collapsed.contains(group)
                     groupHeader(group, count: items.count, isOpen: isOpen)
@@ -89,7 +72,7 @@ struct CommandsTab: View {
     }
 
     private func groupPanel(_ items: [CommandKey], conflicts: ConflictIndex) -> some View {
-        NeonPanel {
+        ControlGroupSurface {
             VStack(spacing: 0) {
                 ForEach(items) { action in
                     row(action, conflict: conflicts[.action(action.id, title: action.title)])
@@ -113,8 +96,8 @@ struct CommandsTab: View {
                 .themedTooltip(conflict ?? key)
                 .frame(width: 96, alignment: .leading)
             VStack(alignment: .leading, spacing: 2) {
-                Text(action.title).synthBody(Synth.isFlat ? 14 : 13, weight: .semibold, color: Synth.ice)
-                Text(action.action.summary).synthBody(Synth.isFlat ? 12.5 : 12, color: Synth.steel).lineLimit(1)
+                Text(action.title).synthBody(14, weight: .semibold, color: Synth.ice)
+                Text(action.action.summary).synthBody(12.5, color: Synth.steel).lineLimit(1)
                 // Only warnings get here: a keymap with errors is never saved.
                 if let conflict {
                     Label(conflict, systemImage: "exclamationmark.triangle.fill")
@@ -125,10 +108,10 @@ struct CommandsTab: View {
             Spacer(minLength: Synth.Space.s)
             if action.scope == .any { Text("All modules").synthLabel(9) }
             Button("Run") { store.perform(action.action) }
-                .buttonStyle(.neonQuiet)
+                .buttonStyle(.borderless)
                 .themedTooltip("Run it now in Lightroom")
             Button("Edit") { isNew = false; editing = action }
-                .buttonStyle(.neonSecondary)
+                .buttonStyle(.bordered)
             MoreButton(accessibilityLabel: "More for \(action.title)", entries: [
                 ("Duplicate", { duplicate(action) }),
                 ("Run now", { store.perform(action.action) }),
@@ -137,7 +120,7 @@ struct CommandsTab: View {
         }
         .padding(.horizontal, Synth.rowInset)
         .padding(.vertical, conflict == nil ? 0 : 8)
-        .frame(minHeight: Synth.isFlat ? 52 : 48)
+        .frame(minHeight: 52)
         .overlay(alignment: .bottom) { Rectangle().fill(Synth.rowDivider).frame(height: 1) }
     }
 
@@ -186,7 +169,7 @@ struct MoreButton: View {
                 .font(.system(size: 12, weight: .bold))
                 .foregroundStyle(Synth.steel)
                 .frame(width: 28, height: 28)
-                .overlay(RoundedRectangle(cornerRadius: Synth.Radius.control).strokeBorder(Synth.isFlat ? Synth.outline : Synth.gridLine, lineWidth: 1))
+                .overlay(RoundedRectangle(cornerRadius: Synth.Radius.control).strokeBorder(Synth.outline, lineWidth: 1))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -247,19 +230,19 @@ struct ActionEditor: View {
         VStack(alignment: .leading, spacing: Synth.Space.l) {
             Text(isNew ? "Add Command Key" : "Edit Command Key").synthTitle(20)
 
-            NeonPanel {
+            ControlGroupSurface {
                 VStack(spacing: 0) {
                     SettingRow(title: "Name") {
                         TextField("e.g. Auto Tone", text: $title)
-                            .textFieldStyle(NeonFieldStyle(width: 260))
+                            .textFieldStyle(NumberFieldStyle(width: 260))
                             .multilineTextAlignment(.leading)
                     }
                     SettingRow(title: "Group", detail: "Command Keys are listed under their group.") {
                         HStack(spacing: Synth.Space.s) {
                             TextField("Group", text: $group)
-                                .textFieldStyle(NeonFieldStyle(width: 180))
+                                .textFieldStyle(NumberFieldStyle(width: 180))
                                 .multilineTextAlignment(.leading)
-                            NeonMenu(title: "Existing", accessibilityLabel: "Existing groups", items: groups, selection: group,
+                            SelectionMenu(title: "Existing", accessibilityLabel: "Existing groups", items: groups, selection: group,
                                      itemTitle: { $0 }, onSelect: { group = $0 })
                                 .frame(width: 110)
                         }
@@ -315,17 +298,17 @@ struct ActionEditor: View {
     private var buttonBar: some View {
         HStack {
             Button("Run now") { if let action = draft.action { store.perform(action) } }
-                .buttonStyle(.neonQuiet)
+                .buttonStyle(.borderless)
                 .disabled(draft.action == nil)
             Spacer()
-            Button("Cancel", action: close).buttonStyle(.neonSecondary).keyboardShortcut(.cancelAction)
+            Button("Cancel", action: close).buttonStyle(.bordered).keyboardShortcut(.cancelAction)
             Button("Save") { save() }
-                .buttonStyle(.neonPrimary)
+                .buttonStyle(.borderedProminent)
                 .disabled(chord == nil || title.trimmingCharacters(in: .whitespaces).isEmpty || draft.action == nil)
         }
         .padding(.horizontal, Synth.Space.xxl)
         .padding(.vertical, Synth.Space.l)
-        .background(Synth.isFlat ? Synth.chrome : Synth.abyss)
+        .background(Synth.chrome)
         .overlay(alignment: .top) { Rectangle().fill(Synth.gridLine).frame(height: 1) }
     }
 
@@ -471,11 +454,11 @@ private struct CommandPicker: View {
         let commands = CommandChoice.all
         let groupOrder = ["Develop", "Edit", "Photos", "Masking"]
         VStack(alignment: .leading, spacing: Synth.Space.s) {
-            NeonMenu(
+            SelectionMenu(
                 title: draft.command.title,
                 accessibilityLabel: "Command",
                 groups: groupOrder.map { group in
-                    NeonMenu<CommandChoice>.Group(title: group, items: commands.filter { $0.group == group })
+                    SelectionMenu<CommandChoice>.Group(title: group, items: commands.filter { $0.group == group })
                 },
                 selection: draft.command,
                 itemTitle: { $0.title },
@@ -514,10 +497,10 @@ private struct ArgumentPicker: View {
         case .selectTool:
             choice(LightroomCommandName.tools.sorted(), label: "Tool", fallback: "crop") { $0.capitalized }
         case .revealPanel:
-            NeonMenu(
+            SelectionMenu(
                 title: ParameterCatalog.descriptor(scope: .develop, id: argument ?? "")?.label ?? "Choose a slider",
                 accessibilityLabel: "Slider",
-                groups: ParameterCatalog.sections(for: .develop).map { NeonMenu<String>.Group(title: $0.section, items: $0.parameters.map(\.id)) },
+                groups: ParameterCatalog.sections(for: .develop).map { SelectionMenu<String>.Group(title: $0.section, items: $0.parameters.map(\.id)) },
                 selection: argument,
                 itemTitle: { ParameterCatalog.descriptor(scope: .develop, id: $0)?.label ?? $0 },
                 onSelect: { argument = $0 }
@@ -535,7 +518,7 @@ private struct ArgumentPicker: View {
     }
 
     private func choice(_ items: [String], label: String, fallback: String, title: @escaping (String) -> String) -> some View {
-        NeonMenu(title: title(argument ?? fallback), accessibilityLabel: label, items: items, selection: argument ?? fallback,
+        SelectionMenu(title: title(argument ?? fallback), accessibilityLabel: label, items: items, selection: argument ?? fallback,
                  itemTitle: title, onSelect: { argument = $0 })
             .frame(maxWidth: 320)
             .onAppear { if argument == nil { argument = fallback } }
@@ -556,13 +539,13 @@ struct PresetPicker: View {
             HStack {
                 SynthSearchField(prompt: "Search presets", text: $search)
                 Button("Refresh") { store.refreshPresets() }
-                    .buttonStyle(.neonSecondary)
+                    .buttonStyle(.bordered)
                     .themedTooltip("Ask Lightroom for the current preset list")
             }
             if let name = draft.presetID.map({ _ in draft.presetName }) {
                 Label("Selected: \(name)", systemImage: "checkmark").synthBody(12, color: Synth.teal)
             }
-            NeonPanel {
+            ControlGroupSurface {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 0) {
                         if presets.isEmpty {
@@ -585,7 +568,7 @@ struct PresetPicker: View {
                                 }
                                 .padding(.horizontal, 12)
                                 .frame(minHeight: 30)
-                                .background(draft.presetID == preset.id ? (Synth.isFlat ? Synth.gridLine : Synth.magenta.opacity(0.1)) : .clear)
+                                .background(draft.presetID == preset.id ? (Synth.gridLine) : .clear)
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
@@ -608,7 +591,7 @@ private struct MacroEditor: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Synth.Space.s) {
             ForEach(Array(steps.enumerated()), id: \.element.id) { index, step in
-                NeonPanel {
+                ControlGroupSurface {
                     VStack(alignment: .leading, spacing: Synth.Space.s) {
                         HStack {
                             Text("Step \(index + 1)").synthLabel(10, color: Synth.teal)
@@ -618,15 +601,15 @@ private struct MacroEditor: View {
                                 get: { steps[index].delay },
                                 set: { steps[index].delay = min(MacroStep.delayRange.upperBound, max(0, $0)) }
                             ), format: .number.precision(.fractionLength(0...1)))
-                            .textFieldStyle(NeonFieldStyle(width: 56))
+                            .textFieldStyle(NumberFieldStyle(width: 56))
                             .accessibilityLabel("Seconds to wait after step \(index + 1)")
                             Text("s").synthLabel(9)
                             Button { move(index, by: -1) } label: { Image(systemName: "arrow.up") }
-                                .buttonStyle(.neonQuiet).disabled(index == 0).accessibilityLabel("Move step up")
+                                .buttonStyle(.borderless).disabled(index == 0).accessibilityLabel("Move step up")
                             Button { move(index, by: 1) } label: { Image(systemName: "arrow.down") }
-                                .buttonStyle(.neonQuiet).disabled(index == steps.count - 1).accessibilityLabel("Move step down")
+                                .buttonStyle(.borderless).disabled(index == steps.count - 1).accessibilityLabel("Move step down")
                             Button { steps.remove(at: index) } label: { Image(systemName: "xmark") }
-                                .buttonStyle(.neonRemove).accessibilityLabel("Remove step \(index + 1)")
+                                .buttonStyle(.borderless).tint(.red).accessibilityLabel("Remove step \(index + 1)")
                         }
                         ActionDraftEditor(store: store, draft: Binding(
                             get: { steps[index].action },
@@ -639,7 +622,7 @@ private struct MacroEditor: View {
             Button {
                 steps.append(ActionDraft.StepDraft(action: ActionDraft()))
             } label: { Label("Add step", systemImage: "plus") }
-            .buttonStyle(.neonSecondary)
+            .buttonStyle(.bordered)
             .disabled(steps.count >= CommandKey.maximumMacroSteps)
         }
     }

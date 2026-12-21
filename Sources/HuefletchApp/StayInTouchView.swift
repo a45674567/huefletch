@@ -237,7 +237,7 @@ struct StayInTouchSheet: View {
         .padding(.top, 26)
         .padding(.bottom, 24)
         .frame(width: 480, alignment: .leading)
-        .background(Synth.isFlat ? Synth.panel : Synth.abyss)
+        .background(Synth.panel)
         .synthColorScheme()
         .tint(Synth.teal)
         .onAppear {
@@ -258,7 +258,7 @@ struct StayInTouchSheet: View {
         HStack(alignment: .center, spacing: 14) {
             badge
             Text(Copy.title)
-                .synthTitle(Synth.isFlat ? 24 : 20)
+                .synthTitle(24)
                 .accessibilityAddTraits(.isHeader)
         }
         .padding(.bottom, 14)
@@ -271,12 +271,7 @@ struct StayInTouchSheet: View {
             .foregroundStyle(Synth.teal)
             .frame(width: 40, height: 40)
             .background {
-                if Synth.isFlat {
-                    Rectangle().strokeBorder(Synth.gridLine, lineWidth: 1)
-                } else {
-                    Circle().strokeBorder(Synth.teal.opacity(0.8), lineWidth: 1)
-                        .modifier(Synth.glow(Synth.teal, radius: 8, opacity: 0.35))
-                }
+                Circle().fill(Synth.teal.opacity(0.1))
             }
             .accessibilityHidden(true)
     }
@@ -322,11 +317,11 @@ struct StayInTouchSheet: View {
                 }
             }
             Button(Copy.notNow) { dismiss() }
-                .buttonStyle(.neonSecondary)
+                .buttonStyle(.bordered)
                 .keyboardShortcut(.cancelAction)
                 .fixedSize()
             Button(Copy.button) { model.submit() }
-                .buttonStyle(.neonPrimary)
+                .buttonStyle(.borderedProminent)
                 .keyboardShortcut(.defaultAction)
                 .disabled(!model.canSubmit)
                 .fixedSize()
@@ -362,7 +357,7 @@ struct StayInTouchSheet: View {
         .padding(.horizontal, 12)
         .frame(height: 36)
         .background(RoundedRectangle(cornerRadius: Synth.Radius.control)
-            .fill(Synth.isFlat ? Synth.panelRaised : Synth.panel))
+            .fill(Synth.panelRaised))
         .overlay(
             RoundedRectangle(cornerRadius: Synth.Radius.control)
                 .strokeBorder(fieldBorder, lineWidth: 1)
@@ -389,7 +384,7 @@ struct StayInTouchSheet: View {
             HStack {
                 Spacer()
                 Button(Copy.done) { dismiss() }
-                    .buttonStyle(.neonPrimary)
+                    .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
             }
             .padding(.top, 22)
@@ -438,11 +433,11 @@ struct SynthCheckboxStyle: ToggleStyle {
             HStack(alignment: .center, spacing: Synth.Space.s) {
                 ZStack {
                     // Galerist: a square box, grey outline until ticked.
-                    RoundedRectangle(cornerRadius: Synth.isFlat ? 0 : 3)
-                        .fill(on && isEnabled ? Synth.magenta : (Synth.isFlat ? Synth.panel : Synth.abyss))
-                    RoundedRectangle(cornerRadius: Synth.isFlat ? 0 : 3)
+                    RoundedRectangle(cornerRadius: 0)
+                        .fill(on && isEnabled ? Synth.magenta : (Synth.panel))
+                    RoundedRectangle(cornerRadius: 0)
                         .strokeBorder(on && isEnabled ? Synth.magenta
-                                      : (isEnabled ? (Synth.isFlat ? Synth.steel : Synth.teal.opacity(0.8)) : Synth.disabled),
+                                      : (isEnabled ? (Synth.steel) : Synth.disabled),
                                       lineWidth: 1)
                     if on {
                         Image(systemName: "checkmark")

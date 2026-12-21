@@ -72,7 +72,7 @@ enum HUDSnapshots {
                  to: directory.appending(path: "palette-settings\(suffix).png"))
     }
 
-    private static func renderStills(to directory: URL, suffix: String) {
+    static func renderStills(to directory: URL, suffix: String) {
         let samples: [(name: String, content: OverlayContent)] = [
             ("exposure", sample("Exposure", value: 0.35, text: "+0.35", unit: "EV", minimum: -5, maximum: 5)),
             ("contrast", sample("Contrast", value: 12, text: "+12", unit: "pt", minimum: -100, maximum: 100)),

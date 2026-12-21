@@ -24,14 +24,6 @@ struct ModulePage: View {
                 title: scope == .develop ? "Develop" : "Library",
                 readout: scope == .develop ? "active photo" : "all selected photos"
             )
-            Text(scope == .develop
-                 ? "Keep a Dial Key down and its slider follows the wheel, a drag or ← → until you let go. A Nudge Key moves it one step per press; add ⇧ for the other step."
-                 : "These keys work like the Quick Develop buttons in Lightroom's Library: each step is added to what every selected photo already has, so their differences stay.")
-                .synthBody(Synth.isFlat ? 14 : 12, color: Synth.steel)
-                .lineSpacing(Synth.isFlat ? 3 : 0)
-                .frame(maxWidth: Synth.isFlat ? 640 : nil, alignment: .leading)
-                .fixedSize(horizontal: false, vertical: true)
-
             HStack(spacing: Synth.Space.m) {
                 SynthSegmented(
                     items: ModuleTab.allCases,
@@ -41,12 +33,17 @@ struct ModulePage: View {
                 Spacer(minLength: Synth.Space.m)
                 if tab != .keyboard {
                     SynthSearchField(prompt: "Find a slider, key or command", text: $search)
-                        .frame(maxWidth: Synth.isFlat ? 300 : 280)
+                        .frame(maxWidth: 300)
                 }
             }
 
             switch tab {
-            case .sliders: SlidersTab(store: store, scope: scope, search: search)
+            case .sliders:
+                Text(scope == .develop
+                     ? "Hold a Dial Key and scroll, drag or use the arrow keys. Tap a Nudge Key for one step."
+                     : "Quick Develop adjusts each selected photo by the same amount.")
+                    .font(.callout).foregroundStyle(.secondary)
+                SlidersTab(store: store, scope: scope, search: search)
             case .commands: CommandsTab(store: store, scope: scope, search: search)
             case .keyboard: KeyboardTab(store: store, scope: scope, reveal: reveal)
             }
@@ -90,9 +87,9 @@ struct ExpandCollapseButtons: View {
 
     var body: some View {
         HStack(spacing: 4) {
-            Button("Open all", action: expandAll).buttonStyle(.neonQuiet)
+            Button("Expand All", action: expandAll).buttonStyle(.borderless)
             Text("·").foregroundStyle(Synth.steel).accessibilityHidden(true)
-            Button("Close all", action: collapseAll).buttonStyle(.neonQuiet)
+            Button("Collapse All", action: collapseAll).buttonStyle(.borderless)
         }
     }
 }

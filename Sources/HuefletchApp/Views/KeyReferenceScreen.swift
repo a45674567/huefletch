@@ -20,11 +20,11 @@ struct KeyReferenceScreen: View {
                     set: { store.setKeyReferenceVisible($0) }
                 ))
                 .labelsHidden()
-                .toggleStyle(.neon)
+                .toggleStyle(.switch)
             }
             SettingRow(title: "Position", detail: "Sends the panel back to the top-right corner of the screen.") {
                 Button("Reset position") { FloatingPanels.shared.resetKeyReferencePosition() }
-                    .buttonStyle(.neonSecondary)
+                    .buttonStyle(.bordered)
             }
         }
     }

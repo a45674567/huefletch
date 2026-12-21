@@ -26,7 +26,7 @@ struct MouseTrackpadScreen: View {
             SettingsSection(title: "Trackpad", systemImage: "rectangle.and.hand.point.up.left") {
                 SettingRow(title: "Trackpad travel per step",
                            detail: "The length of swipe that counts as one step. Shorter means more sensitive.") {
-                    NeonSlider(
+                    AdjustmentSlider(
                         value: Binding(get: { input.trackpadPointsPerStep },
                                        set: { value in edit { $0.input.trackpadPointsPerStep = value.rounded() } }),
                         range: InputOptions.trackpadPointsPerStepRange, step: 1,
@@ -46,7 +46,7 @@ struct MouseTrackpadScreen: View {
                     }
                 }
                 SettingRow(title: "Drag speed", detail: "How far the mouse travels for each step. Faster needs less travel.") {
-                    NeonSlider(
+                    AdjustmentSlider(
                         value: Binding(get: { input.dragSensitivity },
                                        set: { value in edit { $0.input.dragSensitivity = value.rounded() } }),
                         range: InputOptions.dragSensitivityRange, step: 1,
@@ -81,7 +81,7 @@ struct MouseTrackpadScreen: View {
         SettingRow(title: title, detail: detail) {
             Toggle(title, isOn: Binding(get: { value }, set: { newValue in store.editKeymap { apply(&$0, newValue) } }))
                 .labelsHidden()
-                .toggleStyle(.neon)
+                .toggleStyle(.switch)
         }
     }
 

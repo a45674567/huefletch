@@ -58,7 +58,8 @@ private final class PanelHost {
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-        panel.appearance = NSAppearance(named: .darkAqua)
+        panel.appearance = ThemeController.windowAppearance
+        panel.isExcludedFromWindowsMenu = true
         panel.contentView = hosting
         self.panel = panel
         moveObserver = NotificationCenter.default.addObserver(
@@ -75,6 +76,7 @@ private final class PanelHost {
     /// Draws the content again in the current theme (colours, fonts and
     /// corners are read when the views are built), keeping the top edge.
     func rebuild() {
+        panel.appearance = ThemeController.windowAppearance
         hosting.rootView = AnyView(ThemedPanelRoot(theme: Synth.theme, content: makeContent()))
         fitToContent()
         panel.invalidateShadow()
@@ -242,7 +244,7 @@ private struct ThemedPanelRoot: View {
     var body: some View {
         content
             .id(theme)
-            .environment(\.colorScheme, .dark)
+            .synthColorSchemeEnvironment()
     }
 }
 
@@ -271,102 +273,54 @@ struct WindowDragArea: NSViewRepresentable {
     }
 }
 
-/// Shared frame for floating panels, with a title bar row (drag handle,
-/// title, context, trailing buttons).
-/// - Miami: abyss fill, rounded corners, a neon outline in the panel's accent.
-/// - Galerist: charcoal fill, square corners, a 1 px hairline, mono small
-///   caps in the title bar, no glow.
+/// A regular material keeps reference panels distinct from the photo.
 struct PanelChrome<Content: View>: View {
     let title: String
     var subtitle: String?
-    var accent: Color = Synth.teal
     let trailing: AnyView?
     @ViewBuilder var content: Content
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     var body: some View {
-        if Synth.isFlat {
-            flat
-        } else {
-            neon
-        }
-    }
-
-    private var neon: some View {
+        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: Synth.Space.s) {
-                // The labels let clicks through to the drag area behind them;
-                // only the trailing buttons keep their own clicks.
+            HStack(spacing: 8) {
                 Group {
-                    Image(systemName: "line.3.horizontal")
-                        .font(.system(size: 10, weight: .bold))
-                        .foregroundStyle(Synth.steel)
-                        .accessibilityHidden(true)
-                    Text(title).synthLabel(11, color: accent)
-                    if let subtitle { Text(subtitle).synthLabel(9) }
-                }
-                .allowsHitTesting(false)
-                Spacer(minLength: Synth.Space.s)
-                trailing
-            }
-            .padding(.horizontal, 12)
-            .frame(height: 34)
-            .background(WindowDragArea().themedTooltip("Drag to move"))
-            .overlay(alignment: .bottom) { Rectangle().fill(Synth.gridLine).frame(height: 1) }
-            content
-        }
-        .background(RoundedRectangle(cornerRadius: Synth.Radius.container).fill(Synth.abyss.opacity(0.96)))
-        .overlay(RoundedRectangle(cornerRadius: Synth.Radius.container).strokeBorder(accent, lineWidth: 1))
-        .clipShape(RoundedRectangle(cornerRadius: Synth.Radius.container))
-        .environment(\.colorScheme, .dark)
-    }
-
-    private var flat: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 10) {
-                Group {
-                    Image(systemName: "line.3.horizontal")
-                        .font(.system(size: 11, weight: .regular))
-                        .foregroundStyle(Synth.steel)
-                        .accessibilityHidden(true)
-                    Text(title).panelCaps(11, color: Synth.ice, weight: .semibold)
-                    if let subtitle { Text(subtitle).panelCaps(10).lineLimit(1) }
-                }
-                .allowsHitTesting(false)
-                Spacer(minLength: Synth.Space.s)
+                    Image(systemName: "line.3.horizontal").foregroundStyle(.secondary).accessibilityHidden(true)
+                    Text(title).font(.headline).accessibilityAddTraits(.isHeader)
+                    if let subtitle { Text(subtitle).font(.callout).foregroundStyle(.secondary).lineLimit(1) }
+                }.allowsHitTesting(false)
+                Spacer(minLength: 4)
                 trailing
             }
             .padding(.leading, 14)
             .padding(.trailing, 8)
             .frame(height: 40)
-            .background(WindowDragArea().themedTooltip("Drag to move"))
-            .overlay(alignment: .bottom) { Rectangle().fill(Synth.gridLine).frame(height: 1) }
+            .background(WindowDragArea().help("Drag to move"))
+            Divider()
             content
         }
-        .background(Rectangle().fill(Synth.panel))
-        .overlay(Rectangle().strokeBorder(Synth.gridLine, lineWidth: 1))
-        .environment(\.colorScheme, .dark)
+        .background {
+            if reduceTransparency { Synth.abyss } else { Rectangle().fill(.regularMaterial) }
+        }
+        .clipShape(shape)
+        .overlay(shape.strokeBorder(Synth.gridLine, lineWidth: 0.75).allowsHitTesting(false))
     }
 }
 
-/// Galerist's floating-panel buttons: no chrome, a raised fill while pressed.
-/// (Hover never reaches a panel that does not take focus from Lightroom.)
 struct PanelCellButtonStyle: ButtonStyle {
     var fill: Color = .clear
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .background(configuration.isPressed ? Synth.panelRaised : fill)
+            .background(configuration.isPressed ? Synth.teal.opacity(0.18) : fill,
+                        in: RoundedRectangle(cornerRadius: 8))
     }
 }
 
 extension View {
-    /// Galerist's mono small caps for panels and the HUD: JetBrains Mono,
-    /// uppercase, tracked 0.18 em (the label signature of the design system).
     func panelCaps(_ size: CGFloat = 10, color: Color = Synth.steel, weight: Font.Weight = .medium,
-                   tracking: CGFloat = 0.18) -> some View {
-        font(SynthFont.font(.mono, size: size, weight: weight))
-            .tracking(tracking * size)
-            .textCase(.uppercase)
-            .foregroundStyle(color)
+                   tracking: CGFloat = 0) -> some View {
+        font(.system(size: max(11, size), weight: weight)).foregroundStyle(color)
     }
 }

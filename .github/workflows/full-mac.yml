@@ -29,12 +29,12 @@ jobs:
           HUEFLETCH_SIGN_IDENTITY: '-'
           HUEFLETCH_BUILD_NUMBER: ${{ github.run_number }}
         run: zsh Scripts/build-macos-app.sh --universal --output "$PWD/build/full-mac"
-      - name: Launch the signed app and render setup without connecting to Lightroom
+      - name: Launch the signed app and render Mac controls without connecting to Lightroom
         run: |
           export HUEFLETCH_RENDER_SETUP="$PWD/build/setup"
           export HUEFLETCH_SETUP_ONLY=1
           build/full-mac/Huefletch.app/Contents/MacOS/HuefletchApp
-          for screen in setup-light setup-dark develop-light develop-dark status-menu; do
+          for screen in {setup,develop,library,importWindow,mouseTrackpad,floatingPanels,general,keyboard,commands,panels,status-menu}-{light,dark} ruler-exposure compact-exposure; do
             test -s "build/setup/$screen.png"
             sips -g pixelWidth -g pixelHeight "build/setup/$screen.png"
           done

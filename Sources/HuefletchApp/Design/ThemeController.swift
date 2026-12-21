@@ -58,7 +58,7 @@ enum ThemeController {
     /// For a window configured by `SynthWindowChrome`: Miami forces dark;
     /// Galerist windows inherit the app's appearance.
     static var windowAppearance: NSAppearance? {
-        Synth.isFlat ? nil : NSAppearance(named: .darkAqua)
+        nsAppearance
     }
 
     /// For `.preferredColorScheme`: dark in Miami; Galerist's forced choice,

@@ -35,7 +35,7 @@ struct KeyboardTab: View {
                 }
                 .themedTooltip(KeyKindHelp.combos(comboKey: comboKey))
                 Spacer(minLength: Synth.Space.m)
-                KeyboardLegend(scope: scope)
+                clearMenu(keymap)
             }
 
             keyboardCard(
@@ -59,12 +59,9 @@ struct KeyboardTab: View {
                     .synthBody(12, color: Synth.amber)
             }
 
-            HStack(spacing: Synth.Space.m) {
-                Text("Click a coloured key to open its slider or command.")
-                    .synthBody(12, color: Synth.steel)
-                Spacer(minLength: Synth.Space.m)
-                clearMenu(keymap)
-            }
+            KeyboardLegend(scope: scope)
+            Text("Choose an assigned key to edit its shortcut. Pause over a key to see every assignment.")
+                .font(.callout).foregroundStyle(.secondary)
 
             conflictList(keymap)
             offDrawingList(all.filter { !drawn.contains($0.chord.keyCode) }, keymap: keymap, conflicts: conflicts)
@@ -86,19 +83,13 @@ struct KeyboardTab: View {
 
     private var moduleName: String { scope == .develop ? "Develop" : "Library" }
 
-    /// Galerist: the keyboard sits in a white card (charcoal in dark) on the
-    /// grey page. Miami draws it straight on the grid.
-    @ViewBuilder
     private func keyboardCard(_ drawing: some View) -> some View {
-        if Synth.isFlat {
-            drawing
-                .padding(Synth.Space.xl)
-                .frame(maxWidth: .infinity)
-                .background(Synth.panel)
-                .overlay(Rectangle().strokeBorder(Synth.gridLine, lineWidth: 1))
-        } else {
-            drawing
-        }
+        drawing
+            .environment(\.layoutDirection, .leftToRight)
+            .padding(10)
+            .frame(maxWidth: .infinity)
+            .background(Synth.panelRaised, in: RoundedRectangle(cornerRadius: 14))
+            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Synth.gridLine, lineWidth: 0.5))
     }
 
     // MARK: Clear
@@ -108,7 +99,7 @@ struct KeyboardTab: View {
         var targets: [ClearTarget] = []
         if slots.contains(where: { $0.dial != nil }) { targets.append(.dial) }
         if slots.contains(where: { $0.nudgeDown != nil || $0.nudgeUp != nil }) { targets.append(.nudge) }
-        return NeonMenu(
+        return SelectionMenu(
             title: "Clear…",
             accessibilityLabel: "Clear keys in \(moduleName)",
             items: targets,
@@ -157,7 +148,7 @@ struct KeyboardTab: View {
                                state: conflicts[assignment.usage] == nil ? .assigned : .conflict, minWidth: 54)
                         Text(assignment.name).synthBody(13, weight: .medium, color: Synth.ice)
                         Spacer()
-                        Text(assignment.kind.title).synthLabel(9, color: Synth.isFlat ? Synth.steel : assignment.kind.textColor)
+                        Text(assignment.kind.title).synthLabel(9, color: Synth.steel)
                     }
                     .listRow()
                     .themedTooltip(assignment.description(keymap: keymap))
@@ -170,7 +161,7 @@ struct KeyboardTab: View {
     private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: Synth.Space.s) {
             Text(title).synthTitle(15).accessibilityAddTraits(.isHeader)
-            NeonPanel {
+            ControlGroupSurface {
                 VStack(spacing: 0) { content() }
             }
         }
@@ -207,25 +198,26 @@ struct KeyAssignment: Identifiable {
             }
         }
 
+        var symbol: String {
+            switch self {
+            case .dial: "dial.medium"
+            case .nudgeDown: "minus.circle"
+            case .nudgeUp: "plus.circle"
+            case .command: "bolt"
+            case .system: "gearshape"
+            }
+        }
+
         /// Outline and fill.
         var color: Color {
             switch self {
             case .dial: Synth.teal
-            case .nudgeDown, .nudgeUp: Synth.magenta
-            case .command: Synth.success
-            case .system: Synth.amber
+            case .nudgeDown, .nudgeUp: Color(nsColor: .systemGreen)
+            case .command: Color(nsColor: .systemPurple)
+            case .system: Synth.steel
             }
         }
 
-        /// Text on the dark key (≥ 4.5:1 on panel colours).
-        var textColor: Color {
-            switch self {
-            case .dial: Synth.tealLight
-            case .nudgeDown, .nudgeUp: Synth.magentaLight
-            case .command: Synth.success
-            case .system: Synth.amber
-            }
-        }
     }
 
     let id: String
@@ -459,11 +451,6 @@ private struct KeyFace: View {
         return KeyNames.name(for: code)
     }
 
-    private var color: Color {
-        if isHeld { return Synth.amber }
-        return primary?.kind.color ?? (isInert ? Synth.gridLine : Synth.outline)
-    }
-
     var body: some View {
         let target = primary?.reveal
         Group {
@@ -482,168 +469,48 @@ private struct KeyFace: View {
         .accessibilityHidden(isInert)
     }
 
-    @ViewBuilder
     private func face(clickable: Bool) -> some View {
-        if Synth.isFlat {
-            let style = flatStyle(hovering: isHovering && clickable)
-            let outline = KeyOutline(notch: notch, inset: style.borderWidth / 2)
-            flatContent(style)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .background(outline.fill(style.fill))
-                .overlay(outline.stroke(style.border, lineWidth: style.borderWidth))
-                .contentShape(outline)
-        } else {
-            let outline = KeyOutline(notch: notch)
-            content
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .background(outline.fill(fill))
-                .overlay(outline.stroke(color.opacity(isInert ? 0.6 : 1), lineWidth: 1))
-                .shadow(color: primary == nil && !isHeld ? .clear : color.opacity(isHovering && clickable ? 0.6 : 0.3),
-                        radius: isHovering && clickable ? 8 : 5)
-                .contentShape(outline)
-        }
-    }
-
-    // MARK: Galerist
-
-    /// Galerist key colours: Dial Key in ink (light) or white (dark) with the
-    /// opposite text; Command Key light grey; System key with a 1 pt ink
-    /// border; Nudge Keys with a 2 pt ink border; plain keys white with a
-    /// hairline; modifiers on the page grey.
-    private struct FlatKeyStyle {
-        var fill: Color
-        var border: Color
-        var borderWidth: CGFloat = 1
-        var glyph: Color
-        var name: Color
-    }
-
-    private func flatStyle(hovering: Bool) -> FlatKeyStyle {
-        if isHeld {
-            return FlatKeyStyle(fill: Synth.magenta, border: Synth.magenta, glyph: Synth.onMagenta, name: Synth.onMagenta)
-        }
-        if isInert {
-            return FlatKeyStyle(fill: Synth.abyss, border: Synth.gridLine, glyph: Synth.steel, name: Synth.steel)
-        }
-        switch primary?.kind {
-        case .dial:
-            return FlatKeyStyle(fill: Synth.teal.opacity(hovering ? 0.85 : 1), border: Synth.teal,
-                                glyph: Synth.onTeal, name: Synth.onTeal)
-        case .command:
-            return FlatKeyStyle(fill: Synth.tint, border: hovering ? Synth.magenta : Synth.magenta.opacity(0.45),
-                                glyph: Synth.ice, name: Synth.ice)
-        case .system:
-            return FlatKeyStyle(fill: hovering ? Synth.gridLine : Synth.panel, border: Synth.ice,
-                                glyph: Synth.ice, name: Synth.ice)
-        case .nudgeDown, .nudgeUp:
-            return FlatKeyStyle(fill: hovering ? Synth.gridLine : Synth.panel, border: Synth.teal, borderWidth: 2,
-                                glyph: Synth.teal, name: Synth.ice)
-        case nil:
-            return FlatKeyStyle(fill: Synth.panel, border: Synth.outline, glyph: Synth.steel, name: Synth.steel)
-        }
-    }
-
-    @ViewBuilder
-    private func flatContent(_ style: FlatKeyStyle) -> some View {
-        if isInert || isCompact {
-            Text(keyName)
-                .font(SynthFont.font(.mono, size: isCompact ? 10 : 9, weight: .medium))
-                .foregroundStyle(style.glyph)
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: isCompact ? .center : .bottomLeading)
-                .padding(isCompact ? 0 : 7)
-        } else {
-            VStack(alignment: .leading, spacing: 1) {
-                HStack(alignment: .top, spacing: 2) {
-                    Text(keyName)
-                        .font(SynthFont.font(.mono, size: spot.caption == nil ? min(14, max(10, unit * 0.2)) : 9,
-                                             weight: .medium))
-                        .foregroundStyle(style.glyph)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.6)
+        let active = isHovering && clickable
+        let tint = conflict != nil ? Synth.error : primary?.kind.color ?? Synth.steel
+        let line: CGFloat = isHeld || active || conflict != nil ? 2 : 0.75
+        let outline = KeyOutline(notch: notch, inset: line / 2)
+        return VStack(alignment: .leading, spacing: 1) {
+            HStack(spacing: 2) {
+                Text(keyName)
+                    .font(.system(size: isCompact || spot.caption != nil ? 10 : 13,
+                                  weight: primary == nil ? .medium : .semibold, design: .rounded))
+                    .lineLimit(1).minimumScaleFactor(0.84)
+                if !isCompact {
                     Spacer(minLength: 0)
                     if conflict != nil {
-                        // The one red: a key that clashes with another.
-                        Circle().fill(Synth.live)
-                            .frame(width: 7, height: 7)
-                            .padding(.top, 2)
+                        Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Synth.error)
                     } else if assignments.count > 1 {
-                        Text("+\(assignments.count - 1)")
-                            .font(SynthFont.font(.mono, size: 9, weight: .medium))
-                            .foregroundStyle(style.name.opacity(0.7))
+                        Text("+\(assignments.count - 1)").monospacedDigit()
+                    } else if let primary {
+                        Image(systemName: primary.kind.symbol)
                     }
                 }
+            }
+            .font(.system(size: 10, weight: .medium))
+            if !isCompact && !isInert {
                 Spacer(minLength: 0)
                 if isHeld {
-                    Text("held").font(SynthFont.font(.text, size: 10, weight: .medium)).foregroundStyle(style.name)
+                    Label("Held", systemImage: "checkmark").font(.caption)
                 } else if let primary {
                     Text(faceText(primary))
-                        .font(SynthFont.font(.text, size: min(11, max(8.5, unit * 0.155)), weight: .medium))
-                        .foregroundStyle(style.name)
-                        .lineLimit(2)
-                        .minimumScaleFactor(0.7)
-                        .fixedSize(horizontal: false, vertical: true)
+                        .font(.system(size: min(11, max(10, unit * 0.17)), weight: .medium))
+                        .lineLimit(2).allowsTightening(true)
                 }
             }
-            .padding(.horizontal, 6)
-            .padding(.vertical, 5)
         }
-    }
-
-    // MARK: Miami
-
-    private var fill: Color {
-        if isHeld { return Synth.amber.opacity(0.22) }
-        if let primary { return primary.kind.color.opacity(isHovering ? 0.2 : 0.11) }
-        return isInert ? Color.clear : Synth.abyss.opacity(0.55)
-    }
-
-    @ViewBuilder
-    private var content: some View {
-        if isInert || isCompact {
-            Text(keyName)
-                .font(SynthFont.font(.mono, size: isCompact ? 10 : 9, weight: .semibold))
-                .foregroundStyle(primary?.kind.textColor ?? Synth.steel)
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: isCompact ? .center : .bottomLeading)
-                .padding(isCompact ? 0 : 6)
-        } else {
-            VStack(alignment: .leading, spacing: 1) {
-                HStack(alignment: .top, spacing: 2) {
-                    Text(keyName)
-                        .font(SynthFont.font(.mono, size: spot.caption == nil ? min(14, max(10, unit * 0.21)) : 9,
-                                             weight: spot.caption == nil ? .bold : .semibold))
-                        .foregroundStyle(primary == nil && !isHeld ? Synth.steel : Synth.ice)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.6)
-                    Spacer(minLength: 0)
-                    if conflict != nil {
-                        Image(systemName: "exclamationmark.triangle.fill")
-                            .font(.system(size: 9, weight: .bold))
-                            .foregroundStyle(Synth.error)
-                    } else if assignments.count > 1 {
-                        Text("+\(assignments.count - 1)")
-                            .font(SynthFont.font(.mono, size: 9, weight: .bold))
-                            .foregroundStyle(Synth.steel)
-                    }
-                }
-                Spacer(minLength: 0)
-                if isHeld {
-                    Text("held").font(SynthFont.font(.text, size: 10, weight: .semibold)).foregroundStyle(Synth.amber)
-                } else if let primary {
-                    Text(faceText(primary))
-                        .font(SynthFont.font(.text, size: min(11, max(8.5, unit * 0.155)), weight: .semibold))
-                        .foregroundStyle(primary.kind.textColor)
-                        .lineLimit(2)
-                        .minimumScaleFactor(0.7)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            .padding(.horizontal, 5)
-            .padding(.vertical, 4)
-        }
+        .padding(.horizontal, isCompact ? 1 : 4)
+        .padding(.vertical, isCompact ? 0 : 3)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: isCompact ? .center : .topLeading)
+        .foregroundStyle(primary == nil && !isHeld ? Synth.steel : Synth.ice)
+        .background(outline.fill(tint.opacity(isHeld || active ? 0.20 : primary == nil ? 0 : 0.09)))
+        .background(outline.fill(isInert ? Synth.abyss : Synth.panel))
+        .overlay(outline.stroke(primary == nil && !isHeld ? Synth.gridLine : tint.opacity(0.8), lineWidth: line))
+        .contentShape(outline)
     }
 
     /// Modifiers held with the key come first: "⌥ Auto Tone".
@@ -718,72 +585,25 @@ private struct KeyOutline: Shape {
     }
 }
 
-/// Colour key for the drawing; each name explains itself on hover.
+/// The same symbols occur on the keys, including in monochrome.
 private struct KeyboardLegend: View {
     let scope: ParameterScope
 
     var body: some View {
-        if Synth.isFlat { flat } else { neon }
+        HStack(spacing: 18) {
+            item(.dial, "Dial", KeyKindHelp.dialKey(scope))
+            item(.nudgeDown, "Nudge down", KeyKindHelp.nudgeKeys(scope))
+            item(.nudgeUp, "Nudge up", KeyKindHelp.nudgeKeys(scope))
+            item(.command, "Command", KeyKindHelp.commandKey)
+            item(.system, "System", KeyKindHelp.systemKey)
+            Label("Conflict", systemImage: "exclamationmark.triangle.fill").help(KeyKindHelp.conflict)
+        }
+        .font(.callout).foregroundStyle(.secondary)
     }
 
-    /// Galerist: the same fills and borders as the keys.
-    private var flat: some View {
-        HStack(spacing: Synth.Space.m) {
-            item("Dial Key", KeyKindHelp.dialKey(scope)) { Rectangle().fill(Synth.teal).frame(width: 12, height: 12) }
-            item("Nudge − / +", KeyKindHelp.nudgeKeys(scope)) {
-                Rectangle().strokeBorder(Synth.teal, lineWidth: 2).frame(width: 12, height: 12)
-            }
-            item("Command Key", KeyKindHelp.commandKey) {
-                Rectangle().fill(Synth.tint)
-                    .overlay(Rectangle().strokeBorder(Synth.magenta.opacity(0.45), lineWidth: 1))
-                    .frame(width: 12, height: 12)
-            }
-            item("System key", KeyKindHelp.systemKey) {
-                Rectangle().fill(Synth.panel)
-                    .overlay(Rectangle().strokeBorder(Synth.ice, lineWidth: 1))
-                    .frame(width: 12, height: 12)
-            }
-            item("Conflict", KeyKindHelp.conflict) {
-                Circle().fill(Synth.live).frame(width: 7, height: 7).frame(width: 12, height: 12)
-            }
-        }
-        .accessibilityElement(children: .combine)
-    }
-
-    private func item<Swatch: View>(_ title: String, _ help: String, @ViewBuilder swatch: () -> Swatch) -> some View {
-        HStack(spacing: 6) {
-            swatch()
-            Text(title).synthLabel(9)
-        }
-        .themedTooltip(help)
-    }
-
-    private var neon: some View {
-        HStack(spacing: Synth.Space.m) {
-            swatch(KeyAssignment.Kind.dial.color, "Dial Key", KeyKindHelp.dialKey(scope))
-            swatch(KeyAssignment.Kind.nudgeUp.color, "Nudge − / +", KeyKindHelp.nudgeKeys(scope))
-            swatch(KeyAssignment.Kind.command.color, "Command Key", KeyKindHelp.commandKey)
-            swatch(KeyAssignment.Kind.system.color, "System key", KeyKindHelp.systemKey)
-            HStack(spacing: 4) {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .font(.system(size: 9, weight: .bold))
-                    .foregroundStyle(Synth.error)
-                Text("Conflict").synthLabel(9)
-            }
-            .themedTooltip(KeyKindHelp.conflict)
-        }
-        .accessibilityElement(children: .combine)
-    }
-
-    private func swatch(_ color: Color, _ title: String, _ help: String) -> some View {
-        HStack(spacing: 4) {
-            RoundedRectangle(cornerRadius: 2)
-                .fill(color.opacity(0.18))
-                .overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(color, lineWidth: 1))
-                .frame(width: 12, height: 12)
-            Text(title).synthLabel(9)
-        }
-        .themedTooltip(help)
+    private func item(_ kind: KeyAssignment.Kind, _ title: String, _ hint: String) -> some View {
+        Label { Text(title) } icon: { Image(systemName: kind.symbol).foregroundStyle(kind.color) }
+            .help(hint)
     }
 }
 

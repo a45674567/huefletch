@@ -4,7 +4,7 @@ Use the XMP tab offline on Linux, including GNOME and KDE desktops. The live Stu
 
 ## Install
 
-On Ubuntu 24.04 or Debian 13, install the downloaded package with `sudo apt install ./Huefletch-0.10.0-preview.4-linux-all.deb`. Start Huefletch Studio from the applications menu or run `huefletch`.
+On Ubuntu 24.04 or Debian 13, install the downloaded package with `sudo apt install ./Huefletch-0.10.0-preview.5-linux-all.deb`. Start Huefletch Studio from the applications menu or run `huefletch`.
 
 For the portable archive, install Python 3.10 or newer, PyGObject, GTK 3 and WebKitGTK 4.1 (WebKit 2.40 or newer). On Debian or Ubuntu use `sudo apt install python3-gi gir1.2-gtk-3.0 gir1.2-webkit2-4.1`. Extract the archive and run `./Huefletch/huefletch`. The shell launcher uses /usr/bin/python3. On another distribution, launch huefletch.py with the system Python that has these modules. Both packages contain architecture-independent code.
 

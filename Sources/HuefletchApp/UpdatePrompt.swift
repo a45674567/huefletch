@@ -300,7 +300,7 @@ final class UpdateWindow: NSObject, NSWindowDelegate {
     }
 
     private func applyTheme() {
-        window.backgroundColor = Synth.isFlat ? Synth.nsTone(\.panel) : Synth.nsTone(\.abyss)
+        window.backgroundColor = .controlBackgroundColor
         window.appearance = ThemeController.windowAppearance
     }
 

@@ -30,31 +30,12 @@ struct SlidersTab: View {
             if sections.isEmpty {
                 Text("No slider or key matches “\(search)”.").synthBody(13, color: Synth.steel).padding(.vertical, 20)
             }
-            if Synth.isFlat {
-                // Galerist: open groups stand apart; closed ones form one
-                // hairline list (rows share their lines).
-                VStack(alignment: .leading, spacing: 0) {
-                    ForEach(sections, id: \.section) { section in
-                        let isOpen = !search.isEmpty || expanded.contains(section.section)
-                        if isOpen {
-                            VStack(alignment: .leading, spacing: 10) {
-                                sectionHeader(section, isOpen: true, keymap: keymap)
-                                table(section, keymap: keymap, conflicts: conflicts, swapped: swapped)
-                            }
-                            .padding(.vertical, 10)
-                        } else {
-                            sectionHeader(section, isOpen: false, keymap: keymap)
-                                .padding(.top, -1)
-                        }
-                    }
-                }
-            } else {
-                ForEach(sections, id: \.section) { section in
-                    let isOpen = !search.isEmpty || expanded.contains(section.section)
-                    sectionHeader(section, isOpen: isOpen, keymap: keymap)
-                    if isOpen {
-                        table(section, keymap: keymap, conflicts: conflicts, swapped: swapped)
-                    }
+            ForEach(sections, id: \.section) { section in
+                let isOpen = !search.isEmpty || expanded.contains(section.section)
+                sectionHeader(section, isOpen: isOpen, keymap: keymap)
+                if isOpen {
+                    table(section, keymap: keymap, conflicts: conflicts, swapped: swapped)
+                        .padding(.bottom, 6)
                 }
             }
             if let error = KeymapEditor.shared.lastError {
@@ -75,7 +56,7 @@ struct SlidersTab: View {
 
     private func table(_ section: (section: String, parameters: [ParameterDescriptor]), keymap: Keymap,
                        conflicts: ConflictIndex, swapped: Bool) -> some View {
-        NeonPanel {
+        ControlGroupSurface {
             VStack(spacing: 0) {
                 header
                 ForEach(section.parameters) { descriptor in
@@ -90,20 +71,20 @@ struct SlidersTab: View {
     private var header: some View {
         HStack(spacing: Self.columnSpacing) {
             Text(scope == .develop ? "Adjustment" : "Quick Develop").frame(maxWidth: .infinity, alignment: .leading)
-            Text("Dial Key").frame(width: Self.dialColumnWidth, alignment: .leading)
+            Text("Dial key").frame(width: Self.dialColumnWidth, alignment: .leading)
                 .themedTooltip(KeyKindHelp.dialKey(scope))
             Text("Nudge −").frame(width: Self.nudgeColumnWidth, alignment: .leading)
                 .themedTooltip(KeyKindHelp.nudgeDown(scope))
             Text("Nudge +").frame(width: Self.nudgeColumnWidth, alignment: .leading)
                 .themedTooltip(KeyKindHelp.nudgeUp(scope))
-            Text("Step").frame(width: Self.stepColumnWidth, alignment: .leading)
+            Text("Step  /  ⇧ Step").frame(width: Self.stepColumnWidth, alignment: .leading)
                 .themedTooltip(KeyKindHelp.step(scope))
         }
         .synthLabel(10)
         .padding(.horizontal, Synth.rowInset)
-        .padding(.vertical, Synth.isFlat ? 11 : 8)
+        .padding(.vertical, 11)
         // Galerist: a soft band behind the column names.
-        .background(Synth.isFlat ? Synth.panelRaised : Color.clear)
+        .background(Synth.panelRaised)
         .overlay(alignment: .bottom) { Rectangle().fill(Synth.gridLine).frame(height: 1) }
         .accessibilityHidden(true)
     }
@@ -145,12 +126,12 @@ private struct LargeStepToggle: View {
     let isOn: Bool
 
     var body: some View {
-        NeonPanel {
+        ControlGroupSurface {
             HStack(spacing: Synth.Space.l) {
-                VStack(alignment: .leading, spacing: Synth.isFlat ? 3 : 2) {
-                    Text("Large step by default").synthBody(Synth.isFlat ? 14 : 13, weight: .semibold, color: Synth.ice)
-                    Text("When on, Dial and Nudge Keys move by the large step and ⇧ gives the small one.")
-                        .synthBody(Synth.isFlat ? 12.5 : 12, color: Synth.steel)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Large step by default").synthBody(14, weight: .semibold, color: Synth.ice)
+                    Text(isOn ? "Hold Shift for the smaller step." : "Hold Shift for the larger step.")
+                        .synthBody(12.5, color: Synth.steel)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: Synth.Space.m)
@@ -158,10 +139,10 @@ private struct LargeStepToggle: View {
                     get: { isOn },
                     set: { value in store.editKeymap { $0.input.swapNormalAndCoarse = value } }
                 ))
-                .toggleStyle(.neon)
+                .toggleStyle(.switch).labelsHidden()
             }
             .padding(.horizontal, Synth.rowInset)
-            .padding(.vertical, Synth.isFlat ? 14 : 10)
+            .padding(.vertical, 14)
         }
     }
 }
@@ -196,7 +177,7 @@ private struct ParameterRow: View {
                 .frame(width: SlidersTab.stepColumnWidth, alignment: .leading)
         }
         .padding(.horizontal, Synth.rowInset)
-        .frame(minHeight: Synth.isFlat ? 44 : 40)
+        .frame(minHeight: 44)
         .overlay(alignment: .bottom) { Rectangle().fill(Synth.rowDivider).frame(height: 1) }
     }
 
@@ -249,25 +230,13 @@ private struct StepCell: View {
                     Text("·").foregroundStyle(Synth.steel).accessibilityHidden(true)
                     Text("⇧" + StepPair.text(steps.shifted))
                 }
-                .font(SynthFont.font(.mono, size: 12, weight: Synth.isFlat && !steps.isCustom ? .regular : .semibold))
-                .foregroundStyle(steps.isCustom ? Synth.magentaLight : Synth.body)
+                .font(.callout.monospacedDigit().weight(steps.isCustom ? .semibold : .regular))
                 .lineLimit(1)
-                .minimumScaleFactor(0.8)
-                .padding(.horizontal, 8)
-                .frame(minHeight: 26)
-                // Galerist: your own steps get the ink border of a key; the
-                // defaults a hairline.
-                .background(
-                    RoundedRectangle(cornerRadius: Synth.Radius.control)
-                        .fill(steps.isCustom && !Synth.isFlat ? Synth.magenta.opacity(0.10) : Color.clear)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: Synth.Radius.control)
-                        .strokeBorder(steps.isCustom ? Synth.magenta : (Synth.isFlat ? Synth.outline : Synth.gridLine), lineWidth: 1)
-                )
-                .contentShape(RoundedRectangle(cornerRadius: Synth.Radius.control))
+                .minimumScaleFactor(0.87)
+                .frame(minWidth: 82, minHeight: 20)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.bordered)
+            .tint(steps.isCustom ? Synth.teal : nil)
             .themedTooltip(steps.isCustom ? "Your own steps. Click to change them." : "Click to change the steps")
             .accessibilityLabel("\(descriptor.label) steps")
             .accessibilityValue("\(StepPair.text(steps.plain)), with Shift \(StepPair.text(steps.shifted))"
@@ -331,17 +300,17 @@ private struct StepEditor: View {
                 Text("Default \(StepPair.text(steps.defaultPlain)) · ⇧\(StepPair.text(steps.defaultShifted))")
                     .synthBody(11, color: Synth.steel)
                 Spacer(minLength: Synth.Space.s)
-                Button("Back to default") {
+                Button("Reset Steps") {
                     store.editKeymap { $0.updateSlot(for: descriptor.key) { $0.normalStep = nil; $0.coarseStep = nil } }
                 }
-                .buttonStyle(.neonQuiet)
+                .buttonStyle(.borderless)
                 .disabled(!steps.isCustom)
                 .accessibilityLabel("Back to the default steps of \(descriptor.label)")
             }
         }
         .padding(14)
-        .frame(width: 280)
-        .background(Synth.isFlat ? Synth.panel : Synth.panelRaised)
+        .frame(width: 340)
+        .background(Synth.panel)
         .synthColorScheme()
     }
 
@@ -359,10 +328,7 @@ private struct StepEditor: View {
         let slot = store.keymap.keymap.slot(for: descriptor.key)
         let fallback = normal ? descriptor.normalStep : descriptor.coarseStep
         let current = (normal ? slot?.normalStep : slot?.coarseStep) ?? fallback
-        return HStack(spacing: Synth.Space.s) {
-            Text(title).synthBody(13, weight: .medium, color: Synth.ice)
-            Spacer(minLength: Synth.Space.s)
-            TextField(title, value: Binding(
+        let binding = Binding<Double>(
                 get: { current },
                 set: { value in
                     guard value.isFinite else { return }
@@ -375,8 +341,16 @@ private struct StepEditor: View {
                         }
                     }
                 }
-            ), format: .number.precision(.fractionLength(0...3)))
-            .textFieldStyle(NeonFieldStyle(width: 84))
+            )
+        return HStack(spacing: 8) {
+            Text(title)
+            Slider(value: Binding(get: { binding.wrappedValue }, set: { binding.wrappedValue = ($0 * 1000).rounded() / 1000 }),
+                   in: descriptor.stepRange)
+                .accessibilityLabel("\(descriptor.label), \(title)")
+                .accessibilityValue(StepPair.text(current))
+                .help(StepPair.text(current))
+            TextField(title, value: binding, format: .number.precision(.fractionLength(0...3)))
+            .textFieldStyle(NumberFieldStyle(width: 84))
             .accessibilityLabel("\(descriptor.label) step, \(title == "With ⇧" ? "with Shift" : "key alone")")
         }
     }

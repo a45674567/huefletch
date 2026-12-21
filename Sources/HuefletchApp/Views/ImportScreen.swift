@@ -18,9 +18,9 @@ struct ImportScreen: View {
             VStack(alignment: .leading, spacing: Synth.Space.l) {
                 ScreenHeader(title: "Import", readout: "Culling in Lightroom's Import window")
                 Text("These keys work only while Lightroom's Import window is in front. There the Develop and Library keys pause, and the mouse wheel and trackpad scroll Lightroom as usual.")
-                    .synthBody(Synth.isFlat ? 14 : 12, color: Synth.steel)
-                    .lineSpacing(Synth.isFlat ? 3 : 0)
-                    .frame(maxWidth: Synth.isFlat ? 640 : nil, alignment: .leading)
+                    .synthBody(14, color: Synth.steel)
+                    .lineSpacing(3)
+                    .frame(maxWidth: 640, alignment: .leading)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
@@ -61,7 +61,7 @@ struct ImportScreen: View {
                         set: { value in store.editKeymap { $0.importKeys.advance = value } }
                     ))
                     .labelsHidden()
-                    .toggleStyle(.neon)
+                    .toggleStyle(.switch).labelsHidden()
                 }
             }
 

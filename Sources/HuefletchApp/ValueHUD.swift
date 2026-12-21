@@ -839,14 +839,12 @@ struct OverlayView: View {
     var body: some View {
         VStack(spacing: 0) {
             Group {
-                switch (style, theme) {
-                case (.ruler, .miami): RulerReadout(content: content, backgroundOpacity: backgroundOpacity)
-                case (.compact, .miami): CompactReadout(content: content, backgroundOpacity: backgroundOpacity)
-                case (.ruler, .galerist): FlatRulerReadout(content: content, backgroundOpacity: backgroundOpacity)
-                case (.compact, .galerist): FlatCompactReadout(content: content, backgroundOpacity: backgroundOpacity)
+                switch style {
+                case .ruler: RulerReadout(content: content, backgroundOpacity: backgroundOpacity)
+                case .compact: CompactReadout(content: content, backgroundOpacity: backgroundOpacity)
                 }
             }
-            .padding(18) // Transparent room for the glow (Miami); same spot in every theme.
+            .padding(18)
             .overlay {
                 if let placing {
                     RoundedRectangle(cornerRadius: Synth.Radius.container)
@@ -894,7 +892,7 @@ private struct PlacingCaption: View {
             Text("Drag the HUD").synthLabel(10, color: Synth.ice)
             Spacer(minLength: Synth.Space.s)
             Button("Done", action: onDone)
-                .buttonStyle(.neonPrimary)
+                .buttonStyle(.borderedProminent)
                 .accessibilityHint("Keeps the HUD where it is now")
         }
         .padding(.leading, 10)
@@ -949,27 +947,6 @@ private struct HUDDragArea: NSViewRepresentable {
 }
 
 private extension OverlayContent {
-    var frameColor: Color {
-        switch accent {
-        case .teal: Synth.teal
-        case .magenta: Synth.magenta
-        case .neutral: Synth.steel
-        case .error: Synth.error
-        }
-    }
-
-    var nameColor: Color {
-        switch accent {
-        case .teal: Synth.teal
-        case .magenta: Synth.magentaLight
-        case .neutral: Synth.ice
-        case .error: Synth.error
-        }
-    }
-
-    /// The cursor uses the opposite neon so it stands out from the frame.
-    var cursorColor: Color { accent == .magenta ? Synth.teal : Synth.magenta }
-
     var displayTitle: String { isMask ? "Mask · \(title)" : title }
 }
 
@@ -977,201 +954,16 @@ private struct ReadoutFrame: ViewModifier {
     let content: OverlayContent
     let opacity: Double
 
-    func body(content view: Content) -> some View {
-        view
-            .background(RoundedRectangle(cornerRadius: Synth.Radius.control).fill(Synth.abyss.opacity(opacity)))
-            .overlay(RoundedRectangle(cornerRadius: Synth.Radius.control).strokeBorder(content.frameColor, lineWidth: 1))
-            .shadow(color: content.frameColor.opacity(0.45), radius: 11)
-    }
-}
-
-private struct RulerReadout: View {
-    let content: OverlayContent
-    let backgroundOpacity: Double
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                if let icon = content.noticeIcon {
-                    Image(systemName: icon).font(.system(size: 10, weight: .heavy)).foregroundStyle(content.nameColor)
-                }
-                Text(content.displayTitle)
-                    .synthLabel(11, color: content.nameColor)
-                    .lineLimit(1)
-                Spacer(minLength: 8)
-                if let key = content.keyLabel {
-                    Text("[\(key)] \(content.stepLabel ?? "")").synthLabel(11)
-                }
-            }
-            if let value = content.valueText {
-                ValueReadout(value: value, unit: content.unit, size: 34,
-                             accent: content.accent == .magenta ? Synth.magentaLight : Synth.teal)
-            }
-            if let detail = content.detail {
-                Text(detail)
-                    .synthBody(12, color: content.accent == .error ? Synth.error : Synth.body)
-                    .lineLimit(2)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            if let bar = content.bar {
-                TickRuler(bar: bar, cursor: content.cursorColor)
-                    .frame(height: 34)
-                if let range = content.rangeText, !bar.ticks.contains(where: { $0.label != nil }) {
-                    HStack {
-                        Text(range.low)
-                        Spacer()
-                        Text(range.high)
-                    }
-                    .font(SynthFont.font(.mono, size: 10, weight: .medium))
-                    .foregroundStyle(Synth.steel)
-                }
-            }
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
-        .frame(width: OverlaySettings.Style.ruler.readoutWidth, alignment: .leading)
-        .modifier(ReadoutFrame(content: content, opacity: max(backgroundOpacity, 0.15)))
-    }
-}
-
-private struct CompactReadout: View {
-    let content: OverlayContent
-    let backgroundOpacity: Double
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text(content.displayTitle)
-                    .synthLabel(11, color: content.nameColor)
-                    .lineLimit(1)
-                Spacer(minLength: 8)
-                if let value = content.valueText {
-                    ValueReadout(value: value, unit: content.unit, size: 18,
-                                 accent: content.accent == .magenta ? Synth.magentaLight : Synth.teal)
-                } else if let detail = content.detail {
-                    Text(detail).synthBody(12, color: Synth.body).lineLimit(1)
-                }
-            }
-            if let bar = content.bar {
-                ThinBar(bar: bar, color: content.cursorColor)
-                    .frame(height: 22)
-            }
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 9)
-        .frame(width: OverlaySettings.Style.compact.readoutWidth, alignment: .leading)
-        .modifier(ReadoutFrame(content: content, opacity: max(backgroundOpacity, 0.15)))
-    }
-}
-
-/// Scale marks for the read-outs: small ticks, big ticks with numbers on round
-/// values (every EV for exposure), a bright zero, and a glowing cursor.
-private struct ScaleMarks: View {
-    let bar: OverlayContent.Bar
-    let cursor: Color
-    /// Height of the tick band; labels sit below it.
-    let tickHeight: CGFloat
-    let labelSize: CGFloat
-
-    /// Room on each side so the first and last numbers are not squeezed.
-    static let inset: CGFloat = 10
-
-    var body: some View {
-        GeometryReader { geometry in
-            let inset = Self.inset
-            let width = geometry.size.width - inset * 2
-            ZStack(alignment: .topLeading) {
-                Canvas { context, size in
-                    for tick in bar.ticks {
-                        let x = inset + (tick.fraction * width).rounded() + 0.5
-                        let height = tick.isMajor ? tickHeight : tickHeight * 0.45
-                        let lineWidth: CGFloat = tick.isMajor ? 2 : 1
-                        let color = tick.isMajor ? Synth.ice.opacity(0.9) : Synth.steel.opacity(0.6)
-                        context.fill(Path(CGRect(x: x - lineWidth / 2, y: tickHeight - height,
-                                                 width: lineWidth, height: height)),
-                                     with: .color(color))
-                    }
-                    if let zero = bar.zero {
-                        let x = inset + (zero * width).rounded()
-                        context.fill(Path(CGRect(x: x - 1.5, y: -3, width: 3, height: tickHeight + 3)),
-                                     with: .color(Synth.ice))
-                    }
-                }
-                .frame(height: tickHeight)
-                ForEach(Array(bar.ticks.enumerated()), id: \.offset) { _, tick in
-                    if let label = tick.label {
-                        Text(label)
-                            .font(SynthFont.font(.mono, size: labelSize, weight: .bold))
-                            .foregroundStyle(tick.label == "0" ? Synth.ice : Synth.body)
-                            .fixedSize()
-                            .position(x: inset + tick.fraction * width,
-                                      y: tickHeight + labelSize * 0.75 + 2)
-                    }
-                }
-                Rectangle()
-                    .fill(cursor)
-                    .frame(width: 3, height: tickHeight + 8)
-                    .shadow(color: cursor, radius: 5)
-                    .offset(x: inset + min(max(bar.fraction * width - 1.5, 0), width - 3), y: -4)
-            }
-        }
-        .accessibilityHidden(true)
-    }
-}
-
-/// Ruler style: tall ticks with numbers.
-private struct TickRuler: View {
-    let bar: OverlayContent.Bar
-    let cursor: Color
-
-    var body: some View {
-        ScaleMarks(bar: bar, cursor: cursor, tickHeight: 16, labelSize: 11)
-    }
-}
-
-/// Compact style: a slim filled bar with small scale marks and numbers.
-private struct ThinBar: View {
-    let bar: OverlayContent.Bar
-    let color: Color
-
-    var body: some View {
-        GeometryReader { geometry in
-            let inset = ScaleMarks.inset
-            let width = geometry.size.width - inset * 2
-            let origin = bar.zero ?? 0
-            let start = min(origin, bar.fraction) * width
-            let end = max(origin, bar.fraction) * width
-            ZStack(alignment: .topLeading) {
-                ScaleMarks(bar: bar, cursor: color, tickHeight: 8, labelSize: 9)
-                Rectangle().fill(Synth.steel.opacity(0.3))
-                    .frame(width: width, height: 2)
-                    .offset(x: inset, y: 8)
-                Rectangle()
-                    .fill(color)
-                    .frame(width: max(end - start, 2), height: 2)
-                    .offset(x: inset + min(start, width - 2), y: 8)
-                    .shadow(color: color, radius: 3)
-            }
-        }
-        .accessibilityHidden(true)
-    }
-}
-
-// MARK: - Galerist
-
-/// Galerist's HUD: charcoal panel at the chosen opacity, a 1 px hairline, no
-/// glow. The slider's name and key in mono small caps, the value in Outfit
-/// semibold with tabular figures, light grey ticks, a white zero, and the
-/// needle in the REC red: the one red on screen, because it is what is live.
-private struct FlatReadoutFrame: ViewModifier {
-    let content: OverlayContent
-    let opacity: Double
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
 
     func body(content view: Content) -> some View {
-        view
-            // The darkest charcoal: the most contrast over a bright photo.
-            .background(Rectangle().fill(Synth.abyss.opacity(opacity)))
-            .overlay(Rectangle().strokeBorder(content.accent == .error ? Synth.error : Synth.gridLine, lineWidth: 1))
+        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+        let solid = reduceTransparency || contrast == .increased
+        return view
+            .background(Synth.abyss.opacity(solid ? 1 : opacity), in: shape)
+            .overlay(shape.strokeBorder(content.accent == .error ? Synth.error : Synth.gridLine, lineWidth: 1))
+            .shadow(color: .black.opacity(0.18), radius: 6, y: 2)
     }
 }
 
@@ -1180,23 +972,7 @@ private extension OverlayContent {
     var flatNameColor: Color { accent == .error ? Synth.error : Synth.ice }
 }
 
-/// Outfit (the Galerist text face) with tabular figures, so the value does
-/// not shift sideways while it changes.
-private enum TabularFont {
-    static func font(size: CGFloat, weight: Font.Weight) -> Font {
-        let base = SynthFont.nsFont(.text, size: size, weight: weight)
-        let descriptor = base.fontDescriptor.addingAttributes([
-            .featureSettings: [[
-                NSFontDescriptor.FeatureKey.typeIdentifier: kNumberSpacingType,
-                NSFontDescriptor.FeatureKey.selectorIdentifier: kMonospacedNumbersSelector,
-            ]],
-        ])
-        return Font(NSFont(descriptor: descriptor, size: size) ?? base)
-    }
-}
-
-/// The value and its unit, Galerist style.
-private struct FlatValue: View {
+private struct HUDValue: View {
     let value: String
     let unit: String?
     let size: CGFloat
@@ -1204,7 +980,7 @@ private struct FlatValue: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: size * 0.16) {
             Text(value)
-                .font(TabularFont.font(size: size, weight: .semibold))
+                .font(.system(size: size, weight: .semibold, design: .rounded).monospacedDigit())
                 .tracking(-0.02 * size)
                 .foregroundStyle(Synth.ice)
             if let unit, !unit.isEmpty {
@@ -1215,7 +991,7 @@ private struct FlatValue: View {
     }
 }
 
-private struct FlatRulerReadout: View {
+private struct RulerReadout: View {
     let content: OverlayContent
     let backgroundOpacity: Double
 
@@ -1226,7 +1002,7 @@ private struct FlatRulerReadout: View {
                     Image(systemName: icon).font(.system(size: 11, weight: .semibold)).foregroundStyle(content.flatNameColor)
                 }
                 Text(content.displayTitle)
-                    .panelCaps(11, color: content.flatNameColor, weight: .semibold)
+                    .panelCaps(13, color: content.flatNameColor, weight: .semibold)
                     .lineLimit(1)
                 Spacer(minLength: 8)
                 if let key = content.keyLabel {
@@ -1234,7 +1010,7 @@ private struct FlatRulerReadout: View {
                 }
             }
             if let value = content.valueText {
-                FlatValue(value: value, unit: content.unit, size: 38)
+                HUDValue(value: value, unit: content.unit, size: 38)
             }
             if let detail = content.detail {
                 Text(detail)
@@ -1243,7 +1019,7 @@ private struct FlatRulerReadout: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             if let bar = content.bar {
-                FlatScale(bar: bar, kind: .ruler)
+                Scale(bar: bar, kind: .ruler)
                     .frame(height: 32)
                     .padding(.top, 4)
                 if let range = content.rangeText, !bar.ticks.contains(where: { $0.label != nil }) {
@@ -1261,11 +1037,11 @@ private struct FlatRulerReadout: View {
         .padding(.top, 13)
         .padding(.bottom, 10)
         .frame(width: OverlaySettings.Style.ruler.readoutWidth, alignment: .leading)
-        .modifier(FlatReadoutFrame(content: content, opacity: max(backgroundOpacity, 0.15)))
+        .modifier(ReadoutFrame(content: content, opacity: max(backgroundOpacity, 0.15)))
     }
 }
 
-private struct FlatCompactReadout: View {
+private struct CompactReadout: View {
     let content: OverlayContent
     let backgroundOpacity: Double
 
@@ -1273,17 +1049,17 @@ private struct FlatCompactReadout: View {
         VStack(alignment: .leading, spacing: 7) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text(content.displayTitle)
-                    .panelCaps(10, color: content.flatNameColor, weight: .semibold)
+                    .panelCaps(12, color: content.flatNameColor, weight: .semibold)
                     .lineLimit(1)
                 Spacer(minLength: 8)
                 if let value = content.valueText {
-                    FlatValue(value: value, unit: content.unit, size: 20)
+                    HUDValue(value: value, unit: content.unit, size: 20)
                 } else if let detail = content.detail {
                     Text(detail).synthBody(12, color: Synth.body).lineLimit(1)
                 }
             }
             if let bar = content.bar {
-                FlatScale(bar: bar, kind: .compact)
+                Scale(bar: bar, kind: .compact)
                     .frame(height: 20)
             }
         }
@@ -1291,14 +1067,14 @@ private struct FlatCompactReadout: View {
         .padding(.top, 9)
         .padding(.bottom, 8)
         .frame(width: OverlaySettings.Style.compact.readoutWidth, alignment: .leading)
-        .modifier(FlatReadoutFrame(content: content, opacity: max(backgroundOpacity, 0.15)))
+        .modifier(ReadoutFrame(content: content, opacity: max(backgroundOpacity, 0.15)))
     }
 }
 
 /// The Galerist scale. Ruler: ticks hang from a hairline, the needle is a
 /// 2 pt red line. Compact: a 2 pt track filled in red from zero (or the
 /// start) to the value, small ticks below. Numbers in mono either way.
-private struct FlatScale: View {
+private struct Scale: View {
     enum Kind { case ruler, compact }
 
     let bar: OverlayContent.Bar
@@ -1307,13 +1083,13 @@ private struct FlatScale: View {
     private var zeroHeight: CGFloat { kind == .ruler ? 13 : 7 }
     private var majorHeight: CGFloat { kind == .ruler ? 8 : 5 }
     private var minorHeight: CGFloat { kind == .ruler ? 4 : 3 }
-    private var labelSize: CGFloat { kind == .ruler ? 9 : 8 }
+    private var labelSize: CGFloat { 10 }
     /// Where the ticks start: under the hairline (ruler) or the track (compact).
     private var tickTop: CGFloat { kind == .ruler ? 1 : 3 }
 
     var body: some View {
         GeometryReader { geometry in
-            let inset = ScaleMarks.inset
+            let inset = CGFloat(12)
             let width = (geometry.size.width - inset * 2).rounded(.down)
             let x = { (fraction: Double) in inset + (fraction * width).rounded() }
             ZStack(alignment: .topLeading) {

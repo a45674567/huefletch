@@ -21,13 +21,13 @@ struct HUDScreen: View {
                        detail: "Every Dial Key or Nudge Key change shows the slider, its new value and where it sits in its range.") {
                 Toggle("Show the value while adjusting", isOn: $store.overlaySettings.isEnabled)
                     .labelsHidden()
-                    .toggleStyle(.neon)
+                    .toggleStyle(.switch).labelsHidden()
             }
 
             styleRow(selected: settings.style)
 
             SettingRow(title: "Panel opacity", detail: "How much of the photo shows through the dark panel behind the value.") {
-                NeonSlider(
+                AdjustmentSlider(
                     value: Binding(
                         get: { store.overlaySettings.backgroundOpacity * 100 },
                         set: { store.overlaySettings.backgroundOpacity = ($0 / 100).rounded(toPlaces: 2) }
@@ -41,7 +41,7 @@ struct HUDScreen: View {
             }
 
             SettingRow(title: "Hide after", detail: "How long the HUD stays after your last change. Never keeps it on screen all the time.") {
-                NeonSlider(
+                AdjustmentSlider(
                     value: Binding(
                         get: { store.overlaySettings.keepVisible ? Self.neverValue : store.overlaySettings.duration },
                         set: { value in
@@ -81,13 +81,13 @@ struct HUDScreen: View {
             ) {
                 HStack(spacing: Synth.Space.s) {
                     Button(isPlacing ? "Done" : "Place the HUD") { togglePlacing() }
-                        .buttonStyle(NeonButtonStyle(kind: isPlacing ? .primary : .secondary))
+                        .buttonStyle(.bordered)
                         .accessibilityHint(isPlacing ? "Keeps the HUD where it is now" : "Shows a sample HUD you can drag")
                     Button("Reset position") {
                         store.overlaySettings.resetPosition()
                         preview()
                     }
-                    .buttonStyle(.neonSecondary)
+                    .buttonStyle(.bordered)
                     .accessibilityHint("Puts the HUD back at the bottom centre of the screen")
                 }
             }
@@ -100,7 +100,7 @@ struct HUDScreen: View {
     private func styleRow(selected: OverlaySettings.Style) -> some View {
         VStack(alignment: .leading, spacing: Synth.Space.s) {
             Text("Style").synthBody(13, weight: .semibold, color: Synth.ice)
-            HStack(alignment: Synth.isFlat ? .top : .center, spacing: Synth.Space.m) {
+            HStack(alignment: .top, spacing: Synth.Space.m) {
                 ForEach(OverlaySettings.Style.allCases) { style in
                     StyleCard(style: style, isSelected: selected == style) {
                         store.overlaySettings.style = style
@@ -109,7 +109,7 @@ struct HUDScreen: View {
                 }
             }
             // Galerist: both cards as tall as the taller one.
-            .fixedSize(horizontal: false, vertical: Synth.isFlat)
+            .fixedSize(horizontal: false, vertical: true)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
@@ -149,7 +149,7 @@ private struct StyleCard: View {
 
     var body: some View {
         Button(action: action) {
-            if Synth.isFlat { flat } else { neon }
+            flat
         }
         .buttonStyle(.plain)
         .accessibilityLabel("\(style.displayName) style")
@@ -158,62 +158,6 @@ private struct StyleCard: View {
     }
 
     // MARK: Miami
-
-    private var neon: some View {
-        VStack(alignment: .leading, spacing: Synth.Space.s) {
-            neonMiniature
-                .frame(maxWidth: .infinity, minHeight: 64)
-            HStack(spacing: 6) {
-                Image(systemName: isSelected ? "largecircle.fill.circle" : "circle")
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundStyle(isSelected ? Synth.magenta : Synth.steel)
-                Text(style.displayName)
-                    .font(SynthFont.font(.display, size: 13, weight: .bold))
-                    .tracking(1)
-                    .textCase(.uppercase)
-                    .foregroundStyle(isSelected ? Synth.ice : Synth.body)
-            }
-            Text(style.detail).synthBody(11, color: Synth.steel)
-        }
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: Synth.Radius.container)
-            .fill(isSelected ? Synth.magenta.opacity(0.08) : Synth.panelRaised))
-        .overlay(RoundedRectangle(cornerRadius: Synth.Radius.container)
-            .strokeBorder(isSelected ? Synth.magenta : Synth.gridLine, lineWidth: 1))
-        .shadow(color: isSelected ? Synth.magenta.opacity(0.35) : .clear, radius: 8)
-        .contentShape(Rectangle())
-    }
-
-    @ViewBuilder
-    private var neonMiniature: some View {
-        switch style {
-        case .ruler:
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Exposure").synthLabel(8, color: Synth.teal)
-                Text("+0.35").font(SynthFont.font(.mono, size: 16, weight: .bold)).foregroundStyle(.white)
-                Rectangle().fill(Synth.steel.opacity(0.5)).frame(height: 1)
-                    .overlay(alignment: .leading) {
-                        Rectangle().fill(Synth.magenta).frame(width: 2, height: 8).offset(x: 46)
-                    }
-            }
-            .padding(8)
-            .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Synth.teal, lineWidth: 1))
-        case .compact:
-            HStack {
-                Text("Exposure").synthLabel(8, color: Synth.teal)
-                Spacer()
-                Text("+0.35").font(SynthFont.font(.mono, size: 11, weight: .bold)).foregroundStyle(.white)
-            }
-            .padding(6)
-            .overlay(alignment: .bottom) {
-                Rectangle().fill(Synth.magenta).frame(height: 2).padding(.horizontal, 6).padding(.bottom, 2)
-            }
-            .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Synth.teal, lineWidth: 1))
-        }
-    }
-
-    // MARK: Galerist
 
     private var flat: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -234,7 +178,8 @@ private struct StyleCard: View {
         .padding(18)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Synth.panel)
-        .overlay(Rectangle().strokeBorder(isSelected ? Synth.ice : Synth.gridLine, lineWidth: isSelected ? 2 : 1))
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(isSelected ? Synth.teal : Synth.gridLine, lineWidth: isSelected ? 2 : 1))
         .contentShape(Rectangle())
     }
 

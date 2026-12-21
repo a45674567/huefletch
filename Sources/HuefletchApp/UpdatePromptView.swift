@@ -25,7 +25,7 @@ struct UpdatePromptView: View {
         .padding(.top, 30)
         .padding(.bottom, 24)
         .frame(width: 540, alignment: .leading)
-        .background(Synth.isFlat ? Synth.panel : Synth.abyss)
+        .background(Synth.panel)
         .tint(Synth.teal)
     }
 
@@ -36,7 +36,7 @@ struct UpdatePromptView: View {
             badge
             VStack(alignment: .leading, spacing: 3) {
                 Text(verbatim: model.phase == .installed ? UpdateCopy.installedTitle(model.version) : UpdateCopy.title(model.version))
-                    .synthTitle(Synth.isFlat ? 24 : 20)
+                    .synthTitle(24)
                     .accessibilityAddTraits(.isHeader)
                 if model.phase != .installed, let current = model.current {
                     Text(verbatim: UpdateCopy.current(current)).synthBody(13, color: Synth.steel)
@@ -53,12 +53,7 @@ struct UpdatePromptView: View {
             .foregroundStyle(Synth.teal)
             .frame(width: 40, height: 40)
             .background {
-                if Synth.isFlat {
-                    Rectangle().strokeBorder(Synth.gridLine, lineWidth: 1)
-                } else {
-                    Circle().strokeBorder(Synth.teal.opacity(0.8), lineWidth: 1)
-                        .modifier(Synth.glow(Synth.teal, radius: 8, opacity: 0.35))
-                }
+                Circle().fill(Synth.teal.opacity(0.1))
             }
             .accessibilityHidden(true)
     }
@@ -71,7 +66,7 @@ struct UpdatePromptView: View {
             } else {
                 ForEach(Array(model.highlights.enumerated()), id: \.offset) { _, line in
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
-                        Rectangle().fill(Synth.isFlat ? Synth.ice : Synth.teal)
+                        Rectangle().fill(Synth.ice)
                             .frame(width: 5, height: 5)
                             .offset(y: -2)
                             .accessibilityHidden(true)
@@ -85,9 +80,9 @@ struct UpdatePromptView: View {
         .padding(.vertical, 14)
         .padding(.horizontal, 16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: Synth.Radius.container).fill(Synth.isFlat ? Synth.abyss : Synth.panel))
+        .background(RoundedRectangle(cornerRadius: Synth.Radius.container).fill(Synth.abyss))
         .overlay(RoundedRectangle(cornerRadius: Synth.Radius.container)
-            .strokeBorder(Synth.isFlat ? Synth.gridLine : Synth.outline, lineWidth: 1))
+            .strokeBorder(Synth.gridLine, lineWidth: 1))
     }
 
     @ViewBuilder
@@ -148,10 +143,10 @@ struct UpdatePromptView: View {
             ZStack(alignment: .leading) {
                 Rectangle().fill(Synth.gridLine)
                 if let fraction {
-                    Rectangle().fill(Synth.isFlat ? Synth.ice : Synth.teal)
+                    Rectangle().fill(Synth.ice)
                         .frame(width: geometry.size.width * min(max(fraction, 0), 1))
                 } else if isSnapshotRendering {
-                    Rectangle().fill(Synth.isFlat ? Synth.ice : Synth.teal).frame(width: geometry.size.width * 0.3)
+                    Rectangle().fill(Synth.ice).frame(width: geometry.size.width * 0.3)
                 } else {
                     IndeterminateSegment(width: geometry.size.width)
                 }
@@ -173,43 +168,43 @@ struct UpdatePromptView: View {
                     .fixedSize()
                 Spacer(minLength: Synth.Space.s)
                 Button(UpdateCopy.later) { model.later() }
-                    .buttonStyle(.neonSecondary)
+                    .buttonStyle(.bordered)
                     .keyboardShortcut(.cancelAction)
                     .fixedSize()
                 if model.canUpdateNow {
                     Button(UpdateCopy.releasePage) { model.releasePage() }
-                        .buttonStyle(.neonSecondary)
+                        .buttonStyle(.bordered)
                         .fixedSize()
                     Button(UpdateCopy.updateNow) { model.updateNow() }
-                        .buttonStyle(.neonPrimary)
+                        .buttonStyle(.borderedProminent)
                         .keyboardShortcut(.defaultAction)
                         .fixedSize()
                 } else {
                     Button(UpdateCopy.releasePage) { model.releasePage() }
-                        .buttonStyle(.neonPrimary)
+                        .buttonStyle(.borderedProminent)
                         .keyboardShortcut(.defaultAction)
                         .fixedSize()
                 }
             case .working:
                 Spacer()
                 Button(UpdateCopy.cancel) { model.cancel() }
-                    .buttonStyle(.neonSecondary)
+                    .buttonStyle(.bordered)
                     .keyboardShortcut(.cancelAction)
                     .disabled(!model.canCancel)
                     .fixedSize()
             case .failed(let failure):
                 Spacer()
                 Button(UpdateCopy.close) { model.close() }
-                    .buttonStyle(.neonSecondary)
+                    .buttonStyle(.bordered)
                     .keyboardShortcut(.cancelAction)
                     .fixedSize()
                 if failure.canRetry || failure.kind == .cancelled {
                     Button(UpdateCopy.tryAgain) { model.updateNow() }
-                        .buttonStyle(.neonSecondary)
+                        .buttonStyle(.bordered)
                         .fixedSize()
                 }
                 Button(UpdateCopy.releasePage) { model.releasePage() }
-                    .buttonStyle(.neonPrimary)
+                    .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
                     .fixedSize()
             case .installed:
@@ -236,17 +231,17 @@ struct UpdatePromptView: View {
                 Spacer()
                 if waits {
                     Button(UpdateCopy.later) { model.close() }
-                        .buttonStyle(.neonSecondary)
+                        .buttonStyle(.bordered)
                         .keyboardShortcut(.cancelAction)
                         .fixedSize()
                     Button(UpdateCopy.quitLightroom) { Task { await installer.quitLightroomAndInstall() } }
-                        .buttonStyle(.neonPrimary)
+                        .buttonStyle(.borderedProminent)
                         .keyboardShortcut(.defaultAction)
                         .disabled(installer.isWorking)
                         .fixedSize()
                 } else {
                     Button(UpdateCopy.done) { model.close() }
-                        .buttonStyle(.neonPrimary)
+                        .buttonStyle(.borderedProminent)
                         .keyboardShortcut(.defaultAction)
                         .fixedSize()
                 }
@@ -262,7 +257,7 @@ private struct SkipButtonStyle: ButtonStyle {
         configuration.label
             .font(SynthFont.font(.text, size: 12))
             .foregroundStyle(configuration.isPressed ? Synth.ice : Synth.steel)
-            .underline(Synth.isFlat)
+            .underline()
             .frame(minHeight: 26)
             .contentShape(Rectangle())
     }
@@ -275,7 +270,7 @@ private struct IndeterminateSegment: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        Rectangle().fill(Synth.isFlat ? Synth.ice : Synth.teal)
+        Rectangle().fill(Synth.ice)
             .frame(width: width * 0.3)
             .offset(x: reduceMotion ? width * 0.35 : (moving ? width * 0.7 : 0))
             .onAppear {

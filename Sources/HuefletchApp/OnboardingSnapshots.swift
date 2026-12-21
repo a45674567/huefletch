@@ -23,10 +23,28 @@ enum OnboardingSnapshots {
         if ProcessInfo.processInfo.environment["HUEFLETCH_SETUP_ONLY"] == "1" {
             capture(OnboardingView(store: store), width: 620, name: "setup-light", to: directory, scheme: .light)
             capture(OnboardingView(store: store), width: 620, name: "setup-dark", to: directory, scheme: .dark)
-            let develop = MainWindowSnapshot(store: store, section: .develop)
-            capture(develop, width: 960, name: "develop-light", to: directory, scheme: .light)
-            capture(develop, width: 960, name: "develop-dark", to: directory, scheme: .dark)
-            save(StatusMenu(store: store), name: "status-menu", to: directory)
+            let tabs = UserDefaults(suiteName: "huefletch.snapshots")!
+            for scheme in [ColorScheme.light, .dark] {
+                let suffix = scheme == .dark ? "dark" : "light"
+                ThemeController.apply(.galerist, appearance: scheme == .dark ? .dark : .light, notify: false)
+                for section in MainSection.allCases {
+                    tabs.set(ModuleTab.sliders.rawValue, forKey: Navigation.moduleTabKey(.develop))
+                    capture(MainWindowSnapshot(store: store, section: section, defaults: tabs),
+                            width: 960, name: "\(section.rawValue)-\(suffix)", to: directory, scheme: scheme)
+                }
+                for tab in [ModuleTab.keyboard, .commands] {
+                    tabs.set(tab.rawValue, forKey: Navigation.moduleTabKey(.develop))
+                    capture(MainWindowSnapshot(store: store, section: .develop, defaults: tabs),
+                            width: 960, name: "\(tab.rawValue)-\(suffix)", to: directory, scheme: scheme)
+                }
+                let panels = HStack(alignment: .top, spacing: 20) {
+                    PaletteView(store: store, preview: .init(masking: true, held: .add))
+                    KeyReferenceView(store: store)
+                }.padding(20).background(Color(white: 0.35))
+                capture(panels, width: 730, name: "panels-\(suffix)", to: directory, scheme: scheme)
+                capture(StatusMenu(store: store), width: 270, name: "status-menu-\(suffix)", to: directory, scheme: scheme)
+            }
+            HUDSnapshots.renderStills(to: directory, suffix: "")
             return
         }
         save(OnboardingView(store: store), name: "setup-guide", to: directory)
