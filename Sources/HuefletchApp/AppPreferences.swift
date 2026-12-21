@@ -192,9 +192,11 @@ enum DebugLog {
                 try? manager.removeItem(at: url) // Start over rather than grow without bound.
             }
             if let handle = try? FileHandle(forWritingTo: url) {
-                handle.seekToEndOfFile()
-                handle.write(Data(line.utf8))
-                try? handle.close()
+                defer { try? handle.close() }
+                // Legacy FileHandle methods can raise an Objective-C exception
+                // when the disk fills up, even on the logging queue.
+                guard (try? handle.seekToEnd()) != nil else { return }
+                try? handle.write(contentsOf: Data(line.utf8))
             } else {
                 try? Data(line.utf8).write(to: url)
             }

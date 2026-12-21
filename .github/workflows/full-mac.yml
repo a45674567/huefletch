@@ -18,7 +18,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Check the Mac callbacks and bridge under Thread Sanitizer
-        run: swift test --sanitize=thread --filter 'ConcurrencyTests|ClientTests|PluginLaunchTests|InputSafetyTests'
+        run: swift test --sanitize=thread --filter 'ConcurrencyTests|ClientTests|PluginLaunchTests|InputSafetyTests|toolsRunWithATimeout'
       - name: Check standalone Studio callbacks against the macOS SDK
         run: xcrun clang -fsyntax-only -fobjc-arc -fblocks MacStudio/main.m
 

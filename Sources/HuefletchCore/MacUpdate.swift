@@ -1,4 +1,5 @@
 import Darwin
+import os
 import Foundation
 import Security
 
@@ -385,19 +386,35 @@ public enum MacUpdate {
         // Both pipes are read while the tool runs, so neither can fill up.
         let reads = DispatchGroup()
         let out = ToolOutput(), err = ToolOutput()
-        DispatchQueue.global().async(group: reads) { out.data = output.fileHandleForReading.readDataToEndOfFile() }
-        DispatchQueue.global().async(group: reads) { err.data = errors.fileHandleForReading.readDataToEndOfFile() }
-        if finished.wait(timeout: .now() + timeout) == .timedOut {
-            process.terminate()
+        DispatchQueue.global().async(group: reads) { out.read(output.fileHandleForReading) }
+        DispatchQueue.global().async(group: reads) { err.read(errors.fileHandleForReading) }
+        let deadline = DispatchTime.now() + timeout
+        if finished.wait(timeout: deadline) == .timedOut {
+            if process.isRunning { process.terminate() }
             _ = finished.wait(timeout: .now() + 5)
             throw MacUpdateError.tool("\(URL(fileURLWithPath: tool).lastPathComponent) did not finish in time.")
         }
-        reads.wait()
-        return ToolResult(status: process.terminationStatus, output: out.data, errors: err.data)
+        // A child process can inherit either pipe and keep it open even
+        // after the tool exits. Bound the drain by the same deadline.
+        guard reads.wait(timeout: deadline) == .success else {
+            throw MacUpdateError.tool("Timed out reading tool output.")
+        }
+        return try ToolResult(status: process.terminationStatus, output: out.data(), errors: err.data())
     }
 }
 
-/// One pipe's bytes, written by its reader before `DispatchGroup.wait` returns.
-private final class ToolOutput: @unchecked Sendable {
-    var data = Data()
+private final class ToolOutput: Sendable {
+    private let result = OSAllocatedUnfairLock(initialState: Optional<Data>.none)
+
+    func read(_ handle: FileHandle) {
+        let data = try? handle.readToEnd() ?? Data()
+        result.withLock { $0 = data }
+    }
+
+    func data() throws -> Data {
+        guard let data = result.withLock({ $0 }) else {
+            throw MacUpdateError.tool("Could not read tool output.")
+        }
+        return data
+    }
 }

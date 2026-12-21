@@ -103,9 +103,8 @@ final class MacUpdateInstaller {
                 throw UpdateFailure(kind: .cantInstall, detail: "\(asset.name) does not describe \(installer.name).")
             }
         }
-        let image = try await fetch(installer, into: folder) { received in
-            Task { @MainActor in step(.downloading(received: received, total: installer.size)) }
-        }
+        let image = try await fetchImage(installer, into: folder, step: step)
+        guard !Task.isCancelled else { throw failure(UpdateDownload.Failure.cancelled) }
         step(.checking)
         do {
             try UpdateChecksums.verify(actual: image.sha256, listed: listed, checksumFile: checksumFile, digest: installer.sha256)
@@ -162,6 +161,23 @@ final class MacUpdateInstaller {
         try? FileManager.default.removeItem(at: staged)
         try? FileManager.default.removeItem(at: folder)
         NSApp.terminate(nil)
+    }
+
+    // A progress callback can reach the main queue after cancellation,
+    // verification or even a retry. Only this download may update its UI.
+    private var receivedBytes: Int?
+
+    private func fetchImage(_ installer: UpdateAsset, into folder: URL,
+                            step: @escaping @MainActor (Step) -> Void) async throws -> UpdateDownload.Result {
+        receivedBytes = 0
+        defer { receivedBytes = nil }
+        return try await fetch(installer, into: folder) { [weak self] received in
+            DispatchQueue.main.async { [weak self] in
+                guard let self, let previous = self.receivedBytes, received > previous else { return }
+                self.receivedBytes = received
+                step(.downloading(received: received, total: installer.size))
+            }
+        }
     }
 
     private func fetch(_ asset: UpdateAsset, into folder: URL,

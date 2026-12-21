@@ -186,7 +186,7 @@ final class ValueHUD {
 
     @ObservationIgnored private var panel: OverlayPanel?
     @ObservationIgnored private var hostingView: FirstMouseHostingView<OverlayView>?
-    @ObservationIgnored private var hideGeneration = 0
+    @ObservationIgnored private var hideTask: Task<Void, Never>?
     /// The panel shows the preview sample rather than a real adjustment.
     @ObservationIgnored private var showsSample = false
     @ObservationIgnored private var placing: PlacingSession?
@@ -261,7 +261,7 @@ final class ValueHUD {
 
     func hide() {
         if isPlacing { finishPlacing() }
-        hideGeneration += 1
+        hideTask?.cancel()
         showsSample = false
         panel?.orderOut(nil)
     }
@@ -314,7 +314,7 @@ final class ValueHUD {
         panel.ignoresMouseEvents = false
         panel.setFrame(NSRect(origin: origin, size: size), display: true)
         showsSample = true
-        hideGeneration += 1 // No fade while placing.
+        hideTask?.cancel() // No fade while placing.
         reveal(panel)
     }
 
@@ -359,7 +359,7 @@ final class ValueHUD {
         panel.setFrame(NSRect(origin: Self.origin(for: size, settings: settings), size: size), display: true)
         reveal(panel)
         if settings.keepVisible && !forceHide {
-            hideGeneration += 1 // Cancel any pending fade.
+            hideTask?.cancel() // Cancel any pending fade.
         } else {
             scheduleHide(after: settings.clampedDuration)
         }
@@ -393,7 +393,7 @@ final class ValueHUD {
         mask.frame = layer.bounds
         layer.mask = mask
         CATransaction.begin()
-        CATransaction.setCompletionBlock { layer.mask = nil }
+        CATransaction.setCompletionBlock(wipeCompletion(layer: layer, mask: mask))
         let animation = CABasicAnimation(keyPath: "transform.scale.y")
         animation.fromValue = 0.02
         animation.toValue = 1
@@ -403,27 +403,32 @@ final class ValueHUD {
         CATransaction.commit()
     }
 
-    private func scheduleHide(after seconds: TimeInterval) {
-        hideGeneration += 1
-        let generation = hideGeneration
-        Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .seconds(seconds))
-            self?.fadeOut(generation: generation)
+    /// An earlier transaction may finish after the next reveal has started.
+    static func wipeCompletion(layer: CALayer, mask: CALayer) -> @Sendable () -> Void {
+        let clear: @MainActor @Sendable () -> Void = { [weak layer, weak mask] in
+            guard let layer, let mask, layer.mask === mask else { return }
+            layer.mask = nil
         }
+        return { DispatchQueue.main.async { clear() } }
     }
 
-    private func fadeOut(generation: Int) {
-        guard generation == hideGeneration, let panel else { return }
-        NSAnimationContext.beginGrouping()
-        NSAnimationContext.current.duration = Synth.Motion.overlayOut
-        panel.animator().alphaValue = 0
-        NSAnimationContext.endGrouping()
-        Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .seconds(Synth.Motion.overlayOut + 0.05))
-            // A newer show() in the meantime keeps the panel on screen.
-            guard let self, generation == self.hideGeneration else { return }
-            self.panel?.orderOut(nil)
-            self.showsSample = false
+    private func scheduleHide(after seconds: TimeInterval) {
+        hideTask?.cancel()
+        hideTask = Task { @MainActor [weak self] in
+            do {
+                try await Task.sleep(for: .seconds(seconds))
+                guard !Task.isCancelled, let panel = self?.panel else { return }
+                NSAnimationContext.beginGrouping()
+                NSAnimationContext.current.duration = Synth.Motion.overlayOut
+                panel.animator().alphaValue = 0
+                NSAnimationContext.endGrouping()
+                try await Task.sleep(for: .seconds(Synth.Motion.overlayOut + 0.05))
+                guard !Task.isCancelled else { return }
+                panel.orderOut(nil)
+                self?.showsSample = false
+            } catch {
+                // The next adjustment, placement or explicit hide superseded us.
+            }
         }
     }
 

@@ -1,4 +1,5 @@
 import Foundation
+import QuartzCore
 import SwiftUI
 import Testing
 import HuefletchCore
@@ -74,6 +75,20 @@ struct ConcurrencyTests {
         let preferences = AppPreferences(defaults: defaults)
         #expect(preferences.quitDelaySeconds == 3)
         #expect(preferences.updateRateHz == IntentCoalescer.defaultRate)
+    }
+
+    @Test func staleAnimationCannotRemoveNewHUDMask() async {
+        let layer = CALayer(), old = CALayer(), current = CALayer()
+        layer.mask = old
+        let finish = ValueHUD.wipeCompletion(layer: layer, mask: old)
+        layer.mask = current
+        await Task.detached { finish() }.value
+        await withCheckedContinuation { done in DispatchQueue.main.async { done.resume() } }
+        #expect(layer.mask === current)
+        let finishCurrent = ValueHUD.wipeCompletion(layer: layer, mask: current)
+        await Task.detached { finishCurrent() }.value
+        await withCheckedContinuation { done in DispatchQueue.main.async { done.resume() } }
+        #expect(layer.mask == nil)
     }
 
     @Test func extremeSliderRangesStayFinite() throws {
