@@ -1,0 +1,77 @@
+name: Publish verified desktop builds
+on:
+  push:
+    branches: [release]
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: write
+concurrency: desktop-prerelease
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/release'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Download only successful builds of this exact main commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          fetch_build() {
+            local workflow=$1 name=$2 run
+            run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow.yml/runs?event=push&branch=main&head_sha=$GITHUB_SHA" |
+              jq -er --arg sha "$GITHUB_SHA" --arg path ".github/workflows/$workflow.yml" '
+                [.workflow_runs[] | select(.conclusion=="success" and .head_sha==$sha and
+                  .path==$path and .event=="push" and .head_branch=="main")][0].id')
+            echo "$workflow verified at run $run"
+            gh run download "$run" --name "$name" --dir "incoming/$workflow"
+          }
+          fetch_build full-mac Huefletch-Full-Mac-Universal
+          fetch_build windows windows-packages
+          fetch_build linux linux-packages
+      - name: Verify all package formats and make the checksum list
+        run: |
+          set -euo pipefail
+          version=$(cat VERSION)
+          [[ "$version" =~ ^[0-9]+[.][0-9]+[.][0-9]+-preview[.][0-9]+$ ]]
+          mkdir publish
+          (cd incoming/full-mac && sha256sum -c SHA256SUMS.txt)
+          cp incoming/full-mac/Huefletch-Full-Mac-Universal.zip publish/
+          for arch in x64 arm64; do
+            prefix="Huefletch-$version-windows-$arch"
+            for file in "$prefix.zip" "$prefix-setup.exe"; do
+              mapfile -t files < <(find incoming/windows -type f -name "$file")
+              test "${#files[@]}" -eq 1
+              cp "${files[0]}" publish/
+            done
+            file "publish/$prefix-setup.exe" | grep 'PE32'
+            unzip -Z1 "publish/$prefix.zip" > contents.txt
+            grep -i 'Huefletch.lrplugin/Studio.lua' contents.txt
+            grep -i 'Huefletch.exe' contents.txt
+          done
+          cp "incoming/linux/Huefletch-$version-linux.tar.gz" "incoming/linux/Huefletch-$version-linux-all.deb" publish/
+          (cd publish
+            for zip in *.zip; do unzip -tq "$zip"; done
+            dpkg-deb --info *.deb
+            tar -tzf *.tar.gz > ../tar.txt
+            grep 'Huefletch/huefletch.py' ../tar.txt
+            test "$(ls -1 | wc -l)" -eq 7
+            sha256sum Huefletch-* > SHA256SUMS.txt
+            sha256sum -c SHA256SUMS.txt)
+      - name: Publish and byte-compare every release download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version=$(cat VERSION)
+          gh release create "v$version" --target "$GITHUB_SHA" --prerelease \
+            --title "Huefletch Classic $version · Windows, Linux and Mac" \
+            --notes-file release/desktop.md publish/*
+          gh release download "v$version" --dir downloaded
+          diff -qr publish downloaded
+          (cd downloaded && sha256sum -c SHA256SUMS.txt)

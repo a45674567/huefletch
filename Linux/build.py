@@ -22,7 +22,7 @@ def render():
     extra = (here/'presets.js').read_text().replace('/*KEYS*/', json.dumps({k: keys[k] for k in FIELDS}))
     css = """
     nav {flex-wrap:wrap; gap:0 14px}
-    .rail {display:grid;grid-template-columns:18px 24px 92px 1fr 49px;align-items:center;gap:6px;padding:6px 2px;border-bottom:1px solid var(--line)}
+    .rail {display:grid;grid-template-columns:18px 24px 92px 1fr 49px;align-items:center;gap:6px;padding:4px 2px;border-bottom:1px solid var(--line)}
     .rail label{margin:0;font-size:13px}.rail input{accent-color:var(--accent);padding:0}
     .rail output{text-align:right;font:14px monospace}
     .rail kbd{padding:2px 4px;text-align:center;border:1px solid var(--line);border-radius:4px;background:var(--surface)}
@@ -41,6 +41,7 @@ def render():
  if(tab==='XMP')note('Offline preset editor. Use Setup for a remote Lightroom connection.');
  show('edit',tab!=='XMP'&&tab!=='Actions'""")
     replace("refreshProfile();select('Grade');", extra+"\nrefreshProfile();select('XMP');")
+    replace("if(e.key==='Escape'){bind=false;", "if(e.key==='Escape'&&tab==='XMP'){dropDial();return} if(e.key==='Escape'){bind=false;")
     replace("if(bind){", "if(tab==='XMP')return; if(bind){")
     replace("linked?'Linked':'Unlinked'", "tab==='XMP'?'Offline':linked?'Linked':'Unlinked'")
     replace("Keep only one Huefletch companion running.", "Use the connection instructions in the Linux guide.")

@@ -170,8 +170,8 @@ internal sealed class GuideView : LiveView
         shownState = State();
         var page = new StackPanel();
         var header = new StackPanel();
-        header.Children.Add(GuideKit.Title("Welcome to Huefletch", 26));
-        var subtitle = GuideKit.Text("Three steps, then your keyboard and your mouse or trackpad drive Lightroom Classic's sliders.", 13, nameof(ThemePalette.Steel));
+        header.Children.Add(GuideKit.Title("Set up Huefletch", 26));
+        var subtitle = GuideKit.Text("Control Lightroom Classic with your keyboard and scroll wheel.", 13, nameof(ThemePalette.Steel));
         subtitle.Margin = new Thickness(0, Theme.Space.XS, 0, 0);
         header.Children.Add(subtitle);
         Add(page, header);
@@ -214,32 +214,9 @@ internal sealed class GuideView : LiveView
         page.Children.Add(element);
     }
 
-    /// <summary>On by default: the guide is where the user sees and can untick it.</summary>
-    private FrameworkElement UpdatesChoice()
-    {
-        var text = new StackPanel();
-        text.Children.Add(GuideKit.Text("Tell me when a new version is out", 13, nameof(ThemePalette.Ice)));
-        var detail = GuideKit.Text("Huefletch asks GitHub for its list of releases when it starts, at most once a day. Nothing about you is sent.",
-                                   12, nameof(ThemePalette.Steel));
-        text.Children.Add(detail);
-        var choice = new CheckBox
-        {
-            Content = text,
-            IsChecked = controller.Settings.CheckForUpdatesAutomatically,
-            Style = GuideKit.StyleNamed("Guide.CheckBox"),
-        };
-        AutomationProperties.SetName(choice, "Tell me when a new version is out");
-        choice.Checked += (_, _) => SetChecksForUpdates(true);
-        choice.Unchecked += (_, _) => SetChecksForUpdates(false);
-        return choice;
-    }
-
-    private void SetChecksForUpdates(bool on)
-    {
-        if (controller.Settings.CheckForUpdatesAutomatically == on) return;
-        controller.Settings.CheckForUpdatesAutomatically = on;
-        controller.SaveSettings();
-    }
+    private static FrameworkElement UpdatesChoice() =>
+        GuideKit.Row("Huefletch Classic", "This preview uses manual updates.",
+            GuideKit.Button("View Releases", GuideButtonKind.Quiet, () => GuideKit.Open(SupportLinks.Releases)));
 
     private FrameworkElement Footer()
     {
@@ -329,7 +306,7 @@ internal sealed class GuideView : LiveView
 }
 
 /// <summary>
-/// The guide's window ("Welcome to Huefletch"). Opens by itself at the first
+/// The guide's window ("Set up Huefletch"). Opens by itself at the first
 /// launch, until the user finishes or skips it; reopened from General and
 /// the tray menu. Closing it without finishing brings it back next launch.
 /// </summary>
@@ -354,7 +331,7 @@ internal sealed class GuideWindow : Window
     {
         this.controller = controller;
         SetResourceReference(StyleProperty, "Synth.Window");
-        Title = "Welcome to Huefletch";
+        Title = "Set up Huefletch";
         Content = new GuideView(controller, Finish);
         SizeToContent = SizeToContent.WidthAndHeight;
         ResizeMode = ResizeMode.CanMinimize;

@@ -1,12 +1,22 @@
-# Huefletch Classic for Mac
+# Huefletch Classic
 
-A SwiftUI keyboard and pointer companion for Adobe Lightroom Classic. Use dial keys, nudges, commands and macros with Lightroom in front. The app includes a floating Studio panel, a keymap editor and the Lightroom plug-in.
+A desktop companion for Adobe Lightroom Classic. [Download the desktop preview](https://github.com/a45674567/huefletch/releases) or [check the build results](https://github.com/a45674567/huefletch/actions).
 
-[Releases](https://github.com/a45674567/huefletch/releases) · [Mac builds](https://github.com/a45674567/huefletch/actions/workflows/full-mac.yml)
+| Desktop | Features | Installation |
+| --- | --- | --- |
+| Windows 10/11 | WPF, Lightroom-scoped global shortcuts, keymaps, macros, HUD and Studio | Choose x64 or Arm64. Run the per-user installer or extract the entire portable ZIP. |
+| Linux | GTK Studio, offline XMP preset writer and remote Lightroom controls via a forwarded bridge | [Linux package and connection guide](Linux/README.md) |
+| macOS 14+ | SwiftUI, Lightroom-scoped global shortcuts, keymaps, macros, HUD and Studio | Use the universal ZIP for Intel and Apple silicon. |
 
-## Universal preview
+This development preview uses manual updates. Work with a disposable test catalog. Windows binaries are unsigned and the Mac app is ad hoc signed without notarization.
 
-The Mac app targets Apple silicon and Intel on macOS 14 or later. Development builds are ad hoc signed and have no Apple notarization. Test with a disposable catalog and copies of photos before using the preview for real work.
+## Windows setup
+
+1. Quit Lightroom Classic, Lumerist and previous Huefletch versions. Run the installer or open Huefletch.exe from the extracted folder. The .NET runtime is included.
+2. Check the plug-in in the setup guide. The installer can add it automatically. Restart Lightroom Classic, verify it in Plug-in Manager and enable Shortcuts.
+3. Open one test photo in Develop, disable Auto Sync and exit Masking. Hold Q and scroll for Exposure. Shift selects the alternate step. Change assignments on the Develop and Library pages. Access Studio from General or the tray.
+
+Build Windows packages from a clean checkout with .NET 10 and Inno Setup 6. Run `dotnet test Windows -c Release` and then `./Scripts/build-windows-installer.ps1` in PowerShell. On Linux run `python3 Linux/test_core.py` and `python3 Linux/build.py` with dpkg-deb available.
 
 ## First launch on macOS 14 or later
 
@@ -17,7 +27,7 @@ The Mac app targets Apple silicon and Intel on macOS 14 or later. Development bu
 
 Huefletch Classic is based on [Lumerist 0.9.3 by ziago and contributors](https://github.com/ziago/Lumerist/tree/35bc0167eb85e31a9334531f6d68c88dd5ea3f04). The source includes the GPLv3 license and bundled font licenses.
 
-## Building from source
+## Building the Mac app from source
 
 Use a Mac with Xcode 16 or later, a Swift 6 toolchain and Python 3. From the project directory run
 

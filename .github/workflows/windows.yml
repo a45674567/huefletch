@@ -75,6 +75,8 @@ jobs:
         with:
           name: windows-ui-${{ matrix.arch }}
           path: |
+            ${{ runner.temp }}/snapshots/studio.png
+            ${{ runner.temp }}/snapshots/setup-guide-galerist-dark.png
             ${{ runner.temp }}/snapshots/main-develop-commands-galerist-light.png
             ${{ runner.temp }}/snapshots/main-develop-keyboard-galerist-dark.png
           if-no-files-found: error

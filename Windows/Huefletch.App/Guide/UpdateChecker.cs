@@ -70,7 +70,7 @@ internal sealed class UpdateChecker
     public void CheckIfDue()
     {
         if (controller is null || IsChecking) return;
-        if (IsTesting ? !ChecksAutomatically : !UpdateCheck.IsDue(ChecksAutomatically, LastCheck, DateTimeOffset.Now)) return;
+        if (!IsTesting || !ChecksAutomatically) return;
         _ = CheckAsync(UpdatePrompt.Trigger.Launch);
     }
 

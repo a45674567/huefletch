@@ -60,6 +60,20 @@ internal static class SnapshotRegistry
                 }
             }
         }
+        // Instantiate the real floating panel, including its control bindings,
+        // with no hooks, timers left running or connection to a live catalog.
+        var studio = new StudioWindow(controller);
+        try
+        {
+            var view = (FrameworkElement)studio.Content;
+            studio.Content = null;
+            var panel = new System.Windows.Controls.Border { Background = studio.Background, Child = view };
+            Render(panel, 384, 640, Path.Combine(folder, "studio.png"));
+        }
+        finally
+        {
+            studio.Close();
+        }
         return failures;
     }
 

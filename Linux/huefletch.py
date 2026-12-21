@@ -54,7 +54,7 @@ class Studio:
         dialog = Gtk.FileChooserNative.new(title, self.window, mode, None, None)
         if filename:
             dialog.set_current_name(filename)
-            dialog.set_do_overwrite_confirmation(True)
+            dialog.set_do_overwrite_confirmation(not filename.endswith(".xmp"))
         try:
             if dialog.run() != Gtk.ResponseType.ACCEPT or not dialog.get_filename():
                 raise ValueError("Cancelled.")
