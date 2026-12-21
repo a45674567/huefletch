@@ -1,5 +1,4 @@
 import Foundation
-import Security
 
 /// The secret that proves a request comes from this Huefletch app (protocol 5).
 ///
@@ -26,9 +25,8 @@ public enum BridgeToken {
 
     /// 32 bytes from the system's secure random generator, as lowercase hex.
     public static func generate() -> String {
-        var bytes = [UInt8](repeating: 0, count: length / 2)
-        let status = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
-        precondition(status == errSecSuccess, "SecRandomCopyBytes failed (\(status))")
+        var generator = SystemRandomNumberGenerator()
+        let bytes = (0..<(length / 2)).map { _ in UInt8.random(in: .min ... .max, using: &generator) }
         return bytes.map { String(format: "%02x", $0) }.joined()
     }
 

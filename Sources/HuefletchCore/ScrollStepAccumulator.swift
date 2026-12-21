@@ -40,7 +40,7 @@ public struct ScrollStepAccumulator: Sendable, Equatable {
             var whole = lineDelta.rounded(.towardZero)
             // Some smooth-scrolling mice report fractional lines: never lose a notch.
             if whole == 0 && lineDelta != 0 { whole = lineDelta > 0 ? 1 : -1 }
-            return max(-limit, min(limit, Int(whole)))
+            return Int(max(-Double(limit), min(Double(limit), whole)))
         }
 
         guard pointDelta.isFinite, pointDelta != 0 else { return 0 }
@@ -49,7 +49,7 @@ public struct ScrollStepAccumulator: Sendable, Equatable {
         }
         residual += pointDelta
         let whole = (residual / pointsPerStep).rounded(.towardZero)
-        residual -= whole * pointsPerStep
-        return max(-limit, min(limit, Int(whole)))
+        residual = residual.truncatingRemainder(dividingBy: pointsPerStep)
+        return Int(max(-Double(limit), min(Double(limit), whole)))
     }
 }

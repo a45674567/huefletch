@@ -40,8 +40,14 @@ final class ChordRecorder {
         self.comboKey = comboKey
         self.onChord = onChord
         self.onClear = onClear
-        monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp]) { [weak self] event in
-            MainActor.assumeIsolated { self?.handle(event) }
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp]) { @Sendable [weak self] event in
+            // Local monitors run synchronously inside NSApplication.sendEvent.
+            // Never swallow a key if the monitor cannot process it.
+            guard Thread.isMainThread, let self else { return event }
+            let chord = KeyChord(Int64(event.keyCode), Self.modifiers(of: event.modifierFlags))
+            let up = event.type == .keyUp
+            let repeated = !up && event.isARepeat
+            MainActor.assumeIsolated { self.handle(chord, up: up, repeated: repeated) }
             // Key-ups go on to the window; key-downs never reach it while recording.
             return event.type == .keyUp ? event : nil
         }
@@ -57,10 +63,9 @@ final class ChordRecorder {
         onClear = nil
     }
 
-    private func handle(_ event: NSEvent) {
-        let keyCode = Int64(event.keyCode)
-        let chord = KeyChord(keyCode, Self.modifiers(of: event.modifierFlags))
-        if event.type == .keyUp {
+    private func handle(_ chord: KeyChord, up: Bool, repeated: Bool) {
+        let keyCode = chord.keyCode
+        if up {
             // The Combo Key pressed and released alone records itself.
             if isComboKeyDown, let comboKey, keyCode == comboKey.keyCode { finish(comboKey) }
             return
@@ -71,7 +76,7 @@ final class ChordRecorder {
             finish(chord.asCombo)
             return
         }
-        if let comboKey, chord == comboKey, !event.isARepeat {
+        if let comboKey, chord == comboKey, !repeated {
             isComboKeyDown = true // a combo or the Combo Key alone: the next event decides
             return
         }
@@ -85,7 +90,7 @@ final class ChordRecorder {
         handler?(chord)
     }
 
-    private static func modifiers(of flags: NSEvent.ModifierFlags) -> KeyModifiers {
+    private nonisolated static func modifiers(of flags: NSEvent.ModifierFlags) -> KeyModifiers {
         var result: KeyModifiers = []
         if flags.contains(.shift) { result.insert(.shift) }
         if flags.contains(.control) { result.insert(.control) }

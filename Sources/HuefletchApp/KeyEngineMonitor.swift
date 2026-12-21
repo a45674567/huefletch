@@ -8,7 +8,7 @@ import HuefletchCore
 /// (module and tool) comes from the plug-in's context events; while
 /// `ImportWindowDetector` sees Lightroom's Import window, the module is
 /// "import" instead.
-final class KeyEngineMonitor: @unchecked Sendable {
+final class KeyEngineMonitor {
     /// Marks events Huefletch posts itself so the tap lets them through.
     static let replayMarker: Int64 = 0x4C4B_5250 // "LKRP"
     private static let textInputRoles: Set<String> = [
@@ -34,7 +34,7 @@ final class KeyEngineMonitor: @unchecked Sendable {
 
     deinit { stop() }
 
-    func start() throws {
+    @MainActor func start() throws {
         guard AXIsProcessTrusted() else { throw MonitorError.accessibilityPermissionRequired }
         guard eventTap == nil else { return }
 
@@ -57,7 +57,10 @@ final class KeyEngineMonitor: @unchecked Sendable {
         ) else {
             throw MonitorError.eventTapUnavailable
         }
-        let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
+        guard let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0) else {
+            CFMachPortInvalidate(tap)
+            throw MonitorError.eventTapUnavailable
+        }
         CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
         CGEvent.tapEnable(tap: tap, enable: true)
         eventTap = tap
@@ -70,6 +73,7 @@ final class KeyEngineMonitor: @unchecked Sendable {
         }
         if let eventTap {
             CGEvent.tapEnable(tap: eventTap, enable: false)
+            CFMachPortInvalidate(eventTap)
         }
         runLoopSource = nil
         eventTap = nil
@@ -139,7 +143,7 @@ final class KeyEngineMonitor: @unchecked Sendable {
     // MARK: Event handling
 
     private static let callback: CGEventTapCallBack = { proxy, type, event, userInfo in
-        guard let userInfo else { return Unmanaged.passUnretained(event) }
+        guard Thread.isMainThread, let userInfo else { return Unmanaged.passUnretained(event) }
         let monitor = Unmanaged<KeyEngineMonitor>.fromOpaque(userInfo).takeUnretainedValue()
         return monitor.handle(proxy: proxy, type: type, event: event)
     }
@@ -159,7 +163,9 @@ final class KeyEngineMonitor: @unchecked Sendable {
         let modifiers = Self.modifiers(of: event.flags)
         let now = ProcessInfo.processInfo.systemUptime
 
-        lock.lock()
+        // Accessibility calls may pump the main run loop. A nested event
+        // must pass through instead of waiting for its own outer event.
+        guard lock.try() else { return Unmanaged.passUnretained(event) }
         let context = EngineContext(isLightroomFrontmost: isLightroomFrontmost,
                                     module: isImportWindowOpen ? EngineContext.importModule : module, tool: tool)
         let wasEngaged = engine.isEngaged

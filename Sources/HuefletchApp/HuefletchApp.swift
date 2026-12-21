@@ -180,6 +180,7 @@ final class CommandStore {
     var overlaySettings = OverlaySettings.load(from: .standard) {
         didSet { overlaySettings.save(to: .standard) }
     }
+    @ObservationIgnored private var monitorSession: UUID?
     private var monitor: KeyEngineMonitor?
     /// Watches for Lightroom's Import window while the shortcuts are on.
     @ObservationIgnored private var importWindow: ImportWindowDetector?
@@ -187,7 +188,7 @@ final class CommandStore {
     /// screens that name keys, show the keys Huefletch presses or warn about
     /// Lightroom's keys draw them again.
     private(set) var lightroomKeysRevision = 0
-    @ObservationIgnored private var layoutObserver: NSObjectProtocol?
+    @ObservationIgnored private var layoutObserver: MainObservation?
     private var permissionWait: Task<Void, Never>?
 
     /// The user's own opt-in, remembered so shortcuts come back after a relaunch
@@ -209,12 +210,10 @@ final class CommandStore {
             let copy = unreadable.backup.map { "Copy: \($0.path)." } ?? "Copy under the UserDefaults key \(KeymapStore.storageKey).unreadable."
             DebugLog.write("Stored keymap unreadable (\(unreadable.reason)); standard layout in use, stored data left as it was. \(copy)")
         }
-        layoutObserver = NotificationCenter.default.addObserver(forName: KeyboardLayout.didChange, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self else { return }
-                self.lightroomKeysRevision += 1
-                self.monitor?.update(importShortcuts: .forCurrentLayout)
-            }
+        layoutObserver = MainObservation(KeyboardLayout.didChange) { [weak self] in
+            guard let self else { return }
+            self.lightroomKeysRevision += 1
+            self.monitor?.update(importShortcuts: .forCurrentLayout)
         }
 
         dispatcher = IntentDispatcher(hooks: IntentDispatcher.Hooks(
@@ -231,7 +230,7 @@ final class CommandStore {
             port: 50_650,
             token: bridgeToken(),
             onState: { [weak self] state in
-                Task { @MainActor in
+                DispatchQueue.main.async { [weak self] in
                     guard let self else { return }
                     switch state {
                     case .ready:
@@ -242,14 +241,15 @@ final class CommandStore {
                             self.send(.query(.context))
                         }
                     case .waiting(let error):
-                        if self.isConnected { DebugLog.write("Bridge lost: \(error)") }
+                        guard self.isConnected else { return }
+                        DebugLog.write("Bridge lost: \(error)")
                         self.isConnected = false
-                        self.dispatcher?.connectionLost()
+                        self.dispatcher?.cancelPending()
                     }
                 }
             },
             onMessage: { [weak self] message in
-                Task { @MainActor in
+                DispatchQueue.main.async { [weak self] in
                     self?.receive(message)
                 }
             }
@@ -298,12 +298,16 @@ final class CommandStore {
     }
 
     func reconnect() {
+        isConnected = false
+        dispatcher?.cancelPending()
         client?.reconnect()
     }
 
     func toggleShortcuts() {
         if let monitor {
+            monitorSession = nil
             monitor.stop()
+            dispatcher?.cancelPending()
             self.monitor = nil
             importWindow?.stop()
             importWindow = nil
@@ -339,16 +343,20 @@ final class CommandStore {
     }
 
     private func startShortcutMonitor() {
+        let session = UUID()
         let monitor = KeyEngineMonitor(keymap: keymap.keymap) { [weak self] intents in
-            // The event tap runs on the main run loop.
-            MainActor.assumeIsolated {
-                self?.dispatcher?.handle(intents)
+            // Finish the synchronous event tap before updating SwiftUI or
+            // calling the bridge. Drop work from a stopped/replaced monitor.
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.monitorSession == session else { return }
+                self.dispatcher?.handle(intents)
             }
         }
         monitor.update(module: context.module.isEmpty ? "develop" : context.module, tool: context.tool)
         monitor.update(importShortcuts: .forCurrentLayout)
         do {
             try monitor.start()
+            monitorSession = session
             self.monitor = monitor
         } catch {
             recordError(error.localizedDescription)

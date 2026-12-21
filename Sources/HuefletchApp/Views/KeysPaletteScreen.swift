@@ -146,11 +146,16 @@ struct KeysPaletteScreen: View {
             Text(entry.title).synthBody(13, weight: .medium, color: Synth.ice)
             Text(entry.kind == .preset ? "Preset" : "Mask tool").synthLabel(9)
             Spacer()
-            Button { move(index, by: -1) } label: { Image(systemName: "arrow.up") }
+            Button { move(entry, at: index, by: -1) } label: { Image(systemName: "arrow.up") }
                 .buttonStyle(.borderless).disabled(index == 0).accessibilityLabel("Move \(entry.title) up")
-            Button { move(index, by: 1) } label: { Image(systemName: "arrow.down") }
+            Button { move(entry, at: index, by: 1) } label: { Image(systemName: "arrow.down") }
                 .buttonStyle(.borderless).disabled(index == count - 1).accessibilityLabel("Move \(entry.title) down")
-            Button { store.editKeymap { $0.palette.favourites.remove(at: index) } } label: { Image(systemName: "xmark") }
+            Button {
+                store.editKeymap { map in
+                    guard map.palette.favourites.indices.contains(index), map.palette.favourites[index] == entry else { return }
+                    map.palette.favourites.remove(at: index)
+                }
+            } label: { Image(systemName: "xmark") }
                 .buttonStyle(.borderless).tint(.red).accessibilityLabel("Remove \(entry.title)")
         }
         .padding(.horizontal, 14)
@@ -158,10 +163,11 @@ struct KeysPaletteScreen: View {
         .overlay(alignment: .bottom) { Rectangle().fill(Synth.gridLine.opacity(0.6)).frame(height: 1) }
     }
 
-    private func move(_ index: Int, by offset: Int) {
+    private func move(_ entry: PaletteEntry, at index: Int, by offset: Int) {
         store.editKeymap { keymap in
             let target = index + offset
-            guard keymap.palette.favourites.indices.contains(target) else { return }
+            guard keymap.palette.favourites.indices.contains(index), keymap.palette.favourites[index] == entry,
+                  keymap.palette.favourites.indices.contains(target) else { return }
             keymap.palette.favourites.swapAt(index, target)
         }
     }

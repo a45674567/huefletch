@@ -266,7 +266,7 @@ final class UpdateWindow: NSObject, NSWindowDelegate {
     private let hosting: NSHostingView<AnyView>
     private let model: UpdatePromptModel
     private let onClose: () -> Void
-    private var themeObserver: NSObjectProtocol?
+    private var themeObserver: MainObservation?
 
     init(model: UpdatePromptModel, onClose: @escaping () -> Void) {
         self.model = model
@@ -286,12 +286,10 @@ final class UpdateWindow: NSObject, NSWindowDelegate {
         window.contentView = hosting
         window.delegate = self
         applyTheme()
-        themeObserver = NotificationCenter.default.addObserver(forName: .synthThemeDidChange, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self else { return }
-                self.hosting.rootView = Self.root(self.model)
-                self.applyTheme()
-            }
+        themeObserver = MainObservation(.synthThemeDidChange) { [weak self] in
+            guard let self else { return }
+            self.hosting.rootView = Self.root(self.model)
+            self.applyTheme()
         }
     }
 
@@ -330,7 +328,6 @@ final class UpdateWindow: NSObject, NSWindowDelegate {
     }
 
     func windowWillClose(_ notification: Notification) {
-        if let themeObserver { NotificationCenter.default.removeObserver(themeObserver) }
         themeObserver = nil
         onClose()
     }

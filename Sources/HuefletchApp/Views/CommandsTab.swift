@@ -583,6 +583,22 @@ struct PresetPicker: View {
     }
 }
 
+extension Binding where Value == [ActionDraft.StepDraft] {
+    /// A field may commit after a move or deletion. Resolve by stable identity
+    /// each time and let a disappearing row read its last snapshot.
+    func step(_ snapshot: ActionDraft.StepDraft) -> Binding<ActionDraft.StepDraft> {
+        Binding<ActionDraft.StepDraft>(
+            get: { wrappedValue.first { $0.id == snapshot.id } ?? snapshot },
+            set: { updated in
+                var current = wrappedValue
+                guard let index = current.firstIndex(where: { $0.id == snapshot.id }) else { return }
+                current[index] = updated
+                wrappedValue = current
+            }
+        )
+    }
+}
+
 /// Ordered macro steps, each with a pause after it.
 private struct MacroEditor: View {
     let store: CommandStore
@@ -591,6 +607,7 @@ private struct MacroEditor: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Synth.Space.s) {
             ForEach(Array(steps.enumerated()), id: \.element.id) { index, step in
+                let current = $steps.step(step)
                 ControlGroupSurface {
                     VStack(alignment: .leading, spacing: Synth.Space.s) {
                         HStack {
@@ -598,23 +615,20 @@ private struct MacroEditor: View {
                             Spacer()
                             Text("Then wait").synthLabel(9)
                             TextField("0", value: Binding(
-                                get: { steps[index].delay },
-                                set: { steps[index].delay = min(MacroStep.delayRange.upperBound, max(0, $0)) }
+                                get: { current.wrappedValue.delay },
+                                set: { current.wrappedValue.delay = min(MacroStep.delayRange.upperBound, max(0, $0)) }
                             ), format: .number.precision(.fractionLength(0...1)))
                             .textFieldStyle(NumberFieldStyle(width: 56))
                             .accessibilityLabel("Seconds to wait after step \(index + 1)")
                             Text("s").synthLabel(9)
-                            Button { move(index, by: -1) } label: { Image(systemName: "arrow.up") }
+                            Button { move(step.id, by: -1) } label: { Image(systemName: "arrow.up") }
                                 .buttonStyle(.borderless).disabled(index == 0).accessibilityLabel("Move step up")
-                            Button { move(index, by: 1) } label: { Image(systemName: "arrow.down") }
+                            Button { move(step.id, by: 1) } label: { Image(systemName: "arrow.down") }
                                 .buttonStyle(.borderless).disabled(index == steps.count - 1).accessibilityLabel("Move step down")
-                            Button { steps.remove(at: index) } label: { Image(systemName: "xmark") }
+                            Button { steps.removeAll { $0.id == step.id } } label: { Image(systemName: "xmark") }
                                 .buttonStyle(.borderless).tint(.red).accessibilityLabel("Remove step \(index + 1)")
                         }
-                        ActionDraftEditor(store: store, draft: Binding(
-                            get: { steps[index].action },
-                            set: { steps[index].action = $0 }
-                        ), allowsMacro: false, slotID: "macro.\(step.id)")
+                        ActionDraftEditor(store: store, draft: current.action, allowsMacro: false, slotID: "macro.\(step.id)")
                     }
                     .padding(12)
                 }
@@ -627,7 +641,8 @@ private struct MacroEditor: View {
         }
     }
 
-    private func move(_ index: Int, by offset: Int) {
+    private func move(_ id: UUID, by offset: Int) {
+        guard let index = steps.firstIndex(where: { $0.id == id }) else { return }
         let target = index + offset
         guard steps.indices.contains(target) else { return }
         steps.swapAt(index, target)

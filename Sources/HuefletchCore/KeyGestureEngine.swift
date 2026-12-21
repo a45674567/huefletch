@@ -422,8 +422,9 @@ public struct KeyGestureEngine<Event> {
             phase = .held(Held(chord: chord, keyDown: event, target: target, tapAction: tapAction?.action))
             return Outcome(.consume)
         }
+        guard let tapAction else { return Outcome(.pass) }
         consumedKeyUps.insert(chord.keyCode)
-        return Outcome(.consume, [.action(tapAction!.action)])
+        return Outcome(.consume, [.action(tapAction.action)])
     }
 
     public mutating func keyUp(keyCode: Int64, event: Event, timestamp: TimeInterval, context: EngineContext) -> Outcome {
@@ -594,7 +595,7 @@ public struct KeyGestureEngine<Event> {
         if context.isImportWindow { return releaseEverything(then: event) }
         let dragging = leftButtonDown
         guard dragging || !keymap.input.requireMouseDown else { return Outcome(.pass) }
-        guard dx.isFinite else { return Outcome(dragging ? .consume : .pass) }
+        guard dx.isFinite, abs(dx) <= 65_536, abs(dy) <= 65_536 else { return Outcome(dragging ? .consume : .pass) }
 
         var intents = followContext(context)
         let pointsPerStep = keymap.input.dragPointsPerStep

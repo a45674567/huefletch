@@ -31,7 +31,7 @@ final class FirstMouseHostingView<Content: View>: NSHostingView<Content> {
 private final class PanelHost {
     let panel: SynthPanel
     private let positionKey: String
-    private var moveObserver: NSObjectProtocol?
+    private var moveObserver: MainObservation?
     private let hosting: FirstMouseHostingView<AnyView>
     /// Builds the panel's SwiftUI root; called again after a theme change.
     private let makeContent: () -> AnyView
@@ -62,10 +62,8 @@ private final class PanelHost {
         panel.isExcludedFromWindowsMenu = true
         panel.contentView = hosting
         self.panel = panel
-        moveObserver = NotificationCenter.default.addObserver(
-            forName: NSWindow.didMoveNotification, object: panel, queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.savePosition() }
+        moveObserver = MainObservation(NSWindow.didMoveNotification, object: panel) { [weak self] in
+            self?.savePosition()
         }
         hosting.onContentSizeChange = { [weak self] in
             // After the layout pass that reported it, not inside it.
@@ -138,7 +136,7 @@ final class FloatingPanels {
     private var palette: PanelHost?
     private var keyReference: PanelHost?
     private var isPreviewingPalette = false
-    private var themeObserver: NSObjectProtocol?
+    private var themeObserver: MainObservation?
 
     /// Called at launch from the menu bar item; later calls do nothing.
     func attach(_ store: CommandStore) {
@@ -148,10 +146,8 @@ final class FloatingPanels {
         sync()
         // Miami ↔ Galerist: the panels are rebuilt in the new look at once,
         // even while they are on screen.
-        themeObserver = NotificationCenter.default.addObserver(
-            forName: .synthThemeDidChange, object: nil, queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.rebuildForTheme() }
+        themeObserver = MainObservation(.synthThemeDidChange) { [weak self] in
+            self?.rebuildForTheme()
         }
     }
 

@@ -33,6 +33,7 @@ public final class LightroomCommandClient: @unchecked Sendable {
     }
 
     private let lock = NSLock()
+    private let network = DispatchQueue(label: "org.huefletch.client.network", qos: .userInitiated)
     private let commandPort: NWEndpoint.Port
     private let responsePort: NWEndpoint.Port
     private let token: String
@@ -124,14 +125,15 @@ public final class LightroomCommandClient: @unchecked Sendable {
         }
         generations[channel, default: 0] += 1
         retryScheduled.remove(channel)
-        lock.unlock()
-
-        previous?.cancel()
+        // Publish only a fully configured, started connection. Otherwise a
+        // concurrent stop or reconnect can cancel it before start.
         connection.stateUpdateHandler = { [weak self, weak connection] state in
             guard let connection else { return }
             self?.handleState(state, for: channel, connection: connection)
         }
-        connection.start(queue: .global(qos: .userInitiated))
+        connection.start(queue: network)
+        lock.unlock()
+        previous?.cancel()
         switch channel {
         case .command: watchForClose(connection)
         case .response: receiveResponse(on: connection)

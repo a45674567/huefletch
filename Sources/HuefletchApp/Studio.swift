@@ -61,7 +61,7 @@ final class Studio: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
     private func reply(_ body: [String: Any]) {
         timeout?.cancel()
         pending = nil
-        guard let data = try? JSONSerialization.data(withJSONObject: body) else { return }
+        guard JSONSerialization.isValidJSONObject(body), let data = try? JSONSerialization.data(withJSONObject: body) else { return }
         let wire = String(decoding: data, as: UTF8.self)
         view?.evaluateJavaScript("window.hueReply(\(wire))", completionHandler: nil)
     }
@@ -78,7 +78,7 @@ final class Studio: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
     }
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-        guard message.frameInfo.isMainFrame, pending == nil, let request = message.body as? [String:Any] else { return }
+        guard message.frameInfo.isMainFrame, pending == nil, sampler == nil, let request = message.body as? [String:Any] else { return }
         do {
             if let op = request["native"] as? String {
                 try native(op, request)
@@ -120,7 +120,7 @@ final class Studio: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         case "pick":
             let picker = NSColorSampler()
             sampler = picker
-            picker.show { [weak self] picked in
+            picker.show { @Sendable [weak self] picked in
                 Task { @MainActor in
                     self?.sampler = nil
                     guard let c = picked?.usingColorSpace(.sRGB) else { self?.reply(["error":"No sample"]); return }
@@ -139,7 +139,7 @@ final class Studio: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
             guard bytes.count <= 500_000 else { reply(["error":"Profile too large"]); return }
             reply(["profile":try JSONSerialization.jsonObject(with: bytes)])
         case "save", "export":
-            guard let object = request["profile"] as? [String:Any] else { reply(["error":"Invalid profile"]); return }
+            guard let object = request["profile"] as? [String:Any], JSONSerialization.isValidJSONObject(object) else { reply(["error":"Invalid profile"]); return }
             let bytes = try JSONSerialization.data(withJSONObject: object)
             guard bytes.count <= 500_000 else { reply(["error":"Profile too large"]); return }
             var url = profile

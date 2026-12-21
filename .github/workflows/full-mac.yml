@@ -10,6 +10,18 @@ permissions:
   contents: read
 
 jobs:
+  concurrency:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Check the Mac callbacks and bridge under Thread Sanitizer
+        run: swift test --sanitize=thread --filter 'ConcurrencyTests|ClientTests|PluginLaunchTests|InputSafetyTests'
+      - name: Check standalone Studio callbacks against the macOS SDK
+        run: xcrun clang -fsyntax-only -fobjc-arc -fblocks MacStudio/main.m
+
   universal:
     runs-on: macos-15
     timeout-minutes: 25
@@ -23,7 +35,7 @@ jobs:
           swift --version
           xcrun --sdk macosx --show-sdk-version
       - name: Test Swift core, keyboard controls and Lightroom bridge
-        run: swift test
+        run: swift test -Xswiftc -enable-actor-data-race-checks
       - name: Build the SwiftUI app with keyboard monitoring
         env:
           HUEFLETCH_SIGN_IDENTITY: '-'

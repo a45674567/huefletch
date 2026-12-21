@@ -69,6 +69,9 @@ public struct IntentCoalescer: Sendable {
             }
             let limit = key.id.hasPrefix("huefletch.grade") ? 20.0 : ParameterCatalog.descriptor(for: key)?.maximumDelta ?? .infinity
             var remaining = Self.round(delta)
+            // Discard impossible device readings before they can allocate
+            // unbounded requests or make subtraction stop progressing.
+            guard limit > 0, abs(remaining) <= limit * 1024 else { continue }
             while remaining != 0 {
                 let part = max(-limit, min(limit, remaining))
                 result.append(.adjust(key, delta: part))
@@ -79,7 +82,7 @@ public struct IntentCoalescer: Sendable {
     }
 
     static func round(_ value: Double) -> Double {
-        guard value.isFinite else { return 0 }
+        guard value.isFinite, abs(value) <= Double.greatestFiniteMagnitude / 10_000 else { return 0 }
         return (value * 10_000).rounded() / 10_000
     }
 }

@@ -7,6 +7,21 @@ import Testing
 /// ports only, never Lightroom's 50650/50651.
 struct ClientTests {
     @Test(.timeLimit(.minutes(1)))
+    func concurrentStartReconnectAndStop() async throws {
+        let port = try await reserveFreePort()
+        let client = LightroomCommandClient(port: port, responsePort: port, token: testToken, onState: { _ in })
+        await withTaskGroup(of: Void.self) { group in
+            for _ in 0..<8 {
+                group.addTask { client.start() }
+                group.addTask { client.reconnect() }
+                group.addTask { client.stop() }
+            }
+        }
+        client.stop()
+        #expect(client.send(.ping) == nil)
+    }
+
+    @Test(.timeLimit(.minutes(1)))
     func deliversRequestsWithIncreasingIds() async throws {
         let receiver = try LoopbackLineReceiver()
         let port = try await receiver.start()

@@ -28,7 +28,7 @@ final class PluginInstaller {
     private(set) var isLightroomRunning = false
     private(set) var phase: Phase = .idle
 
-    @ObservationIgnored private var observers: [NSObjectProtocol] = []
+    @ObservationIgnored private var observers: [MainObservation] = []
     @ObservationIgnored private let operation: PluginInstallOperation?
     /// One install/remove/restart at a time (double clicks, menu + button).
     private(set) var isBusy = false
@@ -62,13 +62,9 @@ final class PluginInstaller {
         let center = NSWorkspace.shared.notificationCenter
         for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
             let quits = name == NSWorkspace.didTerminateApplicationNotification
-            observers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
-                let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
-                guard app?.bundleIdentifier == LightroomLifecycle.bundleIdentifier else { return }
-                MainActor.assumeIsolated {
-                    self?.refreshLightroomState()
-                    if quits { self?.updateIfOutdated() }
-                }
+            observers.append(MainObservation(name, center: center, matching: LightroomLifecycle.isLightroom) { [weak self] in
+                self?.refreshLightroomState()
+                if quits { self?.updateIfOutdated() }
             })
         }
         refresh()

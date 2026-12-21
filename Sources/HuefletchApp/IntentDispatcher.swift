@@ -29,6 +29,7 @@ final class IntentDispatcher {
     private let hooks: Hooks
     private var coalescer = IntentCoalescer()
     private var flushTask: Task<Void, Never>?
+    private var macros: [UUID: Task<Void, Never>] = [:]
     /// Shortcut to send if Lightroom refuses a command, keyed by request id.
     /// Entries expire: a late answer must not trigger a keystroke.
     private var fallbacks: [Int: (chord: KeyChord, sent: Date)] = [:]
@@ -67,8 +68,14 @@ final class IntentDispatcher {
 
     /// The bridge dropped: pending answers will never arrive, and ids may be
     /// reused after reconnecting.
-    func connectionLost() {
+    func cancelPending() {
+        flushTask?.cancel()
+        flushTask = nil
+        coalescer = IntentCoalescer()
+        for task in macros.values { task.cancel() }
+        macros.removeAll()
         fallbacks.removeAll()
+        dial = nil
     }
 
     private func scheduleFlush() {
@@ -90,10 +97,11 @@ final class IntentDispatcher {
         if phase == "ignore" { return true }
         if phase == "begin" { dial = UUID().uuidString; dialSequence = 0 }
         let parts = key.id.dropFirst(prefix.count).split(separator: "/")
+        guard let group = parts.first, delta.isFinite else { return true }
         dialSequence += 1
         let payload: [String:Any] = [
             "op":"dial", "phase":phase == "step" && dial == nil ? "nudge" : phase,
-            "gesture":dial ?? "", "group":String(parts[0]),
+            "gesture":dial ?? "", "group":String(group),
             "axis":parts.count == 2 ? String(parts[1]) : "z", "delta":delta, "seq":dialSequence
         ]
         send({
@@ -168,9 +176,11 @@ final class IntentDispatcher {
         case .shortcut(let chord):
             KeyEngineMonitor.postToLightroom(chord)
         case .macro(let steps):
-            Task { [weak self] in
+            let id = UUID()
+            macros[id] = Task { [weak self] in
+                defer { self?.macros[id] = nil }
                 for step in steps {
-                    guard let self else { return }
+                    guard let self, !Task.isCancelled else { return }
                     self.run(step.action)
                     if step.delay > 0 {
                         try? await Task.sleep(for: .seconds(step.delay))

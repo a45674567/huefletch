@@ -1,7 +1,8 @@
-## Mac crash fix in Preview 7
+## Mac stability fixes in Preview 8
 
-- Fixed a crash when opening Lightroom Classic from setup, restarting it, or reopening it after a plug-in installation.
-- Huefletch now waits for macOS to confirm the launch. If it fails, the guide reports the error and keeps any plug-in installation result.
+- Mac notifications and Studio color sampling now return to the main queue for UI updates. Closing a panel drops pending callbacks.
+- Stopping shortcuts or losing the Lightroom connection cancels queued adjustments and macro steps. Reconnecting while the bridge starts is safer.
+- Editing a macro step after moving or deleting it no longer targets an old row. The HUD, scrolling and preferences handle extreme values safely.
 
 To update on Mac, quit Huefletch and replace the app in Applications with the copy in the universal ZIP. Your shortcuts and profiles are preserved. Windows and Linux packages are rebuilt from the same revision.
 
@@ -23,7 +24,7 @@ Quit Lightroom Classic and other shortcut handlers first. Windows installers inc
 
 ### Linux
 
-Use the XMP editor offline to create Develop presets with 11 keyboard-adjustable controls. The live Studio tabs require an existing Mac or Windows installation of Lightroom Classic and a secure tunnel. Keyboard input stays inside the focused Linux panel. [Linux installation and connection guide](https://github.com/a45674567/huefletch/blob/v0.10.0-preview.7/Linux/README.md).
+Use the XMP editor offline to create Develop presets with 11 keyboard-adjustable controls. The live Studio tabs require an existing Mac or Windows installation of Lightroom Classic and a secure tunnel. Keyboard input stays inside the focused Linux panel. [Linux installation and connection guide](https://github.com/a45674567/huefletch/blob/v0.10.0-preview.8/Linux/README.md).
 
 ### Preview limitations
 

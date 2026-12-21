@@ -124,10 +124,12 @@ static void install(void){
     if([@"pick" isEqual:op]){
         sampler=[NSColorSampler new];
         [sampler showSamplerWithSelectionHandler:^(NSColor *picked){
-            NSColor *c=[picked colorUsingColorSpace:[NSColorSpace sRGBColorSpace]];
-            if(c)finish(@{@"rgb":@[@([c redComponent]),@([c greenComponent]),@([c blueComponent])]});
-            else errorText(@"No sample. Choose a channel manually.");
-            sampler=nil;
+            dispatch_async(dispatch_get_main_queue(), ^{
+                NSColor *c=[picked colorUsingColorSpace:[NSColorSpace sRGBColorSpace]];
+                if(c)finish(@{@"rgb":@[@([c redComponent]),@([c greenComponent]),@([c blueComponent])]});
+                else errorText(@"No sample. Choose a channel manually.");
+                sampler=nil;
+            });
         }];return;
     }
     if([@"save" isEqual:op]||[@"load" isEqual:op]||[@"export" isEqual:op]||[@"import" isEqual:op]){

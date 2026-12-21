@@ -1,10 +1,15 @@
+import os
 import AppKit
 import SwiftUI
 
 /// Shared roles for the app, nonactivating panels and HUD. Resolve AppKit colors
 /// at display time so appearance, contrast and the user's accent stay live.
 enum Synth {
-    nonisolated(unsafe) static var theme: AppTheme = .galerist
+    private static let selection = OSAllocatedUnfairLock(initialState: AppTheme.galerist)
+    static var theme: AppTheme {
+        get { selection.withLock { $0 } }
+        set { selection.withLock { $0 = newValue } }
+    }
     static var abyss: Color { Color(nsColor: .windowBackgroundColor) }
     static var panel: Color { Color(nsColor: .controlBackgroundColor) }
     static var panelRaised: Color { Color(nsColor: .unemphasizedSelectedContentBackgroundColor).opacity(0.44) }

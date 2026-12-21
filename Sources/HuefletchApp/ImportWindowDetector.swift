@@ -25,7 +25,7 @@ final class ImportWindowDetector {
     ] as CFArray
 
     private let onChange: (Bool) -> Void
-    private var observer: NSObjectProtocol?
+    private var observer: MainObservation?
     private var timer: Timer?
     private(set) var isOpen = false
 
@@ -36,16 +36,14 @@ final class ImportWindowDetector {
     /// Looks while Lightroom is frontmost, and only then.
     func start() {
         guard observer == nil else { return }
-        observer = NSWorkspace.shared.notificationCenter.addObserver(
-            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.frontmostAppChanged() }
+        observer = MainObservation(NSWorkspace.didActivateApplicationNotification,
+                                   center: NSWorkspace.shared.notificationCenter) { [weak self] in
+            self?.frontmostAppChanged()
         }
         frontmostAppChanged()
     }
 
     func stop() {
-        if let observer { NSWorkspace.shared.notificationCenter.removeObserver(observer) }
         observer = nil
         stopTimer()
         report(false)
@@ -67,8 +65,9 @@ final class ImportWindowDetector {
         }
         check(lightroom)
         guard timer == nil else { return }
-        let timer = Timer(timeInterval: Self.interval, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.tick() }
+        let timer = Timer(timeInterval: Self.interval, repeats: true) { @Sendable [weak self] timer in
+            guard let self else { timer.invalidate(); return }
+            DispatchQueue.main.async { [weak self] in self?.tick() }
         }
         timer.tolerance = 0.05
         RunLoop.main.add(timer, forMode: .common)
@@ -76,6 +75,7 @@ final class ImportWindowDetector {
     }
 
     private func tick() {
+        guard timer != nil else { return }
         guard let lightroom = frontmostLightroom else {
             stopTimer()
             return

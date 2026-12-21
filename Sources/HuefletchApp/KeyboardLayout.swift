@@ -1,3 +1,4 @@
+import os
 import AppKit
 import Carbon.HIToolbox
 import Foundation
@@ -21,18 +22,15 @@ enum KeyboardLayout {
         var asciiCapable: LayoutCharacters?
         var names: [Int64: String] = [:]
     }
-    private nonisolated static let lock = NSLock()
-    private nonisolated(unsafe) static var tables = Tables()
-    private static var observer: NSObjectProtocol?
+    private nonisolated static let tables = OSAllocatedUnfairLock(initialState: Tables())
+    private static var observer: MainObservation?
 
     /// Posted on the main thread after the tables were rebuilt for another
     /// input source.
     static let didChange = Notification.Name("org.huefletch.keyboard-layout-did-change")
 
     private nonisolated static var current: Tables {
-        lock.lock()
-        defer { lock.unlock() }
-        return tables
+        tables.withLock { $0 }
     }
 
     /// Builds the tables and installs the layout-aware names into `KeyNames`.
@@ -40,15 +38,10 @@ enum KeyboardLayout {
         rebuild()
         KeyNames.layoutName = { keyCode in KeyboardLayout.current.names[keyCode] }
         guard observer == nil else { return }
-        observer = DistributedNotificationCenter.default().addObserver(
-            forName: NSNotification.Name(kTISNotifySelectedKeyboardInputSourceChanged as String),
-            object: nil,
-            queue: .main
-        ) { _ in
-            MainActor.assumeIsolated {
-                rebuild()
-                NotificationCenter.default.post(name: didChange, object: nil)
-            }
+        observer = MainObservation(Notification.Name(kTISNotifySelectedKeyboardInputSourceChanged as String),
+                                   center: DistributedNotificationCenter.default()) {
+            rebuild()
+            NotificationCenter.default.post(name: didChange, object: nil)
         }
     }
 
@@ -76,9 +69,7 @@ enum KeyboardLayout {
         let activeSource = TISCopyCurrentKeyboardLayoutInputSource()?.takeRetainedValue()
         let active = activeSource.flatMap(characters(of:)) ?? asciiCapable
         let rebuilt = Tables(characters: active, asciiCapable: asciiCapable, names: active?.names ?? [:])
-        lock.lock()
-        tables = rebuilt
-        lock.unlock()
+        tables.withLock { $0 = rebuilt }
     }
 
     /// The active layout's name as macOS shows it ("Italian – Pro", "ABC"), or nil.
@@ -98,7 +89,8 @@ enum KeyboardLayout {
         let keyboardType = UInt32(LMGetKbdType())
         let commandState = UInt32(cmdKey >> 8) & 0xFF
         return layoutData.withUnsafeBytes { buffer -> LayoutCharacters? in
-            guard let layout = buffer.baseAddress?.assumingMemoryBound(to: UCKeyboardLayout.self) else { return nil }
+            guard buffer.count >= MemoryLayout<UCKeyboardLayout>.size,
+                  let layout = buffer.baseAddress?.assumingMemoryBound(to: UCKeyboardLayout.self) else { return nil }
             var plain: [Int64: String] = [:]
             var command: [Int64: String] = [:]
             var display: [Int64: String] = [:]
@@ -132,7 +124,7 @@ enum KeyboardLayout {
             &length,
             &characters
         )
-        guard status == noErr, length > 0 else { return nil }
+        guard status == noErr, length > 0, length <= characters.count else { return nil }
         let text = String(utf16CodeUnits: characters, count: length)
         // Control characters are neither names nor shortcuts.
         guard text.unicodeScalars.allSatisfy({ $0.value >= 0x20 && $0.value != 0x7F }) else { return nil }

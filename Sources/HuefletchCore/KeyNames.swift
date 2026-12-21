@@ -1,3 +1,4 @@
+import os
 /// Human-readable names for macOS hardware key codes.
 ///
 /// Keys are stored as key codes, so a binding follows the physical key. The
@@ -8,7 +9,11 @@
 public enum KeyNames {
     /// Layout-aware name for a key code, or nil to use the ANSI name.
     /// Installed once by the app at launch; read from the main thread.
-    nonisolated(unsafe) public static var layoutName: (@Sendable (Int64) -> String?)?
+    private static let layout = OSAllocatedUnfairLock(initialState: Optional<@Sendable (Int64) -> String?>.none)
+    public static var layoutName: (@Sendable (Int64) -> String?)? {
+        get { layout.withLock { $0 } }
+        set { layout.withLock { $0 = newValue } }
+    }
 
     /// Key codes whose printed character depends on the keyboard layout
     /// (letters, digits, punctuation, the ISO key next to left Shift, and the

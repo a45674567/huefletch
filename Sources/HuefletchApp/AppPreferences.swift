@@ -1,3 +1,4 @@
+import os
 import AppKit
 import Foundation
 import HuefletchCore
@@ -84,8 +85,10 @@ final class AppPreferences {
         // follows Lightroom: opened by the plug-in, closed 3 s after it.
         quitWithLightroom = defaults.object(forKey: Key.quitWithLightroom) as? Bool ?? true
         openWithLightroom = defaults.object(forKey: Key.openWithLightroom) as? Bool ?? true
-        quitDelaySeconds = defaults.object(forKey: Key.quitDelay) as? Double ?? 3
-        updateRateHz = defaults.object(forKey: Key.updateRate) as? Double ?? IntentCoalescer.defaultRate
+        let delay = defaults.object(forKey: Key.quitDelay) as? Double ?? 3
+        quitDelaySeconds = Self.quitDelayRange.contains(delay) ? delay : 3
+        let rate = defaults.object(forKey: Key.updateRate) as? Double ?? IntentCoalescer.defaultRate
+        updateRateHz = IntentCoalescer.rateRange.contains(rate) ? rate : IntentCoalescer.defaultRate
         debugLogEnabled = defaults.bool(forKey: Key.debugLog)
         // Read only: the app applies the stored theme at launch (ThemeController.applyStored).
         let stored = Self.storedTheme(defaults)
@@ -112,32 +115,24 @@ final class LightroomLifecycle {
     /// Lightroom Classic's bundle identifier, for every check of the app itself.
     nonisolated static let bundleIdentifier = "com.adobe.LightroomClassicCC7"
 
-    private var observers: [NSObjectProtocol] = []
+    private var observers: [MainObservation] = []
     private var pendingQuit: Task<Void, Never>?
     private let preferences: AppPreferences
 
     init(preferences: AppPreferences) {
         self.preferences = preferences
         let center = NSWorkspace.shared.notificationCenter
-        observers.append(center.addObserver(
-            forName: NSWorkspace.didTerminateApplicationNotification, object: nil, queue: .main
-        ) { [weak self] note in
-            guard Self.isLightroom(note) else { return }
-            MainActor.assumeIsolated { self?.lightroomQuit() }
-        })
-        observers.append(center.addObserver(
-            forName: NSWorkspace.didLaunchApplicationNotification, object: nil, queue: .main
-        ) { [weak self] note in
-            guard Self.isLightroom(note) else { return }
-            MainActor.assumeIsolated { self?.lightroomLaunched() }
-        })
+        observers.append(MainObservation(NSWorkspace.didTerminateApplicationNotification, center: center,
+                                         matching: Self.isLightroom) { [weak self] in self?.lightroomQuit() })
+        observers.append(MainObservation(NSWorkspace.didLaunchApplicationNotification, center: center,
+                                         matching: Self.isLightroom) { [weak self] in self?.lightroomLaunched() })
     }
 
     static var isLightroomRunning: Bool {
         !NSRunningApplication.runningApplications(withBundleIdentifier: bundleIdentifier).isEmpty
     }
 
-    nonisolated private static func isLightroom(_ note: Notification) -> Bool {
+    nonisolated static func isLightroom(_ note: Notification) -> Bool {
         let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
         return app?.bundleIdentifier == bundleIdentifier
     }
@@ -157,7 +152,7 @@ final class LightroomLifecycle {
         pendingQuit?.cancel()
         pendingQuit = Task { @MainActor in
             try? await Task.sleep(for: .seconds(delay))
-            guard !Task.isCancelled, !Self.isLightroomRunning else { return }
+            guard !Task.isCancelled, !Self.isRestartingLightroom, !Self.isLightroomRunning else { return }
             DebugLog.write("Quitting with Lightroom Classic")
             NSApp.terminate(nil)
         }
@@ -173,7 +168,11 @@ final class LightroomLifecycle {
 /// Optional troubleshooting log in ~/Library/Logs/Huefletch/Huefletch.log.
 /// It records connection states, commands, and Lightroom outcomes only.
 enum DebugLog {
-    nonisolated(unsafe) static var isEnabled = false
+    private static let logging = OSAllocatedUnfairLock(initialState: false)
+    static var isEnabled: Bool {
+        get { logging.withLock { $0 } }
+        set { logging.withLock { $0 = newValue } }
+    }
     private static let queue = DispatchQueue(label: "org.huefletch.debug-log")
     private static let maximumBytes = 5_000_000
 

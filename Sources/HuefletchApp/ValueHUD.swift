@@ -192,7 +192,7 @@ final class ValueHUD {
     @ObservationIgnored private var placing: PlacingSession?
     /// What is on screen, so a theme change can draw it again in place.
     @ObservationIgnored private var lastShown: (content: OverlayContent, settings: OverlaySettings)?
-    @ObservationIgnored private var themeObserver: NSObjectProtocol?
+    @ObservationIgnored private var themeObserver: MainObservation?
 
     private struct PlacingSession {
         var settings: OverlaySettings
@@ -204,10 +204,8 @@ final class ValueHUD {
     }
 
     init() {
-        themeObserver = NotificationCenter.default.addObserver(
-            forName: .synthThemeDidChange, object: nil, queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.themeDidChange() }
+        themeObserver = MainObservation(.synthThemeDidChange) { [weak self] in
+            self?.themeDidChange()
         }
     }
 
@@ -595,7 +593,8 @@ struct OverlayContent: Equatable {
         }
 
         init?(value: Double, minimum: Double, maximum: Double, unit: String? = nil) {
-            guard value.isFinite, minimum.isFinite, maximum.isFinite, maximum > minimum else { return nil }
+            guard value.isFinite, minimum.isFinite, maximum.isFinite, maximum > minimum,
+                  (maximum - minimum).isFinite else { return nil }
             let scale = Scale(minimum: minimum, maximum: maximum, unit: unit)
             fraction = scale.fraction(of: value)
             zero = (minimum < 0 && maximum > 0) ? scale.fraction(of: 0) : nil
@@ -610,7 +609,7 @@ struct OverlayContent: Equatable {
         let maximum: Double
         let unit: String?
 
-        private var isKelvin: Bool { unit == "K" && minimum > 0 }
+        private var isKelvin: Bool { unit == "K" && minimum > 0 && log(maximum) > log(minimum) }
 
         func fraction(of value: Double) -> Double {
             let raw: Double
@@ -641,8 +640,8 @@ struct OverlayContent: Equatable {
             }
             let minor = unit == "EV" ? major / 2 : major / (Self.isFiveLike(major) ? 5 : 2)
             // Label every major mark, or every other one when they would crowd.
-            let majorCount = Int((span / major).rounded(.down)) + 1
-            let labelStride = unit == "EV" || majorCount <= 9 ? 1 : 2
+            guard minor > 0, minor.isFinite, span / minor <= 200 else { return [] }
+            let labelStride = unit == "EV" || span / major < 9 ? 1 : 2
 
             var result: [Bar.Tick] = []
             var index = 0
@@ -651,7 +650,7 @@ struct OverlayContent: Equatable {
                 let isMajor = abs((value / major).rounded() - value / major) < 0.0001
                 var label: String?
                 if isMajor {
-                    let majorIndex = Int((value / major).rounded())
+                    guard let majorIndex = Int(exactly: (value / major).rounded()) else { return [] }
                     if majorIndex % labelStride == 0 { label = Self.label(for: value, unit: unit) }
                 }
                 result.append(Bar.Tick(fraction: fraction(of: value), isMajor: isMajor, label: label))
@@ -680,7 +679,7 @@ struct OverlayContent: Equatable {
         private static func label(for value: Double, unit: String?) -> String {
             if abs(value) < 0.0001 { return "0" }
             let whole = abs(value - value.rounded()) < 0.0001
-            let number = whole ? String(Int(value.rounded())) : String(format: "%.1f", value)
+            let number = String(format: whole ? "%.0f" : "%.1f", value)
             return value > 0 ? "+" + number : number.replacingOccurrences(of: "-", with: "−")
         }
     }

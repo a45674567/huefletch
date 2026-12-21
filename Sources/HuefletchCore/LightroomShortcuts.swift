@@ -1,3 +1,4 @@
+import os
 /// Lightroom Classic's own default keys where Huefletch can take a key over:
 /// Library, Develop and the Import window. Huefletch warns, without
 /// blocking, when a tap key (Command Key, Nudge Key, Import key) is one of
@@ -50,7 +51,11 @@ public enum LightroomShortcuts {
     /// Lightroom's interface language as the plug-in reports it ("it",
     /// "zh_cn"…), or nil when not known yet. Installed by the app (main
     /// thread); tests pass a language explicitly instead.
-    nonisolated(unsafe) public static var activeLanguage: String?
+    private static let language = OSAllocatedUnfairLock(initialState: Optional<String>.none)
+    public static var activeLanguage: String? {
+        get { language.withLock { $0 } }
+        set { language.withLock { $0 = newValue } }
+    }
 
     /// Lightroom's default use of `chord` in `context`, if Huefletch can tell,
     /// in Lightroom's language (`activeLanguage`). Combos are Huefletch's own
