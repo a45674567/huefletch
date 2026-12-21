@@ -27,6 +27,6 @@ Use the XMP editor offline to create Develop presets with 11 keyboard-adjustable
 
 ### Preview limitations
 
-Windows packages are unsigned. The Mac app is ad hoc signed and has no Apple notarization. Operating system security checks can block them. Keep security protections enabled. Automatic updates are disabled. Test with copies in a disposable catalog. Live Adobe Lightroom editing and preset import have not been verified with an Adobe installation.
+Windows packages are unsigned. The Mac app is ad hoc signed and has no Apple notarization. Operating system security checks can block them. Keep security protections enabled. Automatic updates are disabled. Test with copies in a disposable catalog. Automated checks use generated keyboard input and a simulated Lightroom host. Physical keyboard monitoring, live photo edits and Adobe preset import still need a real-device test. See the [stability review and test steps](https://github.com/a45674567/huefletch/blob/v0.10.0-preview.9/docs/WINDOWS-LINUX-STABILITY.md).
 
 Based on [Lumerist 0.9.3](https://github.com/ziago/Lumerist/tree/35bc0167eb85e31a9334531f6d68c88dd5ea3f04) by ziago and contributors. GPLv3.

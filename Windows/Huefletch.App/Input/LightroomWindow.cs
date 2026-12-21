@@ -64,7 +64,16 @@ internal static class LightroomWindow
     {
         get
         {
-            var processes = Process.GetProcessesByName(Path.GetFileNameWithoutExtension(ExecutableName));
+            Process[] processes;
+            try
+            {
+                processes = Process.GetProcessesByName(Path.GetFileNameWithoutExtension(ExecutableName));
+            }
+            catch (Exception error) when (error is InvalidOperationException or System.ComponentModel.Win32Exception)
+            {
+                // Defer plug-in replacement until we can confirm Classic has quit.
+                return true;
+            }
             try
             {
                 return processes.Any(process => IsLightroomClassic((uint)process.Id));
@@ -105,7 +114,7 @@ internal static class LightroomWindow
             if (FileVersionInfo.GetVersionInfo(path).ProductName is { Length: > 0 } product)
                 return product.Contains("Classic", StringComparison.OrdinalIgnoreCase);
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
         {
             // Fall back to the folder name.
         }

@@ -197,10 +197,23 @@ class Bridge:
                     raise ValueError("Unsupported Lightroom bridge version.")
                 if reply.get("id") != self.seq or reply.get("kind") not in ("ack", "result"):
                     continue
-                if reply["kind"] == "ack" and reply.get("accepted") is not True:
-                    self.close()
-                    return {"error": reply.get("message") or "Lightroom rejected the request."}
-                return {k: reply[k] for k in ("message", "accepted", "items", "truncated") if k in reply}
+                if reply["kind"] == "ack":
+                    if not isinstance(reply.get("accepted"), bool) or not isinstance(reply.get("message"), str):
+                        raise ValueError("Malformed Lightroom acknowledgement.")
+                    if not reply["accepted"]:
+                        self.close()
+                        return {"error": reply["message"] or "Lightroom rejected the request."}
+                    return {"message": reply["message"], "accepted": True}
+                if kind != "query" or not isinstance(reply.get("items"), list):
+                    raise ValueError("Unexpected Lightroom result.")
+                for item in reply["items"]:
+                    if not isinstance(item, dict) or not all(isinstance(item.get(key), str)
+                                                             for key in ("id", "name", "group")):
+                        raise ValueError("Malformed Lightroom preset list.")
+                result = {"items": reply["items"]}
+                if reply.get("truncated") is True:
+                    result["truncated"] = True
+                return result
             raise TimeoutError()
         except (ValueError, OSError) as exc:
             self.close()

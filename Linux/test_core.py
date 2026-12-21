@@ -86,6 +86,22 @@ class BridgeTests(unittest.TestCase):
             self.assertIsNone(client.reader)
             self.assertIsNone(client.writer)
 
+    def test_malformed_replies_cannot_confirm_an_edit(self):
+        for body in (dict(kind="ack", accepted=True, message=[]),
+                     dict(kind="ack", accepted="true", message="ok"),
+                     dict(kind="result", items=[])):
+            with self.subTest(body=body):
+                client = Bridge(["filterPicked"])
+                client.token = "a"*64
+                client.writer, commands = socket.socketpair()
+                client.reader, replies = socket.socketpair()
+                with commands, replies, client.writer, client.reader:
+                    replies.sendall(json.dumps(dict(version=5, id=client.seq+1, **body)).encode()+b"\n")
+                    with self.assertRaisesRegex(ValueError, "No confirmed reply"):
+                        client.request(dict(kind="command", name="filterPicked"))
+                    self.assertIsNone(client.writer)
+                    self.assertIsNone(client.reader)
+
     def test_split_replies_context_and_disconnect(self):
         with socket.socket() as out, socket.socket() as back, tempfile.TemporaryDirectory() as d:
             for s in [out, back]:

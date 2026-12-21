@@ -253,7 +253,16 @@ internal sealed class UpdateModel
     {
         if (isPreview || controller is null || IsBusy) return;
         SetState(new Phase.QuittingLightroom());
-        var lightroom = LightroomWindow.ClassicProcesses();
+        List<(Process Process, string Path)> lightroom;
+        try
+        {
+            lightroom = LightroomWindow.ClassicProcesses();
+        }
+        catch (Exception error) when (error is InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            SetState(new Phase.Failed("Could not check whether Lightroom Classic is open.", error.Message));
+            return;
+        }
         var path = lightroom.Count > 0 ? lightroom[0].Path : null;
         try
         {
@@ -262,6 +271,11 @@ internal sealed class UpdateModel
         catch (InvalidOperationException)
         {
             // It quit meanwhile.
+        }
+        catch (System.ComponentModel.Win32Exception error)
+        {
+            SetState(new Phase.Failed("Quit Lightroom Classic manually and try again.", error.Message));
+            return;
         }
         finally
         {
@@ -283,20 +297,22 @@ internal sealed class UpdateModel
             SetState(new Phase.Failed("The plug-in wasn't updated.", message));
             return;
         }
-        if (path is not null) OpenLightroom(path);
-        SetState(new Phase.Done(path is null ? "Plug-in updated. Open Lightroom Classic: Huefletch connects by itself."
+        var launched = path is not null && OpenLightroom(path);
+        SetState(new Phase.Done(!launched ? "Plug-in updated. Open Lightroom Classic: Huefletch connects by itself."
             : "Plug-in updated. Lightroom Classic is starting again."));
     }
 
-    private static void OpenLightroom(string path)
+    private static bool OpenLightroom(string path)
     {
         try
         {
-            Process.Start(new ProcessStartInfo(path) { UseShellExecute = true })?.Dispose();
+            using var launched = Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+            return launched is not null;
         }
         catch (Exception error) when (error is System.ComponentModel.Win32Exception or InvalidOperationException or IOException)
         {
             Log.Write($"Lightroom Classic not opened again: {error.Message}");
+            return false;
         }
     }
 

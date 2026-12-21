@@ -76,7 +76,15 @@ internal sealed partial class AppSettings
         settings.QuitDelaySeconds = double.IsFinite(settings.QuitDelaySeconds)
             ? Math.Clamp(settings.QuitDelaySeconds, QuitDelayRange.Minimum, QuitDelayRange.Maximum)
             : DefaultQuitDelaySeconds;
-        settings.Overlay ??= new OverlaySettings();
+        // A JSON exponent can overflow to infinity. Normalize the stored
+        // values too, otherwise the next save fails during serialization.
+        var overlay = settings.Overlay ??= new OverlaySettings();
+        overlay.Duration = overlay.ClampedDuration;
+        overlay.VerticalOffset = overlay.ClampedVerticalOffset;
+        overlay.HorizontalOffset = overlay.ClampedHorizontalOffset;
+        overlay.BackgroundOpacity = overlay.ClampedBackgroundOpacity;
+        if (!Enum.IsDefined(overlay.Style)) overlay.Style = OverlaySettings.HudStyle.Ruler;
+        if (!Enum.IsDefined(overlay.Placement)) overlay.Placement = OverlaySettings.PlacementBand.Bottom;
         return settings;
     }
 

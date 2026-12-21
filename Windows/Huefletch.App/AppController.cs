@@ -23,6 +23,7 @@ internal sealed class AppController : IDisposable
     private readonly IntentDispatcher dispatcher;
     private InputHook? hook;
     private int inputSession;
+    private int inputEpoch;
     private bool disposed;
     private StudioWindow? studio;
     public void OpenStudio()
@@ -152,6 +153,7 @@ internal sealed class AppController : IDisposable
         }
         keymap = newKeymap;
         hook?.UpdateKeymap(newKeymap);
+        CancelPendingInput();
         KeymapChanged?.Invoke();
         Changed?.Invoke();
         return null;
@@ -268,7 +270,7 @@ internal sealed class AppController : IDisposable
         ui.BeginInvoke(() =>
         {
             if (disposed) return;
-            dispatcher.CancelPending();
+            CancelPendingInput();
             hook?.ResetInputState();
         });
     }
@@ -301,10 +303,18 @@ internal sealed class AppController : IDisposable
         client.Reconnect();
     }
 
+    // The hook can stay installed across reconnects. Discard work it already
+    // posted to WPF as well as steps still waiting in the dispatcher.
+    private void CancelPendingInput()
+    {
+        Interlocked.Increment(ref inputEpoch);
+        dispatcher.CancelPending();
+    }
+
     private void ResetConnection()
     {
         isConnected = false;
-        dispatcher.ConnectionLost();
+        CancelPendingInput();
         studio?.Disconnect();
     }
 
@@ -319,7 +329,7 @@ internal sealed class AppController : IDisposable
     {
         if (disposed) return;
         disposed = true;
-        dispatcher.CancelPending();
+        CancelPendingInput();
         lightroomWatch?.Stop();
         pendingQuit?.Dispose();
         SystemEvents.SessionSwitch -= OnSessionSwitch;
@@ -338,7 +348,7 @@ internal sealed class AppController : IDisposable
         {
             settings.Save(AppPaths.SettingsFile);
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or JsonException)
         {
             Log.Write($"Settings not saved: {error.Message}");
         }
@@ -392,10 +402,15 @@ internal sealed class AppController : IDisposable
     {
         if (disposed || hook is not null) return;
         var session = ++inputSession;
-        var newHook = new InputHook(keymap, intents => ui.BeginInvoke(() =>
+        var newHook = new InputHook(keymap, intents =>
         {
-            if (!disposed && hook is not null && session == inputSession) dispatcher.Handle(intents);
-        }), Log.Write);
+            var epoch = Volatile.Read(ref inputEpoch);
+            ui.BeginInvoke(() =>
+            {
+                if (!disposed && hook is not null && session == inputSession && epoch == inputEpoch)
+                    dispatcher.Handle(intents);
+            });
+        }, Log.Write);
         newHook.UpdateContext(context.Module.Length == 0 ? "develop" : context.Module, context.Tool, context.Language);
         try
         {
@@ -415,7 +430,7 @@ internal sealed class AppController : IDisposable
     {
         if (hook is null) return;
         inputSession++;
-        dispatcher.CancelPending();
+        CancelPendingInput();
         hook.Dispose();
         hook = null;
         Log.Write("Keyboard and mouse shortcuts off");
