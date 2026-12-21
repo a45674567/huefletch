@@ -195,8 +195,9 @@ struct OnboardingView: View {
                     .buttonStyle(.bordered)
                     .disabled(installer.isWorking)
             } else {
-                Button("Open Lightroom Classic") { installer.openLightroom() }
+                Button("Open Lightroom Classic") { Task { await installer.openLightroom() } }
                     .buttonStyle(.bordered)
+                    .disabled(installer.isBusy)
             }
         }
     }

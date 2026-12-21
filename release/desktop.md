@@ -1,11 +1,9 @@
-## Windows Fluent update in Preview 6
+## Mac crash fix in Preview 7
 
-- Find assignments on the keyboard map by icon and label. Select an assigned key to reach its editor or hover to read its full assignment.
-- Press **Ctrl+F** in Sliders or Commands to search. Select a step in Develop or Library. Adjust the two increments with sliders, type exact values, or restore the defaults.
-- Choose General → Appearance to follow Windows, select light or dark, or keep the dark Miami style with a teal accent. The new layout keeps your existing shortcuts and profiles.
-- Open Studio from the main toolbar or manage profiles in General. The setup guide, commands, settings, profile tools, Palette, and Key Reference share the new Windows styling. The value HUD keeps a dark backdrop over photos.
+- Fixed a crash when opening Lightroom Classic from setup, restarting it, or reopening it after a plug-in installation.
+- Huefletch now waits for macOS to confirm the launch. If it fails, the guide reports the error and keeps any plug-in installation result.
 
-The Mac and Linux packages are rebuilt from the same source revision.
+To update on Mac, quit Huefletch and replace the app in Applications with the copy in the universal ZIP. Your shortcuts and profiles are preserved. Windows and Linux packages are rebuilt from the same revision.
 
 ## Choose a download
 
@@ -25,7 +23,7 @@ Quit Lightroom Classic and other shortcut handlers first. Windows installers inc
 
 ### Linux
 
-Use the XMP editor offline to create Develop presets with 11 keyboard-adjustable controls. The live Studio tabs require an existing Mac or Windows installation of Lightroom Classic and a secure tunnel. Keyboard input stays inside the focused Linux panel. [Linux installation and connection guide](https://github.com/a45674567/huefletch/blob/v0.10.0-preview.6/Linux/README.md).
+Use the XMP editor offline to create Develop presets with 11 keyboard-adjustable controls. The live Studio tabs require an existing Mac or Windows installation of Lightroom Classic and a secure tunnel. Keyboard input stays inside the focused Linux panel. [Linux installation and connection guide](https://github.com/a45674567/huefletch/blob/v0.10.0-preview.7/Linux/README.md).
 
 ### Preview limitations
 

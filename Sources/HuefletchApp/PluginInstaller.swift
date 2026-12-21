@@ -157,18 +157,8 @@ final class PluginInstaller {
         }
         guard let quit = await quitLightroom() else { return }
         performInstall()
-        let reopen = quit.wasRunning ? quit.appURL : nil
-        if case .failed(let text) = phase {
-            if let reopen {
-                openLightroom(at: reopen)
-                phase = .failed(text + " Lightroom Classic was opened again.")
-            }
-            return
-        }
-        guard let reopen else { return }
-        let message = phaseMessage
-        openLightroom(at: reopen)
-        phase = .finished((message ?? "Plug-in installed.") + " Lightroom Classic is starting again.")
+        guard quit.wasRunning, let url = quit.appURL else { return }
+        await openLightroom(at: url, afterInstall: phase)
     }
 
     /// Quits and reopens Lightroom so it loads the plug-in (or opens it).
@@ -185,16 +175,18 @@ final class PluginInstaller {
             phase = .failed("Lightroom Classic was not found on this Mac.")
             return
         }
-        openLightroom(at: url)
-        phase = .finished("Lightroom Classic is starting again; Huefletch will connect by itself.")
+        await openLightroom(at: url)
     }
 
-    func openLightroom() {
-        if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: LightroomLifecycle.bundleIdentifier) {
-            openLightroom(at: url)
-        } else {
+    func openLightroom() async {
+        guard !isBusy else { return }
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: LightroomLifecycle.bundleIdentifier) else {
             phase = .failed("Lightroom Classic was not found on this Mac.")
+            return
         }
+        isBusy = true
+        defer { isBusy = false }
+        await openLightroom(at: url)
     }
 
     func revealInFinder() {
@@ -215,11 +207,6 @@ final class PluginInstaller {
         guard isLightroomRunning else { return true }
         phase = .failed(PluginInstallError.lightroomIsRunning.errorDescription ?? "Quit Lightroom Classic first.")
         return false
-    }
-
-    private var phaseMessage: String? {
-        if case .finished(let text) = phase { return text }
-        return nil
     }
 
     private static var runningLightroom: NSRunningApplication? {
@@ -261,16 +248,31 @@ final class PluginInstaller {
         return QuitResult(appURL: appURL, wasRunning: true)
     }
 
-    private func openLightroom(at url: URL) {
+    /// Launch Services may complete on a background queue. Await AppKit so
+    /// the installer resumes on the main actor before updating the guide.
+    func openLightroom(at url: URL, afterInstall result: Phase? = nil) async {
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.activates = true
-        NSWorkspace.shared.openApplication(at: url, configuration: configuration) { _, error in
-            if let error {
-                Task { @MainActor in
-                    PluginInstaller.shared.phase = .failed("Could not open Lightroom Classic: \(error.localizedDescription)")
-                }
+        phase = .working("Opening Lightroom Classic…")
+        do {
+            _ = try await NSWorkspace.shared.openApplication(at: url, configuration: configuration)
+            switch result {
+            case .failed(let reason):
+                phase = .failed(reason + " Lightroom Classic was reopened.")
+            case .finished(let message):
+                phase = .finished(message + " Lightroom Classic was reopened.")
+            default:
+                phase = .finished("Lightroom Classic opened. Huefletch will connect automatically.")
             }
+        } catch {
+            let context: String
+            switch result {
+            case .failed(let message), .finished(let message): context = message + " "
+            default: context = ""
+            }
+            phase = .failed(context + "Could not open Lightroom Classic: \(error.localizedDescription)")
         }
+        refreshLightroomState()
     }
 
     private func perform(_ working: String, _ action: () throws -> String) {

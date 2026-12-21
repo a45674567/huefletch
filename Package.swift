@@ -15,3 +15,7 @@ let package = Package(
     ]
 )
 
+
+#if os(macOS)
+package.targets.append(.testTarget(name: "HuefletchAppTests", dependencies: ["HuefletchApp"]))
+#endif
