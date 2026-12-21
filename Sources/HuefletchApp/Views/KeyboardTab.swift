@@ -289,11 +289,13 @@ struct KeyAssignment: Identifiable {
 
     /// Shortens long words so a name fits on two lines of a key.
     static func abbreviated(_ name: String) -> String {
-        guard name.count > 12 else { return name }
+        if name == "Straighten angle" { return "Angle" }
+        if name == "Curve highlights" { return "Curve highs" }
+        guard name.count > 8 else { return name }
         var text = name.replacingOccurrences(of: "White Balance", with: "WB")
         // In order: longer words before the words they contain.
         let words: [(String, String)] = [
-            ("saturation", "sat."), ("luminance", "lum."), ("highlights", "highl."), ("highlight", "highl."),
+            ("saturation", "sat."), ("luminance", "lum."), ("highlights", "highs"), ("highlight", "high"),
             ("temperature", "temp."), ("sharpening", "sharp."), ("amount", "amt."), ("settings", "sett."),
             ("previous", "prev."), ("distortion", "dist."), ("vignetting", "vign."), ("vignette", "vign."),
             ("roundness", "round."), ("smoothness", "smooth."), ("noise reduction", "NR"),
@@ -303,7 +305,7 @@ struct KeyAssignment: Identifiable {
         }
         // Keep the first letter's case ("Sat." at the start, "sat." after).
         guard let first = text.first, let original = name.first, first.isLowercase != original.isLowercase else { return text }
-        return String(original) + text.dropFirst()
+        return first.uppercased() + text.dropFirst()
     }
 }
 
@@ -499,7 +501,7 @@ private struct KeyFace: View {
                 } else if let primary {
                     Text(faceText(primary))
                         .font(.system(size: min(11, max(10, unit * 0.17)), weight: .medium))
-                        .lineLimit(2).allowsTightening(true)
+                        .lineLimit(2).allowsTightening(true).minimumScaleFactor(0.9)
                 }
             }
         }

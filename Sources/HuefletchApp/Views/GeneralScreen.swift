@@ -269,6 +269,7 @@ private struct PermissionSection: View {
 /// Command-comma opens preferences without leaving the active Lightroom module.
 struct PreferencesWindow: View {
     let store: CommandStore
+    @Environment(\.isSnapshotRendering) private var isSnapshotRendering
     @AppStorage("org.huefletch.settings-pane") private var pane = "general"
 
     var body: some View {
@@ -285,7 +286,7 @@ struct PreferencesWindow: View {
         .id(store.preferences.themeKey)
         .tint(Synth.teal)
         .keymapEditorAlerts()
-        .onAppear { FloatingPanels.shared.attach(store) }
+        .onAppear { if !isSnapshotRendering { FloatingPanels.shared.attach(store) } }
     }
 
     private func page(@ViewBuilder content: () -> some View) -> some View {

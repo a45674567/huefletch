@@ -342,16 +342,39 @@ struct StepEditor: View {
                     }
                 }
             )
-        return HStack(spacing: 8) {
-            Text(title)
-            Slider(value: Binding(get: { binding.wrappedValue }, set: { binding.wrappedValue = ($0 * 1000).rounded() / 1000 }),
-                   in: descriptor.stepRange)
+        return StepInput(title: title, descriptor: descriptor, value: binding)
+    }
+}
+
+/// Preview changes while dragging. Validate and save the profile once on release.
+private struct StepInput: View {
+    let title: String
+    let descriptor: ParameterDescriptor
+    @Binding var value: Double
+    @State private var draft: Double?
+    @State private var dragging = false
+
+    var body: some View {
+        let display = Binding<Double>(
+            get: { draft ?? value },
+            set: { if dragging { draft = $0 } else { value = $0 } }
+        )
+        HStack(spacing: 8) {
+            Text(title).frame(width: 68, alignment: .leading)
+            Slider(value: Binding(get: { display.wrappedValue }, set: { display.wrappedValue = ($0 * 1000).rounded() / 1000 }),
+                   in: descriptor.stepRange, onEditingChanged: { editing in
+                       dragging = editing
+                       if !editing, let draft {
+                           value = draft
+                           self.draft = nil
+                       }
+                   })
                 .accessibilityLabel("\(descriptor.label), \(title)")
-                .accessibilityValue(StepPair.text(current))
-                .help(StepPair.text(current))
-            TextField(title, value: binding, format: .number.precision(.fractionLength(0...3)))
-            .textFieldStyle(NumberFieldStyle(width: 84))
-            .accessibilityLabel("\(descriptor.label) step, \(title == "With ⇧" ? "with Shift" : "key alone")")
+                .accessibilityValue(StepPair.text(display.wrappedValue))
+                .help(StepPair.text(display.wrappedValue))
+            TextField(title, value: display, format: .number.precision(.fractionLength(0...3)))
+                .textFieldStyle(NumberFieldStyle(width: 84))
+                .accessibilityLabel("\(descriptor.label) step, \(title == "With ⇧" ? "with Shift" : "key alone")")
         }
     }
 }
