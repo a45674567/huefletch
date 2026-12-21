@@ -83,7 +83,7 @@ Section: graphics
 Priority: optional
 Architecture: all
 Maintainer: Huefletch contributors <111618947+a45674567@users.noreply.github.com>
-Depends: python3 (>= 3.10), python3-gi, gir1.2-gtk-4.0 (>= 4.12), gir1.2-adw-1 (>= 1.5), gir1.2-webkit2-4.1, libwebkit2gtk-4.1-0 (>= 2.40), adwaita-icon-theme
+Depends: python3 (>= 3.10), python3-gi, gir1.2-gtk-4.0 (>= 4.12), gir1.2-adw-1 (>= 1.5), gir1.2-webkit2-4.1, libwebkit2gtk-4.1-0 (>= 2.40), adwaita-icon-theme, librsvg2-common
 Description: Huefletch Studio for Linux
  Create XMP presets offline or use a forwarded Lightroom Classic plug-in.
 """)

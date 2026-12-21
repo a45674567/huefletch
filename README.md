@@ -5,7 +5,7 @@ A desktop companion for Adobe Lightroom Classic. [Download the desktop preview](
 | Desktop | Features | Installation |
 | --- | --- | --- |
 | Windows 10/11 | WPF, Lightroom-scoped global shortcuts, keymaps, macros, HUD and Studio | Choose x64 or Arm64. Run the per-user installer or extract the entire portable ZIP. |
-| Linux | GTK Studio, offline XMP preset writer and remote Lightroom controls via a forwarded bridge | [Linux package and connection guide](Linux/README.md) |
+| Linux | GTK 4 and Libadwaita preset editor, offline XMP export and remote Lightroom controls via a forwarded bridge | [Linux package and connection guide](Linux/README.md) |
 | macOS 14+ | SwiftUI, Lightroom-scoped global shortcuts, keymaps, macros, HUD and Studio | Use the universal ZIP for Intel and Apple silicon. |
 
 This development preview uses manual updates. Work with a disposable test catalog. Windows binaries are unsigned and the Mac app is ad hoc signed without notarization.

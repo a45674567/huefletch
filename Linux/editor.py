@@ -24,9 +24,9 @@ class Editor:
         heading = Gtk.Label(label=_("Develop Preset"), xalign=0, hexpand=True,
                             css_classes=["title-2"], wrap=True)
         top.append(heading)
-        small = Adw.Breakpoint.new(Adw.BreakpointCondition.parse("max-width: 480sp"))
-        small.add_setter(heading, "label", _("Preset"))
-        studio.window.add_breakpoint(small)
+        self.small = Adw.Breakpoint.new(Adw.BreakpointCondition.parse("max-width: 480sp"))
+        self.small.add_setter(heading, "label", _("Preset"))
+        studio.window.add_breakpoint(self.small)
         self.reset = Gtk.Button(label=_("_Reset"), use_underline=True, valign=Gtk.Align.CENTER)
         self.reset.connect("clicked", self.confirm_reset)
         top.append(self.reset)
@@ -57,6 +57,8 @@ class Editor:
         scroll.connect("scroll", self.scroll)
         self.page.add_controller(scroll)
         studio.window.connect("notify::is-active", self.drop)
+        studio.window.connect("notify::visible-dialog", self.drop)
+        studio.window.connect("notify::focus-widget", self.drop)
         self.page.connect("unmap", self.drop)
         self.update()
 
@@ -64,26 +66,29 @@ class Editor:
         name, key = spec["label"], spec["key"]
         exposure = spec["id"] == "Exposure"
         limit, step = (5, .01) if exposure else (100, 1)
-        row = Adw.ActionRow()
+        row = Adw.PreferencesRow(activatable=False, selectable=False)
+        line = Gtk.Box(spacing=8, margin_start=12, margin_end=12, margin_top=6, margin_bottom=6,
+                       height_request=42)
+        row.set_child(line)
         title = Gtk.Label(label=name, xalign=0, width_chars=10)
-        row.add_prefix(title)
         label_for(row, name)
         include = Gtk.CheckButton(valign=Gtk.Align.CENTER, tooltip_text=_("Include %s") % name)
         label_for(include, _("Include %s") % name)
-        row.add_prefix(include)
         hint = Gtk.ShortcutLabel(accelerator=key, valign=Gtk.Align.CENTER, tooltip_text=_("Hold %s and scroll") % key)
-        row.add_prefix(hint)
+        line.append(hint)
+        line.append(include)
+        line.append(title)
         adjust = Gtk.Adjustment(lower=-limit, upper=limit, step_increment=step,
                                 page_increment=spec["coarse"])
         slider = Gtk.Scale(orientation=Gtk.Orientation.HORIZONTAL, hexpand=True, adjustment=adjust,
-                           width_request=86, digits=2 if exposure else 0, draw_value=False)
+                           width_request=62, digits=2 if exposure else 0, draw_value=False)
         slider.set_round_digits(2 if exposure else 0)
         slider.set_has_origin(False)
         slider.add_mark(0, Gtk.PositionType.BOTTOM, None)
         label_for(slider, name)
-        row.add_suffix(slider)
-        output = Gtk.Label(width_chars=6, xalign=1, css_classes=["numeric"])
-        row.add_suffix(output)
+        line.append(slider)
+        output = Gtk.Label(width_chars=5, xalign=1, css_classes=["numeric"])
+        line.append(output)
         self.rows[key] = (spec, adjust, include, row)
         def changed(*_args):
             value = adjust.get_value()
@@ -106,13 +111,13 @@ class Editor:
             self.held = None
 
     def press(self, controller, keyval, code, state):
-        if not self.page.get_mapped():
+        if not self.page.get_mapped() or self.studio.window.get_visible_dialog():
             return False
         focus = self.studio.window.get_focus()
         if keyval == Gdk.KEY_Escape:
             self.drop()
             return False
-        if (focus and focus.is_ancestor(self.name)) or state & (
+        if (focus and (focus == self.name or focus.is_ancestor(self.name))) or state & (
                 Gdk.ModifierType.ALT_MASK | Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.SUPER_MASK):
             return False
         key = chr(Gdk.keyval_to_unicode(keyval)).upper()

@@ -1,4 +1,4 @@
-"""Run the packaged window in Xvfb, including WebKitGTK and native XMP export."""
+"""Run the packaged window in Xvfb, including native XMP export."""
 import os
 import subprocess
 import sys
@@ -45,7 +45,17 @@ def preset():
     app.window.activate_action('win.export', None)
     data = ElementTree.parse(destination).getroot()[0][0].attrib
     assert data['{http://ns.adobe.com/camera-raw-settings/1.0/}Exposure2012'] == '+0.05'
-    later(light, 3400)
+    # Reusing a filename must never overwrite a preset or image sidecar.
+    original = destination.read_bytes()
+    editor.rows["Q"][1].set_value(0.25)
+    try:
+        editor.write()
+    except FileExistsError:
+        pass
+    else:
+        raise AssertionError("XMP export accepted an existing path")
+    assert destination.read_bytes() == original
+    later(light, 5400)
 
 
 def light():
@@ -59,6 +69,21 @@ def narrow():
     shot('narrow')
     assert app.window.get_width() <= 402, app.window.get_width()
     assert app.editor.page.get_child().get_width() <= 400
+    assert app.editor.rows['Q'][3].get_width() <= app.window.get_width()
+    assert not app.editor.press(None, Gdk.KEY_q, 24, Gdk.ModifierType.CONTROL_MASK)
+    app.shortcuts()
+    later(shortcuts)
+
+
+def shortcuts():
+    assert app.window.get_visible_dialog() is not None
+    assert not app.editor.press(None, Gdk.KEY_q, 24, 0)
+    shot('shortcuts')
+    app.window.get_visible_dialog().force_close()
+    later(finish)
+
+
+def finish():
     global passed
     app.window.close()
     assert (folder/'huefletch/window.json').is_file()

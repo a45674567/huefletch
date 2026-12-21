@@ -6,7 +6,13 @@
 - The Palette and Key Reference follow your appearance. The value HUD stays dark for photo editing and respects Reduce Transparency.
 - The Mac interface uses system fonts and controls across the app. Existing Miami preferences retain a dark appearance with teal accents.
 
-Windows and Linux packages are rebuilt from the same source revision.
+## Linux interface update
+
+- Create presets in the native GTK 4 and Libadwaita window. Each slider shows its key and numeric value. Choose which adjustments to include, then press Ctrl+Shift+E to export.
+- Open Keyboard Shortcuts from the main menu. The editor follows the desktop appearance and remembers its window size.
+- Choose Lightroom or press Alt+2 to open the connected tools in a separate GTK 3 and WebKitGTK 4.1 window. Closing this window ends the session.
+
+The Windows packages are rebuilt from the same source revision.
 
 ## Choose a download
 
@@ -15,7 +21,7 @@ Windows and Linux packages are rebuilt from the same source revision.
 | Windows 10/11, Intel or AMD | **windows-x64-setup.exe** or the portable **windows-x64.zip** |
 | Windows 11 on Arm | **windows-arm64-setup.exe** or the portable **windows-arm64.zip** |
 | Linux, Ubuntu 24.04 or Debian 13 | **linux-all.deb** |
-| Other Linux desktops with GTK 3 and WebKitGTK 4.1 | **linux.tar.gz** |
+| Other Linux desktops with GTK 4.12+, Libadwaita 1.5+ and WebKitGTK 4.1 | **linux.tar.gz** |
 | macOS 14 or newer, Intel and Apple silicon | **Huefletch-Full-Mac-Universal.zip** |
 
 Download the application package for your system. The source archives are for developers. SHA256SUMS.txt covers all seven packages.

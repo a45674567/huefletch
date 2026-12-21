@@ -59,6 +59,7 @@ class Studio(Adw.Application):
         live = Gtk.Button(label=_("Lightroom"), action_name="win.live",
                           tooltip_text=_("Open the connected Lightroom editor in a separate window"))
         header.pack_start(live)
+        self.editor.small.add_setter(header, "title-widget", Adw.WindowTitle(title=_("Studio")))
         menu = Gio.Menu()
         menu.append(_("Keyboard Shortcuts"), "win.keys")
         menu.append(_("About Huefletch Studio"), "win.about")
@@ -80,7 +81,7 @@ class Studio(Adw.Application):
         self.set_accels_for_action("win." + name, accels)
 
     def export(self):
-        if self.editor.page.get_mapped() and self.editor.export.get_sensitive():
+        if self.window.get_visible_dialog() is None and self.editor.export.get_sensitive():
             self.editor.write()
 
     def about(self):
@@ -127,7 +128,7 @@ class Studio(Adw.Application):
         return False
 
     def notify_user(self, message):
-        self.overlay.add_toast(Adw.Toast(title=message, use_markup=False))
+        self.overlay.add_toast(Adw.Toast(title=message, use_markup=False, timeout=3))
 
     def choose(self, title, filename, callback):
         dialog = Gtk.FileDialog(title=title)
