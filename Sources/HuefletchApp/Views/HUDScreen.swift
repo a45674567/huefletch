@@ -21,7 +21,7 @@ struct HUDScreen: View {
                        detail: "Every Dial Key or Nudge Key change shows the slider, its new value and where it sits in its range.") {
                 Toggle("Show the value while adjusting", isOn: $store.overlaySettings.isEnabled)
                     .labelsHidden()
-                    .toggleStyle(.switch).labelsHidden()
+                    .toggleStyle(.switch)
             }
 
             styleRow(selected: settings.style)

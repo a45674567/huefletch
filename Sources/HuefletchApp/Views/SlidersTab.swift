@@ -280,7 +280,7 @@ private struct StepPair {
 
 /// Popover: the step of the key alone and with ⇧, within the parameter's
 /// allowed range, and a way back to the defaults.
-private struct StepEditor: View {
+struct StepEditor: View {
     let store: CommandStore
     let descriptor: ParameterDescriptor
 

@@ -175,7 +175,7 @@ struct GeneralScreen: View {
                         set: { store.preferences.debugLogEnabled = $0 }
                     ))
                     .labelsHidden()
-                    .toggleStyle(.switch).labelsHidden()
+                    .toggleStyle(.switch)
                 }
             }
         }

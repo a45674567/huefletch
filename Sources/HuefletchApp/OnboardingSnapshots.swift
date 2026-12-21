@@ -42,6 +42,10 @@ enum OnboardingSnapshots {
                     KeyReferenceView(store: store)
                 }.padding(20).background(Color(white: 0.35))
                 capture(panels, width: 730, name: "panels-\(suffix)", to: directory, scheme: scheme)
+                capture(ProfileTools(store: store), width: 480, name: "profile-\(suffix)", to: directory, scheme: scheme)
+                if let exposure = ParameterCatalog.all.first(where: { $0.id == "Exposure" && $0.scope == .develop }) {
+                    capture(StepEditor(store: store, descriptor: exposure), width: 340, name: "step-\(suffix)", to: directory, scheme: scheme)
+                }
                 capture(StatusMenu(store: store), width: 270, name: "status-menu-\(suffix)", to: directory, scheme: scheme)
             }
             HUDSnapshots.renderStills(to: directory, suffix: "")

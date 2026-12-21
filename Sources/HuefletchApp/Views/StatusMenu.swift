@@ -120,7 +120,6 @@ struct MenuBarLabel: View {
 
     var body: some View {
         Image(systemName: "keyboard")
-            .onAppear { if !isSnapshotRendering { FloatingPanels.shared.attach(store) } }
             .task {
                 FloatingPanels.shared.attach(store)
                 // The daily update check at launch, unless the user turned it off.

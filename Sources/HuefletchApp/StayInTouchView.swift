@@ -304,7 +304,7 @@ struct StayInTouchSheet: View {
         HStack(spacing: Synth.Space.m) {
             if model.offersDontAskAgain {
                 Toggle(isOn: $model.dontAskAgain) { Text(Copy.dontAskAgain) }
-                    .toggleStyle(SynthCheckboxStyle())
+                    .toggleStyle(.checkbox)
                     .fixedSize()
             }
             Spacer(minLength: Synth.Space.s)
@@ -416,47 +416,6 @@ struct StayInTouchSheet: View {
             }
         case .editing, .sending:
             break
-        }
-    }
-}
-
-/// A Synth checkbox: unticked outline, magenta (Galerist: ink red) when
-/// ticked; still a native Toggle for VoiceOver and the keyboard.
-struct SynthCheckboxStyle: ToggleStyle {
-    @Environment(\.isEnabled) private var isEnabled
-
-    func makeBody(configuration: Configuration) -> some View {
-        let on = configuration.isOn
-        return Button {
-            configuration.isOn.toggle()
-        } label: {
-            HStack(alignment: .center, spacing: Synth.Space.s) {
-                ZStack {
-                    // Galerist: a square box, grey outline until ticked.
-                    RoundedRectangle(cornerRadius: 0)
-                        .fill(on && isEnabled ? Synth.magenta : (Synth.panel))
-                    RoundedRectangle(cornerRadius: 0)
-                        .strokeBorder(on && isEnabled ? Synth.magenta
-                                      : (isEnabled ? (Synth.steel) : Synth.disabled),
-                                      lineWidth: 1)
-                    if on {
-                        Image(systemName: "checkmark")
-                            .font(.system(size: 9, weight: .heavy))
-                            .foregroundStyle(isEnabled ? Synth.onMagenta : Synth.disabled)
-                    }
-                }
-                .frame(width: 15, height: 15)
-                configuration.label
-                    .font(SynthFont.font(.text, size: 12))
-                    .foregroundStyle(isEnabled ? Synth.body : Synth.disabled)
-                    .multilineTextAlignment(.leading)
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .animation(Synth.Motion.quick, value: on)
-        .accessibilityRepresentation {
-            Toggle(isOn: configuration.$isOn) { configuration.label }
         }
     }
 }

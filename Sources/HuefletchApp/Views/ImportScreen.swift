@@ -61,7 +61,7 @@ struct ImportScreen: View {
                         set: { value in store.editKeymap { $0.importKeys.advance = value } }
                     ))
                     .labelsHidden()
-                    .toggleStyle(.switch).labelsHidden()
+                    .toggleStyle(.switch)
                 }
             }
 

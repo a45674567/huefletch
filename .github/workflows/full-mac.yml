@@ -34,7 +34,7 @@ jobs:
           export HUEFLETCH_RENDER_SETUP="$PWD/build/setup"
           export HUEFLETCH_SETUP_ONLY=1
           build/full-mac/Huefletch.app/Contents/MacOS/HuefletchApp
-          for screen in {setup,develop,library,importWindow,mouseTrackpad,floatingPanels,general,keyboard,commands,panels,status-menu}-{light,dark} ruler-exposure compact-exposure; do
+          for screen in {setup,develop,library,importWindow,mouseTrackpad,floatingPanels,general,keyboard,commands,panels,step,profile,status-menu}-{light,dark} ruler-exposure compact-exposure; do
             test -s "build/setup/$screen.png"
             sips -g pixelWidth -g pixelHeight "build/setup/$screen.png"
           done

@@ -13,41 +13,69 @@ struct ProfileTools: View {
     private var current: Keymap { store.keymap.keymap }
 
     var body: some View {
-        VStack(alignment:.leading,spacing:12) {
-            Text("Profile tools").font(.title2.bold())
-            Text("Replace one section of a Mac profile. Partial exports use defaults for other sections.")
-            Picker("Section",selection:$section) {
-                ForEach(sections,id:\.self) { Text($0).tag($0) }
+        VStack(alignment: .leading, spacing: 18) {
+            Text("Profile Tools").font(.title2.bold())
+            SettingsSection(title: "Profile", systemImage: "person.crop.circle",
+                            footer: "Partial exports use defaults for other sections. Restoring changes only the selected section.") {
+                SettingRow(title: "Section") {
+                    Picker("Section", selection: $section) {
+                        ForEach(sections, id: \.self) { Text($0).tag($0) }
+                    }.labelsHidden()
+                }
+                Divider()
+                HStack {
+                    Spacer()
+                    Button("Export…", action: exportSection)
+                    Button("Restore…", action: restoreSection)
+                }.padding(12)
             }
-            Button("Export section…") {
-                let panel = NSSavePanel()
-                panel.nameFieldStringValue = "Huefletch-" + section + ".json"
-                guard panel.runModal() == .OK, let url = panel.url else { return }
-                do { try replace(Keymap(),current).encoded().write(to:url,options:.atomic) }
-                catch { note = error.localizedDescription }
+            SettingsSection(title: "Lightroom Presets", systemImage: "slider.horizontal.3") {
+                SettingRow(title: "Preset list") {
+                    Button("Refresh") { store.refreshPresets() }
+                }
+                Divider()
+                SettingRow(title: "Missing preset links") {
+                    Button("Review…") { repair() }
+                }
             }
-            Button("Restore section…") {
-                let panel = NSOpenPanel()
-                panel.allowedContentTypes = [.json]
-                guard panel.runModal() == .OK, let url = panel.url else { return }
-                do {
-                    let bytes = try Data(contentsOf:url, options:.mappedIfSafe)
-                    guard bytes.count < 2_000_000 else { note = "Profile too large"; return }
-                    let text = String(decoding:bytes,as:UTF8.self).replacingOccurrences(of:"lumerist.cropZoom",with:"huefletch.cropZoom")
-                    let source = try Keymap.decodeStored(Data(text.utf8))
-                    try commit(replace(current,source), "Replace " + section + " from " + url.lastPathComponent + "? Review shortcuts before running macros.")
-                } catch { note = error.localizedDescription }
+            if !note.isEmpty { Text(note).foregroundStyle(.secondary).textSelection(.enabled) }
+            HStack {
+                Button("Restore Previous Full Profile…", action: recover)
+                Spacer()
+                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
             }
-            Button("Refresh Lightroom presets") { store.refreshPresets() }
-            Button("Review missing preset links…") { repair() }
-            Button("Restore previous full profile") {
-                guard let bytes = UserDefaults.standard.data(forKey:backup) else { note = "No backup yet"; return }
-                do { try commit(Keymap.decodeStored(bytes),"Restore the last full backup?") }
-                catch { note = error.localizedDescription }
-            }
-            Text(note)
-            Button("Done") { dismiss() }
-        }.padding(20).frame(width:360)
+        }
+        .padding(20).frame(width: 480)
+        .background(SynthBackground())
+        .synthColorScheme()
+        .onExitCommand { dismiss() }
+    }
+
+    private func exportSection() {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "Huefletch-" + section + ".json"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do { try replace(Keymap(),current).encoded().write(to:url,options:.atomic) }
+        catch { note = error.localizedDescription }
+    }
+
+    private func restoreSection() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.json]
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            let bytes = try Data(contentsOf:url, options:.mappedIfSafe)
+            guard bytes.count < 2_000_000 else { note = "Profile too large"; return }
+            let text = String(decoding:bytes,as:UTF8.self).replacingOccurrences(of:"lumerist.cropZoom",with:"huefletch.cropZoom")
+            let source = try Keymap.decodeStored(Data(text.utf8))
+            try commit(replace(current,source), "Replace " + section + " from " + url.lastPathComponent + "? Review shortcuts before running macros.")
+        } catch { note = error.localizedDescription }
+    }
+
+    private func recover() {
+        guard let bytes = UserDefaults.standard.data(forKey:backup) else { note = "No backup yet"; return }
+        do { try commit(Keymap.decodeStored(bytes),"Restore the last full backup?") }
+        catch { note = error.localizedDescription }
     }
 
     private func replace(_ target: Keymap,_ source: Keymap) -> Keymap {

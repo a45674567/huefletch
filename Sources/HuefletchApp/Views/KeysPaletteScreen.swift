@@ -5,6 +5,7 @@ import HuefletchCore
 /// the favourites it lists and where it opens.
 struct KeysPaletteScreen: View {
     let store: CommandStore
+    @Environment(\.isSnapshotRendering) private var isSnapshotRendering
 
     var body: some View {
         let keymap = store.keymap.keymap
@@ -134,7 +135,7 @@ struct KeysPaletteScreen: View {
             }
         )
         .frame(width: 240)
-        .onAppear { if store.presets.isEmpty { store.refreshPresets() } }
+        .onAppear { if !isSnapshotRendering && store.presets.isEmpty { store.refreshPresets() } }
     }
 
     private func favouriteRow(_ entry: PaletteEntry, index: Int, count: Int) -> some View {
