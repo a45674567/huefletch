@@ -432,7 +432,6 @@ internal sealed class ActionEditor : Window
         for (var index = 0; index < macro.Steps.Count; index++)
         {
             var step = macro.Steps[index];
-            var position = index;
             var delay = SynthControls.Field(step.Delay.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture), 56, text =>
             {
                 if (StepPair.Parse(text) is { } seconds) step.Delay = ActionDraft.ClampDelay(seconds);
@@ -440,19 +439,19 @@ internal sealed class ActionEditor : Window
             }, $"Seconds to wait after step {index + 1}");
             var up = SynthControls.IconButton(Icons.ArrowUp, SynthControls.Kind.Quiet, () =>
             {
-                macro.MoveStep(position, -1);
+                macro.MoveStep(macro.Steps.IndexOf(step), -1);
                 Changed();
             }, "Move step up");
             up.IsEnabled = index > 0;
             var down = SynthControls.IconButton(Icons.ArrowDown, SynthControls.Kind.Quiet, () =>
             {
-                macro.MoveStep(position, 1);
+                macro.MoveStep(macro.Steps.IndexOf(step), 1);
                 Changed();
             }, "Move step down");
             down.IsEnabled = index < macro.Steps.Count - 1;
             var remove = SynthControls.RemoveButton(() =>
             {
-                macro.Steps.RemoveAt(position);
+                macro.Steps.Remove(step);
                 Changed();
             }, $"Remove step {index + 1}");
             var header = Layout.Bar(Theme.Space.S, [SynthText.Label($"Step {index + 1}", 10, Ink.Teal)],

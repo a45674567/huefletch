@@ -6,6 +6,7 @@ import re
 import secrets
 import socket
 import tempfile
+import threading
 import time
 import uuid
 import xml.etree.ElementTree as ET
@@ -36,14 +37,45 @@ def preset(name, values):
     })
     for key, value in values.items():
         exposure = key == "Exposure"
-        if (type(value) not in (int, float) or not math.isfinite(value)
-                or abs(value) > (5 if exposure else 100) or (not exposure and int(value) != value)):
+        if (type(value) not in (int, float) or abs(value) > (5 if exposure else 100)
+                or not math.isfinite(value) or (not exposure and int(value) != value)):
             raise ValueError(f"Invalid {key} value.")
         desc.set("crs:" + FIELDS[key], f"{value:+.2f}" if exposure else f"{int(value):+d}")
     for key, text in [("Name", name.strip()), ("Group", "Huefletch")]:
         alt = ET.SubElement(ET.SubElement(desc, "crs:" + key), "rdf:Alt")
         ET.SubElement(alt, "rdf:li", {"xml:lang": "x-default"}).text = text
     return ET.tostring(root, encoding="utf-8", xml_declaration=True)
+
+
+def read_json(data):
+    """Reject non-finite numbers, including exponents that overflow to infinity."""
+    def finite(value):
+        number = float(value)
+        if not math.isfinite(number):
+            raise ValueError("Invalid number.")
+        return number
+    try:
+        value = json.loads(data, parse_float=finite, parse_constant=finite)
+        pending = [(value, 0)]
+        while pending:
+            item, depth = pending.pop()
+            if depth > 64:
+                raise ValueError("Too many nested values.")
+            if isinstance(item, (dict, list)):
+                children = item.values() if isinstance(item, dict) else item
+                pending.extend((child, depth + 1) for child in children)
+            elif isinstance(item, int) and abs(item) > 1.7976931348623157e308:
+                raise ValueError("Invalid number.")
+        return value
+    except RecursionError as exc:
+        raise ValueError("Too many nested values.") from exc
+
+
+def read_profile(path):
+    data = read_json(limited_read(path, 500_000))
+    if not isinstance(data, dict):
+        raise ValueError("Invalid profile.")
+    return data
 
 
 def save_profile(path, profile):
@@ -79,14 +111,38 @@ class Bridge:
         self.ports = ports
         self.token = None
         self.seq = secrets.randbelow(1000000)
-        self.close()
+        self._gate = threading.Lock()
+        self._stopped = threading.Event()
+        self.writer = self.reader = None
+        self.buffer = b""
+
+    def interrupt(self):
+        """Called by the UI. Wake blocked I/O without waiting for the worker."""
+        self._stopped.set()
+        with self._gate:
+            sockets = self.writer, self.reader
+        for sock in sockets:
+            if sock is not None:
+                try:
+                    sock.shutdown(socket.SHUT_RDWR)
+                except OSError:
+                    pass  # Already closed by the worker.
+
+    def _connect(self, name, port):
+        sock = socket.create_connection(("127.0.0.1", port), timeout=3)
+        with self._gate:
+            if self._stopped.is_set():
+                sock.close()
+                raise ConnectionAbortedError()
+            setattr(self, name, sock)
 
     def close(self):
-        for name in ("writer", "reader"):
-            sock = getattr(self, name, None)
-            if sock:
+        with self._gate:
+            sockets = self.writer, self.reader
+            self.writer = self.reader = None
+        for sock in sockets:
+            if sock is not None:
                 sock.close()
-            setattr(self, name, None)
         self.buffer = b""
 
     def pair(self, path):
@@ -97,9 +153,13 @@ class Bridge:
         self.token = token.decode("ascii")
 
     def request(self, message):
+        if self._stopped.is_set():
+            raise ValueError("Studio closed.")
         if not self.token:
             raise ValueError("Open Setup and choose the host bridge token first.")
         kind, name = message.get("kind"), message.get("name")
+        if not isinstance(name, str):
+            raise ValueError("Invalid operation.")
         arg = message.get("argument")
         if kind == "command" and name == "studio":
             if not isinstance(arg, str) or not 1 <= len(arg.encode()) <= 4096:
@@ -113,22 +173,26 @@ class Bridge:
             wire["argument"] = arg
         try:
             if not self.writer:
-                self.reader = socket.create_connection(("127.0.0.1", self.ports[1]), timeout=3)
-                self.writer = socket.create_connection(("127.0.0.1", self.ports[0]), timeout=3)
+                self._connect("reader", self.ports[1])
+                self._connect("writer", self.ports[0])
+            if self._stopped.is_set():
+                raise ConnectionAbortedError()
             self.writer.sendall(json.dumps(wire, separators=(",", ":")).encode() + b"\n")
             deadline = time.monotonic() + 5
-            while time.monotonic() < deadline:
+            while not self._stopped.is_set() and time.monotonic() < deadline:
                 if b"\n" not in self.buffer:
                     self.reader.settimeout(max(0.01, deadline - time.monotonic()))
                     block = self.reader.recv(32768)
                     if not block:
                         raise ConnectionError()
                     self.buffer += block
-                    if len(self.buffer) > 262144:
+                    if len(self.buffer) > 262144 and b"\n" not in self.buffer[:262145]:
                         raise ValueError("Lightroom reply too large.")
                     continue
                 line, self.buffer = self.buffer.split(b"\n", 1)
-                reply = json.loads(line)
+                if len(line) > 262144:
+                    raise ValueError("Lightroom reply too large.")
+                reply = read_json(line)
                 if not isinstance(reply, dict) or reply.get("version") != 5:
                     raise ValueError("Unsupported Lightroom bridge version.")
                 if reply.get("id") != self.seq or reply.get("kind") not in ("ack", "result"):

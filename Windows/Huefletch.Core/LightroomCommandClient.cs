@@ -21,7 +21,7 @@ namespace Huefletch.Core;
 /// which the plug-in refuses it; the message callback receives acks, context
 /// events and results.
 ///
-/// State and message callbacks run on a background thread, one at a time and
+/// State and message callbacks run on the selected queue (default background thread), one at a time and
 /// in the order the client decided them. None starts after <see cref="Stop"/>
 /// returns (one already running may finish), and nothing from a replaced
 /// connection is delivered. Write completions also run on background threads.
@@ -60,6 +60,7 @@ public sealed class LightroomCommandClient : IDisposable
     private readonly string token;
     private readonly TimeSpan initialRetryDelay;
     private readonly TimeSpan maximumRetryDelay;
+    private readonly Action<Action>? dispatch;
     private readonly Action<State> onState;
     private readonly Action<LightroomMessage> onMessage;
     private long nextRequestId = 1;
@@ -88,6 +89,7 @@ public sealed class LightroomCommandClient : IDisposable
     private readonly bool[] retryScheduled = new bool[2];
     private TimeSpan retryDelay;
 
+    /// <param name="dispatch">Optional ordered callback queue. Delivery is checked again when dequeued.</param>
     /// <param name="token">The bridge token every request carries (<see cref="BridgeToken"/>); the plug-in refuses requests without it.</param>
     /// <param name="onState">Ready when both channels are up, Waiting with a reason when one goes down.</param>
     /// <param name="onMessage">Acks, context events and results, in the order they arrive.</param>
@@ -102,7 +104,8 @@ public sealed class LightroomCommandClient : IDisposable
         int port = Contract.RequestPort,
         int responsePort = Contract.ResponsePort,
         TimeSpan? initialRetryDelay = null,
-        TimeSpan? maximumRetryDelay = null)
+        TimeSpan? maximumRetryDelay = null,
+        Action<Action>? dispatch = null)
     {
         ArgumentNullException.ThrowIfNull(token);
         ArgumentNullException.ThrowIfNull(onState);
@@ -119,6 +122,7 @@ public sealed class LightroomCommandClient : IDisposable
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(this.initialRetryDelay, TimeSpan.Zero, nameof(initialRetryDelay));
         ArgumentOutOfRangeException.ThrowIfLessThan(this.maximumRetryDelay, this.initialRetryDelay, nameof(maximumRetryDelay));
         retryDelay = this.initialRetryDelay;
+        this.dispatch = dispatch;
         this.onState = onState;
         this.onMessage = onMessage ?? (static _ => { });
     }
@@ -221,13 +225,15 @@ public sealed class LightroomCommandClient : IDisposable
     }
 
     /// <summary>Replaces one channel only.</summary>
-    private void Connect(ChannelKind channel)
+    private void Connect(ChannelKind channel, int? onlyGeneration = null)
     {
         Connection connection;
         Connection? previous;
         lock (gate)
         {
-            if (isStopped) return;
+            // Check and replace under the same lock, so a late retry cannot
+            // tear down a connection created by a manual reconnect.
+            if (isStopped || isDisposed || (onlyGeneration.HasValue && generations[(int)channel] != onlyGeneration)) return;
             connection = new Connection(channel);
             if (channel == ChannelKind.Command)
             {
@@ -393,12 +399,7 @@ public sealed class LightroomCommandClient : IDisposable
     private async Task RetryAsync(ChannelKind channel, TimeSpan delay, int scheduledGeneration)
     {
         await Task.Delay(delay).ConfigureAwait(false);
-        bool stillWanted;
-        lock (gate)
-        {
-            stillWanted = !isStopped && generations[(int)channel] == scheduledGeneration;
-        }
-        if (stillWanted) Connect(channel);
+        Connect(channel, scheduledGeneration);
     }
 
     private void ConsumeResponse(ReadOnlySpan<byte> data, Connection connection)
@@ -487,14 +488,24 @@ public sealed class LightroomCommandClient : IDisposable
             }
             try
             {
-                if (next.State is { } state) onState(state);
-                else if (next.Message is { } message) onMessage(message);
+                if (dispatch is null) Deliver(next);
+                else dispatch(() => Deliver(next));
             }
             catch (Exception)
             {
                 // See the class remarks.
             }
         }
+    }
+
+    private void Deliver(Delivery next)
+    {
+        lock (gate)
+        {
+            if (next.Epoch != epoch || !IsCurrent(next.Source)) return;
+        }
+        if (next.State is { } state) onState(state);
+        else if (next.Message is { } message) onMessage(message);
     }
 
     private static void InvokeLater(Action<Exception?> completion, Exception? error) =>

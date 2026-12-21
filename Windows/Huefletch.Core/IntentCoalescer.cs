@@ -20,6 +20,8 @@ public sealed class IntentCoalescer
 
     private readonly List<KeyIntent> queue = [];
 
+    internal void Clear() => queue.Clear();
+
     public bool IsEmpty => queue.Count == 0;
 
     /// <summary>Returns true when the queue should be flushed immediately.</summary>
@@ -49,6 +51,9 @@ public sealed class IntentCoalescer
             }
             var limit = adjust.Key.Id.StartsWith("huefletch.grade",StringComparison.Ordinal) ? 20 : ParameterCatalog.Descriptor(adjust.Key)?.MaximumDelta ?? double.PositiveInfinity;
             var remaining = Round(adjust.Delta);
+            // A corrupt delta can otherwise allocate indefinitely when one
+            // request is smaller than the distance between adjacent doubles.
+            if (!(limit > 0) || !double.IsFinite(remaining) || Math.Abs(remaining) > limit * 1024) continue;
             while (remaining != 0)
             {
                 var part = Math.Max(-limit, Math.Min(limit, remaining));

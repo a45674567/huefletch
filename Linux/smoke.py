@@ -34,8 +34,25 @@ def later(callback, pause=700):
     GLib.timeout_add(pause, run)
 
 
+def key_down():
+    app.editor.rows["Q"][2].grab_focus()
+    # XTEST events travel through the X server and GTK's event controllers.
+    xid = subprocess.check_output(["xdotool", "search", "--onlyvisible", "--name", "Huefletch Studio"],
+                                  text=True).splitlines()[-1]
+    subprocess.run(["xdotool", "windowfocus", xid, "keydown", "q"], check=True)
+    later(key_up, 350)
+
+
+def key_up():
+    assert app.editor.held == "Q", app.editor.held
+    subprocess.run(["xdotool", "keyup", "q"], check=True)
+    later(preset, 350)
+
+
 def preset():
     editor = app.editor
+    assert editor.held is None
+    print("GTK received the generated Q press and release", flush=True)
     assert len(editor.rows) == 11 and not editor.export.get_sensitive()
     editor.rows['Q'][2].grab_focus()
     assert editor.press(None, Gdk.KEY_q, 24, 0)
@@ -90,7 +107,7 @@ def finish():
     passed = True
 
 
-app.connect_after('activate', lambda *_: later(preset, 1000))
+app.connect_after('activate', lambda *_: later(key_down, 1000))
 GLib.timeout_add_seconds(32, app.quit)
 app.run([])
 sys.exit(0 if passed else 1)

@@ -22,6 +22,8 @@ internal sealed class AppController : IDisposable
     private readonly LightroomCommandClient client;
     private readonly IntentDispatcher dispatcher;
     private InputHook? hook;
+    private int inputSession;
+    private bool disposed;
     private StudioWindow? studio;
     public void OpenStudio()
     {
@@ -65,8 +67,7 @@ internal sealed class AppController : IDisposable
         // The client calls back on a background thread, in order; BeginInvoke keeps the order.
         client = new LightroomCommandClient(
             LoadBridgeToken(),
-            state => ui.BeginInvoke(() => OnState(state)),
-            message => ui.BeginInvoke(() => OnMessage(message)));
+            OnState, OnMessage, dispatch: action => ui.BeginInvoke(action));
     }
 
     /// <summary>Raised on the UI thread whenever something the tray shows changed.</summary>
@@ -264,7 +265,12 @@ internal sealed class AppController : IDisposable
     private void OnSessionSwitch(object? sender, SessionSwitchEventArgs e)
     {
         Log.Write($"Session {e.Reason}: input state reset");
-        ui.BeginInvoke(() => hook?.ResetInputState());
+        ui.BeginInvoke(() =>
+        {
+            if (disposed) return;
+            dispatcher.CancelPending();
+            hook?.ResetInputState();
+        });
     }
 
     public static string AppVersion =>
@@ -288,7 +294,19 @@ internal sealed class AppController : IDisposable
         Changed?.Invoke();
     }
 
-    public void Reconnect() => client.Reconnect();
+    public void Reconnect()
+    {
+        if (disposed) return;
+        ResetConnection();
+        client.Reconnect();
+    }
+
+    private void ResetConnection()
+    {
+        isConnected = false;
+        dispatcher.ConnectionLost();
+        studio?.Disconnect();
+    }
 
     public string InstallPlugin()
     {
@@ -299,6 +317,9 @@ internal sealed class AppController : IDisposable
 
     public void Dispose()
     {
+        if (disposed) return;
+        disposed = true;
+        dispatcher.CancelPending();
         lightroomWatch?.Stop();
         pendingQuit?.Dispose();
         SystemEvents.SessionSwitch -= OnSessionSwitch;
@@ -369,8 +390,12 @@ internal sealed class AppController : IDisposable
 
     private void StartShortcuts()
     {
-        if (hook is not null) return;
-        var newHook = new InputHook(keymap, intents => ui.BeginInvoke(() => dispatcher.Handle(intents)), Log.Write);
+        if (disposed || hook is not null) return;
+        var session = ++inputSession;
+        var newHook = new InputHook(keymap, intents => ui.BeginInvoke(() =>
+        {
+            if (!disposed && hook is not null && session == inputSession) dispatcher.Handle(intents);
+        }), Log.Write);
         newHook.UpdateContext(context.Module.Length == 0 ? "develop" : context.Module, context.Tool, context.Language);
         try
         {
@@ -389,6 +414,8 @@ internal sealed class AppController : IDisposable
     private void StopShortcuts()
     {
         if (hook is null) return;
+        inputSession++;
+        dispatcher.CancelPending();
         hook.Dispose();
         hook = null;
         Log.Write("Keyboard and mouse shortcuts off");
@@ -453,9 +480,11 @@ internal sealed class AppController : IDisposable
                 if (!wasConnected) Send(LightroomRequest.Query(LightroomQuery.Context));
                 break;
             case LightroomCommandClient.State.Waiting(var reason):
-                if (isConnected) Log.Write($"Bridge lost: {reason}");
-                isConnected = false;
-                dispatcher.ConnectionLost();
+                if (isConnected)
+                {
+                    Log.Write($"Bridge lost: {reason}");
+                    ResetConnection();
+                }
                 Status = LightroomWindow.IsRunning
                     ? "Waiting for the Huefletch plug-in in Lightroom Classic…"
                     : "Lightroom Classic is closed. Huefletch connects as soon as it opens.";

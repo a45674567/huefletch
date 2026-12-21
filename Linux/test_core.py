@@ -2,10 +2,10 @@ import json
 import socket
 import tempfile
 from pathlib import Path
-from threading import Thread
+from threading import Event, Thread
 import unittest
 import xml.etree.ElementTree as ET
-from core import Bridge, FIELDS, preset, save_profile
+from core import Bridge, FIELDS, preset, read_json, save_profile
 
 
 class Presets(unittest.TestCase):
@@ -27,6 +27,13 @@ class Presets(unittest.TestCase):
         with self.assertRaises(ValueError):
             preset("", dict.fromkeys(FIELDS,0))
 
+    def test_malformed_input_does_not_overflow(self):
+        for raw in ['{"x":1e999}', '{"x":NaN}', '['*1500 + ']'*1500]:
+            with self.assertRaises(ValueError):
+                read_json(raw)
+        with self.assertRaises(ValueError):
+            preset("Overflow", {"Exposure": 10**400})
+
     def test_private_profile(self):
         with tempfile.TemporaryDirectory() as d:
             path = Path(d)/"studio.json"
@@ -43,6 +50,41 @@ class BridgeTests(unittest.TestCase):
         client.token = 'a'*64
         with self.assertRaisesRegex(ValueError, "Unsupported"):
             client.request({"kind":"command", "name":"unknown"})
+
+    def test_shutdown_interrupts_a_waiting_edit_and_never_replays_it(self):
+        with socket.socket() as commands, socket.socket() as replies:
+            for sock in commands, replies:
+                sock.settimeout(3)
+                sock.bind(("127.0.0.1", 0))
+                sock.listen(1)
+            client = Bridge([], (commands.getsockname()[1], replies.getsockname()[1]))
+            client.token = "a"*64
+            done = Event()
+            failures = []
+
+            def edit():
+                try:
+                    client.request(dict(kind="command", name="studio", argument='{"op":"edit"}'))
+                except ValueError as error:
+                    failures.append(str(error))
+                finally:
+                    done.set()
+
+            worker = Thread(target=edit, daemon=True)
+            worker.start()
+            with replies.accept()[0] as reply, commands.accept()[0] as stream:
+                stream.settimeout(2)
+                self.assertIn(b'"studio"', stream.recv(4096))
+                client.interrupt()
+                client.interrupt()
+                self.assertTrue(done.wait(1))
+                self.assertEqual(stream.recv(1), b"")
+                self.assertEqual(len(failures), 1)
+                with self.assertRaisesRegex(ValueError, "closed"):
+                    client.request({"kind": "query", "name": "presets"})
+            worker.join(1)
+            self.assertIsNone(client.reader)
+            self.assertIsNone(client.writer)
 
     def test_split_replies_context_and_disconnect(self):
         with socket.socket() as out, socket.socket() as back, tempfile.TemporaryDirectory() as d:

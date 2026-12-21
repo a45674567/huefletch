@@ -52,7 +52,7 @@ internal sealed class ScrollStepAccumulator
         }
         residual += pointDelta;
         var steps = Math.Truncate(residual / pointsPerStep);
-        residual -= steps * pointsPerStep;
+        residual %= pointsPerStep;
         return Limited(steps);
     }
 

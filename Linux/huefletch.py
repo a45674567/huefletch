@@ -2,7 +2,6 @@
 """GTK 4 and Libadwaita preset editor."""
 import subprocess
 from gettext import gettext as _
-import json
 import os
 from pathlib import Path
 import sys
@@ -10,7 +9,7 @@ import gi
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from gi.repository import Adw, Gio, GLib, Gtk
-from core import limited_read, save_profile
+from core import read_profile, save_profile
 from editor import Editor
 
 ROOT = Path(__file__).resolve().parent
@@ -21,8 +20,7 @@ GEOMETRY = CONFIG/"window.json"
 
 def load_settings(path):
     try:
-        value = json.loads(limited_read(path, 500000))
-        return value if isinstance(value, dict) else {}
+        return read_profile(path)
     except (OSError, ValueError):
         return {}
 
@@ -31,6 +29,7 @@ class Studio(Adw.Application):
     def __init__(self):
         super().__init__(application_id="io.github.a45674567.Huefletch")
         self.window = None
+        self.pending_save = None
 
     def do_activate(self):
         if self.window:
@@ -120,6 +119,10 @@ class Studio(Adw.Application):
             self.notify_user(str(error))
 
     def close_window(self, *_):
+        if self.pending_save is not None:
+            pending, self.pending_save = self.pending_save, None
+            pending.cancel()
+        self.editor.drop()
         width, height = self.window.get_default_size()
         try:
             save_profile(GEOMETRY, dict(width=width, height=height, maximized=self.window.is_maximized()))
@@ -131,9 +134,15 @@ class Studio(Adw.Application):
         self.overlay.add_toast(Adw.Toast(title=message, use_markup=False, timeout=3))
 
     def choose(self, title, filename, callback):
+        if self.pending_save is not None:
+            return
+        pending = self.pending_save = Gio.Cancellable()
         dialog = Gtk.FileDialog(title=title)
         dialog.set_initial_name(filename)
         def finish(dialog, result):
+            if self.pending_save is not pending:
+                return
+            self.pending_save = None
             try:
                 file = dialog.save_finish(result)
                 if not file.get_path():
@@ -146,7 +155,7 @@ class Studio(Adw.Application):
                 self.notify_user(_("Choose a new name to protect the existing XMP file."))
             except Exception as error:
                 self.notify_user(str(error))
-        dialog.save(self.window, None, finish)
+        dialog.save(self.window, pending, finish)
 
     def preferences(self, *_args):
         prefs = load_settings(PROFILE).get("preferences")

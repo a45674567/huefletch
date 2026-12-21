@@ -48,10 +48,11 @@ internal sealed unsafe class InputHook : IDisposable
     private bool menuMaskSent;
 
     private Thread? thread;
-    private uint threadId;
+    private volatile uint threadId;
     private nint keyboardHook;
     private nint mouseHook;
     private long lastCallbackTick;
+    private volatile bool stopping;
 
     public InputHook(Keymap keymap, Action<IReadOnlyList<KeyIntent>> onIntents, Action<string> log)
     {
@@ -66,39 +67,44 @@ internal sealed unsafe class InputHook : IDisposable
         if (thread is not null) return;
         if (Interlocked.CompareExchange(ref active, this, null) is not null)
             throw new InvalidOperationException("Another input hook is already running.");
-        using var started = new ManualResetEventSlim();
-        Exception? failure = null;
-        var hookThread = new Thread(() => Run(started, error => failure = error))
+        stopping = false;
+        var started = new TaskCompletionSource<Exception?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        try
         {
-            IsBackground = true,
-            Name = "Huefletch input hook",
-            // Input waits for this thread: keep it responsive.
-            Priority = ThreadPriority.AboveNormal,
-        };
-        hookThread.Start();
-        started.Wait();
-        if (failure is not null)
+            thread = new Thread(() => Run(started))
+            {
+                IsBackground = true,
+                Name = "Huefletch input hook",
+                Priority = ThreadPriority.AboveNormal,
+            };
+            thread.Start();
+        }
+        catch (Exception error)
         {
+            thread = null;
             Interlocked.CompareExchange(ref active, null, this);
+            throw new InvalidOperationException("Could not start the input thread.", error);
+        }
+        if (!started.Task.Wait(TimeSpan.FromSeconds(5)))
+        {
+            Stop();
+            throw new InvalidOperationException("Windows took too long to start the input hooks.");
+        }
+        if (started.Task.Result is { } failure)
+        {
+            Stop();
             throw new InvalidOperationException($"Windows did not accept the keyboard and mouse hooks: {failure.Message}", failure);
         }
-        thread = hookThread;
     }
 
-    /// <summary>Removes the hooks; a key held back still reaches Lightroom.</summary>
+    /// <summary>Teardown belongs to the hook thread, even if Join times out.</summary>
     public void Stop()
     {
         if (thread is not { } hookThread) return;
-        PostThreadMessageW(threadId, WM_QUIT, 0, 0);
-        thread = null;
-        if (!hookThread.Join(TimeSpan.FromSeconds(2)))
-        {
-            // Still inside a callback: keep it registered, so no second pair of hooks can start.
-            log("The input hook thread did not stop in time");
-            return;
-        }
-        Interlocked.CompareExchange(ref active, null, this);
-        ReleaseHeldKeys();
+        stopping = true;
+        if (hookThread.IsAlive && threadId != 0) PostThreadMessageW(threadId, WM_QUIT, 0, 0);
+        if (hookThread.Join(TimeSpan.FromSeconds(2))) thread = null;
+        else LogSafely("The input hook thread is still stopping");
     }
 
     public void Dispose() => Stop();
@@ -167,37 +173,37 @@ internal sealed unsafe class InputHook : IDisposable
 
     // Hook thread -------------------------------------------------------------
 
-    private void Run(ManualResetEventSlim started, Action<Exception> fail)
+    private void Run(TaskCompletionSource<Exception?> started)
     {
-        threadId = GetCurrentThreadId();
         try
         {
+            threadId = GetCurrentThreadId();
+            PeekMessageW(out _, 0, 0, 0, PM_NOREMOVE);
             Install();
+            if (SetTimer(0, 0, WatchdogTimerMilliseconds, 0) == 0)
+                throw new InvalidOperationException("Could not start the hook watchdog.");
+            started.TrySetResult(null);
+            while (!stopping && GetMessageW(out var message, 0, 0, 0) > 0)
+            {
+                if (message.message != WM_TIMER || stopping) continue;
+                try { CheckHooks(); }
+                catch (Exception error) { LogSafely($"Input hook check failed: {error.Message}"); }
+            }
         }
         catch (Exception error)
         {
-            fail(error);
-            started.Set();
-            return;
+            if (!started.TrySetResult(error)) LogSafely($"Input hook stopped: {error.Message}");
         }
-        // Make sure the thread has a message queue before Stop can post WM_QUIT to it.
-        PeekMessageW(out _, 0, 0, 0, PM_NOREMOVE);
-        started.Set();
-        SetTimer(0, 0, WatchdogTimerMilliseconds, 0);
-        while (GetMessageW(out var message, 0, 0, 0) > 0)
+        finally
         {
-            if (message.message != WM_TIMER) continue;
             try
             {
-                CheckHooks();
+                Uninstall();
+                ReleaseHeldKeys();
             }
-            catch (Exception error)
-            {
-                // An unhandled exception here would end the process and the hooks with it.
-                log($"Input hook check failed: {error.Message}");
-            }
+            catch (Exception error) { LogSafely($"Input hook cleanup: {error.Message}"); }
+            finally { Interlocked.CompareExchange(ref active, null, this); }
         }
-        Uninstall();
     }
 
     private void Install()
@@ -260,7 +266,7 @@ internal sealed unsafe class InputHook : IDisposable
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
     private static nint KeyboardCallback(int code, nint wParam, nint lParam)
     {
-        if (code == HC_ACTION && active is { } hook)
+        if (code == HC_ACTION && Volatile.Read(ref active) is { stopping: false } hook)
         {
             try
             {
@@ -277,7 +283,7 @@ internal sealed unsafe class InputHook : IDisposable
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
     private static nint MouseCallback(int code, nint wParam, nint lParam)
     {
-        if (code == HC_ACTION && active is { } hook)
+        if (code == HC_ACTION && Volatile.Read(ref active) is { stopping: false } hook)
         {
             try
             {

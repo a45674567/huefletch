@@ -79,6 +79,42 @@ public class IntentDispatcherTests
     }
 
     [Fact]
+    public void DisconnectCancelsMacrosAndPendingAdjustments()
+    {
+        var harness = new Harness();
+        harness.Dispatcher.Handle([new KeyIntent.RunAction(new CommandAction.Macro([
+            new MacroStep(new CommandAction.Command("flagPick"), 1),
+            new MacroStep(new CommandAction.Command("flagReject")),
+        ])), new KeyIntent.Adjust(Exposure, 0.05)]);
+        Assert.Equal(2, harness.Time.Pending);
+        harness.Dispatcher.ConnectionLost();
+        Assert.Equal(0, harness.Time.Pending);
+        harness.Time.Advance(TimeSpan.FromSeconds(3));
+        Assert.Single(harness.Sent);
+        harness.Dispatcher.Handle([new KeyIntent.Reset(Exposure)]);
+        Assert.Equal(2, harness.Sent.Count);
+    }
+
+    [Fact]
+    public void ExtremeInputCannotHangTheDispatcherOrProduceInvalidCoordinates()
+    {
+        var buffer = new IntentCoalescer();
+        foreach (var delta in new[] { 1e40, double.MaxValue, double.NaN, double.PositiveInfinity })
+        {
+            buffer.Add(new KeyIntent.Adjust(Exposure, delta));
+            Assert.Empty(buffer.Flush());
+        }
+        Assert.Null(HudBar.Create(0, -double.MaxValue, double.MaxValue));
+        foreach (var unit in new[] { "EV", "K", "pt" })
+        {
+            var bar = HudBar.Create(1e100, 1e100, Math.BitIncrement(1e100), unit);
+            Assert.NotNull(bar);
+            Assert.True(double.IsFinite(bar.Fraction));
+            Assert.All(bar.Ticks, tick => Assert.True(double.IsFinite(tick.Fraction)));
+        }
+    }
+
+    [Fact]
     public void AdjustmentsAreSummedUntilTheNextTick()
     {
         var harness = new Harness();

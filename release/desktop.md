@@ -1,10 +1,9 @@
-## Mac stability fixes in Preview 8
+## Windows and Linux stability fixes in Preview 9
 
-- Mac notifications and Studio color sampling now return to the main queue for UI updates. Closing a panel drops pending callbacks.
-- Stopping shortcuts or losing the Lightroom connection cancels queued adjustments and macro steps. Reconnecting while the bridge starts is safer.
-- Editing a macro step after moving or deleting it no longer targets an old row. The HUD, scrolling and preferences handle extreme values safely.
-
-To update on Mac, quit Huefletch and replace the app in Applications with the copy in the universal ZIP. Your shortcuts and profiles are preserved. Windows and Linux packages are rebuilt from the same revision.
+- Windows drops pending macro steps, adjustments and stale replies when reconnecting. The input hook now has a startup timeout and cleans up on its own thread.
+- Windows guards against stale edits in the macro and Palette lists, invalid recipe numbers and extreme adjustment values.
+- Linux Studio interrupts pending bridge reads on close, handles profiles off the WebKit UI thread and ignores callbacks after windows close. Invalid numbers and deeply nested settings are rejected.
+- The universal Mac app includes the Preview 8 stability fixes and is rebuilt from the same revision.
 
 ## Choose a download
 
@@ -24,7 +23,7 @@ Quit Lightroom Classic and other shortcut handlers first. Windows installers inc
 
 ### Linux
 
-Use the XMP editor offline to create Develop presets with 11 keyboard-adjustable controls. The live Studio tabs require an existing Mac or Windows installation of Lightroom Classic and a secure tunnel. Keyboard input stays inside the focused Linux panel. [Linux installation and connection guide](https://github.com/a45674567/huefletch/blob/v0.10.0-preview.8/Linux/README.md).
+Use the XMP editor offline to create Develop presets with 11 keyboard-adjustable controls. The live Studio tabs require an existing Mac or Windows installation of Lightroom Classic and a secure tunnel. Keyboard input stays inside the focused Linux panel. [Linux installation and connection guide](https://github.com/a45674567/huefletch/blob/v0.10.0-preview.9/Linux/README.md).
 
 ### Preview limitations
 

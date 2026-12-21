@@ -14,6 +14,25 @@ public class ClientTests
 {
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(10);
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task QueuedUiCallbackIsDroppedAfterStopOrReconnect(bool stop)
+    {
+        using var command = LoopbackServer.LineReceiver();
+        using var response = LoopbackServer.ResponseSender();
+        var ui = Channel.CreateUnbounded<Action>();
+        var delivered = 0;
+        using var client = new LightroomCommandClient(TestToken.Value, _ => delivered++,
+            port: command.Port, responsePort: response.Port, dispatch: callback => ui.Writer.TryWrite(callback));
+        client.Start();
+        var stale = await ui.Reader.ReadAsync().AsTask().WaitAsync(Timeout);
+        if (stop) client.Stop();
+        else client.Reconnect();
+        stale();
+        Assert.Equal(0, delivered);
+    }
+
     [Fact]
     public async Task DeliversRequestsWithIncreasingIds()
     {

@@ -24,7 +24,7 @@ jobs:
         run: |
           python3 Linux/build.py
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends xvfb xauth imagemagick dbus-x11 fonts-cantarell at-spi2-core ./build/linux/*.deb
+          sudo apt-get install -y --no-install-recommends xvfb xauth xdotool imagemagick dbus-x11 fonts-cantarell at-spi2-core ./build/linux/*.deb
           command -v huefletch
           mkdir -p build/portable
           tar xzf build/linux/*.tar.gz -C build/portable

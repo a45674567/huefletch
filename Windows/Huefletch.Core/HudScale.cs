@@ -23,7 +23,7 @@ public sealed record HudBar(double Fraction, double? Zero, IReadOnlyList<HudTick
     /// <summary>Null when a number is not finite or the range is empty.</summary>
     public static HudBar? Create(double value, double minimum, double maximum, string? unit = null)
     {
-        if (!double.IsFinite(value) || !double.IsFinite(minimum) || !double.IsFinite(maximum) || maximum <= minimum) return null;
+        if (!double.IsFinite(value) || !double.IsFinite(minimum) || !double.IsFinite(maximum) || maximum <= minimum || !double.IsFinite(maximum - minimum)) return null;
         var scale = new HudScale(minimum, maximum, unit);
         return new HudBar(
             scale.Fraction(value),
@@ -56,7 +56,7 @@ internal sealed class HudScale(double minimum, double maximum, string? unit)
 
     public string? Unit { get; } = unit;
 
-    private bool IsKelvin => Unit == "K" && Minimum > 0;
+    private bool IsKelvin => Unit == "K" && Minimum > 0 && Math.Log(Maximum) > Math.Log(Minimum);
 
     /// <summary>Where <paramref name="value"/> sits, clamped to 0…1.</summary>
     public double Fraction(double value)
@@ -87,13 +87,13 @@ internal sealed class HudScale(double minimum, double maximum, string? unit)
         var major = Unit == "EV" ? (span <= 12 ? 1 : 2) : NiceStep(span / 8);
         var minor = Unit == "EV" ? major / 2 : major / (IsFiveLike(major) ? 5 : 2);
         // Label every major mark, or every other one when they would crowd.
-        var majorCount = (int)Math.Floor(span / major) + 1;
-        var labelStride = Unit == "EV" || majorCount <= 9 ? 1 : 2;
+        if (!double.IsFinite(minor) || minor <= 0) return [];
+        var labelStride = Unit == "EV" || span / major < 9 ? 1 : 2;
 
         var result = new List<HudTick>();
         var index = 0;
         var value = Math.Ceiling(Minimum / minor) * minor;
-        while (value <= Maximum + minor * 0.001)
+        while (double.IsFinite(value) && value <= Maximum + minor * 0.001)
         {
             var isMajor = Math.Abs(HudNumberText.RoundAwayFromZero(value / major) - value / major) < 0.0001;
             string? label = null;

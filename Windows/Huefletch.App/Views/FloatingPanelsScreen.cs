@@ -420,12 +420,16 @@ internal sealed class FloatingPanelsScreen(ScreenContext context) : Screen(conte
     private FrameworkElement FavouriteRow(PaletteEntry entry, int index, int count)
     {
         var isPreset = entry.Kind == PaletteEntryKind.Preset;
-        var up = SynthControls.IconButton(Icons.ArrowUp, SynthControls.Kind.Quiet, () => Move(index, -1), $"Move {entry.Title} up");
+        var up = SynthControls.IconButton(Icons.ArrowUp, SynthControls.Kind.Quiet, () => Move(entry, index, -1), $"Move {entry.Title} up");
         up.IsEnabled = index > 0;
-        var down = SynthControls.IconButton(Icons.ArrowDown, SynthControls.Kind.Quiet, () => Move(index, 1), $"Move {entry.Title} down");
+        var down = SynthControls.IconButton(Icons.ArrowDown, SynthControls.Kind.Quiet, () => Move(entry, index, 1), $"Move {entry.Title} down");
         down.IsEnabled = index < count - 1;
         var remove = SynthControls.RemoveButton(
-            () => KeymapEditor.Edit(Controller, keymap => keymap.Palette.Favourites.RemoveAt(index)), $"Remove {entry.Title}");
+            () => KeymapEditor.Edit(Controller, keymap =>
+            {
+                var list = keymap.Palette.Favourites;
+                if (index >= 0 && index < list.Count && list[index] == entry) list.RemoveAt(index);
+            }), $"Remove {entry.Title}");
         var row = Layout.Bar(Theme.Space.M,
             [
                 SynthText.Icon(isPreset ? Icons.Sliders : Icons.DashedCircle, 13, isPreset ? Ink.MagentaLight : Ink.Teal),
@@ -443,11 +447,11 @@ internal sealed class FloatingPanelsScreen(ScreenContext context) : Screen(conte
         };
     }
 
-    private void Move(int index, int offset) => KeymapEditor.Edit(Controller, keymap =>
+    private void Move(PaletteEntry entry, int index, int offset) => KeymapEditor.Edit(Controller, keymap =>
     {
         var list = keymap.Palette.Favourites;
         var target = index + offset;
-        if (target < 0 || target >= list.Count) return;
+        if (index < 0 || index >= list.Count || list[index] != entry || target < 0 || target >= list.Count) return;
         (list[index], list[target]) = (list[target], list[index]);
     });
 

@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <UseWPF>true</UseWPF>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Include="System.IO" />
+    <ProjectReference Include="../Huefletch.Core/Huefletch.Core.csproj" />
+    <Compile Include="../Huefletch.App/Input/*.cs" />
+    <Compile Include="../Huefletch.App/Interop/Native.cs" />
+  </ItemGroup>
+</Project>

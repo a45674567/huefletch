@@ -48,6 +48,8 @@ public sealed class IntentDispatcher(IntentDispatcherHooks hooks)
     private readonly IntentCoalescer coalescer = new();
     private IDisposable? pendingFlush;
     private int flushGeneration;
+    private readonly HashSet<IDisposable> pendingSteps = [];
+    private int session;
 
     /// <summary>Shortcut to send if Lightroom refuses a command, keyed by request id.</summary>
     private readonly Dictionary<long, (KeyChord Chord, DateTimeOffset Sent)> fallbacks = [];
@@ -83,13 +85,25 @@ public sealed class IntentDispatcher(IntentDispatcherHooks hooks)
         return true;
     }
 
-    /// <summary>The bridge dropped: pending answers will never arrive.</summary>
-    public void ConnectionLost() => fallbacks.Clear();
+    public void ConnectionLost() => CancelPending();
+
+    /// <summary>Invalidate even callbacks that the UI thread has already queued.</summary>
+    public void CancelPending()
+    {
+        session++;
+        CancelFlush();
+        coalescer.Clear();
+        foreach (var step in pendingSteps) step.Dispose();
+        pendingSteps.Clear();
+        fallbacks.Clear();
+        dial = null;
+    }
 
     private void ScheduleFlush()
     {
         if (pendingFlush is not null) return;
-        var interval = TimeSpan.FromSeconds(1 / Math.Max(1, hooks.UpdateRateHz()));
+        var rate = hooks.UpdateRateHz();
+        var interval = TimeSpan.FromSeconds(1 / (double.IsFinite(rate) ? Math.Max(1, rate) : IntentCoalescer.DefaultRate));
         var generation = ++flushGeneration;
         pendingFlush = hooks.Schedule(interval, () =>
         {
@@ -209,13 +223,21 @@ public sealed class IntentDispatcher(IntentDispatcherHooks hooks)
     /// <summary>Runs the steps in order, waiting after each one for its delay.</summary>
     private void RunMacro(IReadOnlyList<MacroStep> steps, int start)
     {
-        for (var index = start; index < steps.Count; index++)
+        var generation = session;
+        for (var index = start; generation == session && index < steps.Count; index++)
         {
             Run(steps[index].Action);
             if (steps[index].Delay > 0 && index + 1 < steps.Count)
             {
                 var next = index + 1;
-                hooks.Schedule(TimeSpan.FromSeconds(steps[index].Delay), () => RunMacro(steps, next));
+                if (generation != session) return;
+                IDisposable? timer = null;
+                timer = hooks.Schedule(TimeSpan.FromSeconds(ActionDraft.ClampDelay(steps[index].Delay)), () =>
+                {
+                    if (generation != session || timer is null || !pendingSteps.Remove(timer)) return;
+                    RunMacro(steps, next);
+                });
+                pendingSteps.Add(timer);
                 return;
             }
         }

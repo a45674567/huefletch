@@ -111,7 +111,7 @@ internal sealed class StudioWindow : Window
         group.ItemsSource=StudioData.Groups;
         group.SelectionChanged+=(_,_)=>Configure();
         choice.SelectionChanged+=(_,_)=>{
-            if (Group=="Recipe" && choice.SelectedIndex>=0)
+            if (Group=="Recipe" && choice.SelectedIndex>=0 && (Choice=="Custom" || choice.SelectedIndex<StudioData.Recipes.Length))
             {
                 recipe.Text=Choice=="Custom" ? remembered.GetValueOrDefault("custom","{\"local_Exposure\":0.2}") : StudioData.Recipes[choice.SelectedIndex];
                 tool.SelectedIndex=Math.Max(0,Array.IndexOf(StudioData.Tools,remembered.GetValueOrDefault(Choice)));
@@ -267,6 +267,13 @@ internal sealed class StudioWindow : Window
         return brush;
     });
 
+    internal void Disconnect()
+    {
+        drag = null;
+        if (pad.IsMouseCaptured) pad.ReleaseMouseCapture();
+        Reset("Connection lost. Link the selection again.");
+    }
+
     private void Reset(string text)
     {
         x=y=z=0;amountActive=false;verified.IsChecked=false;session.Cancel(text);status.Text=text;Controls();
@@ -337,7 +344,12 @@ internal sealed class StudioWindow : Window
         if(Group=="Recipe"){
             if(MessageBox.Show(this,"Is the intended mask finished and selected in Lightroom?",read?"Read mask values":"Apply local recipe",MessageBoxButton.YesNo)!=MessageBoxResult.Yes)return;
             fields["confirmed"]=true;fields["capture"]=read;
-            try {fields["values"]=JsonSerializer.Deserialize<Dictionary<string,double>>(recipe.Text)??throw new JsonException();}
+            try
+            {
+                var values = JsonSerializer.Deserialize<Dictionary<string,double>>(recipe.Text) ?? throw new JsonException();
+                if (values.Values.Any(value => !double.IsFinite(value))) throw new JsonException();
+                fields["values"] = values;
+            }
             catch(JsonException){status.Text="Use a JSON object with numeric local sliders";return;}
             fields["mode"]=(string)mode.SelectedItem;
         }

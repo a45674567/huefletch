@@ -21,6 +21,8 @@ jobs:
           dotnet-version: 10.0.x
       - name: Test keyboard engine, Lightroom bridge and profile tools
         run: dotnet test Windows -c Release
+      - name: Start and stop input hooks with generated keyboard events
+        run: dotnet run --project Windows/Huefletch.InputSmoke -c Release
       - name: Build self-contained ZIPs and per-user installers
         run: |
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"

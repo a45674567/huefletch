@@ -12,7 +12,8 @@ internal static class Log
 {
     private const long MaximumBytes = 5_000_000;
 
-    private static readonly Channel<string> Lines = Channel.CreateUnbounded<string>(new UnboundedChannelOptions { SingleReader = true });
+    private static readonly Channel<string> Lines = Channel.CreateBounded<string>(
+        new BoundedChannelOptions(2048) { SingleReader = true, FullMode = BoundedChannelFullMode.DropOldest });
 
     static Log() => _ = Task.Run(WriteLinesAsync);
 

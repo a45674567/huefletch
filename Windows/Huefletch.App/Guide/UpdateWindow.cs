@@ -157,7 +157,7 @@ internal sealed class UpdateModel
             SetState(new Phase.Failed(CantInstall, Explain(reason)));
             return;
         }
-        work = new CancellationTokenSource();
+        var download = work = new CancellationTokenSource();
         SetState(new Phase.Working(UpdateStep.Checking, default));
         var installer = new UpdateInstaller(controller);
         try
@@ -165,9 +165,11 @@ internal sealed class UpdateModel
             // Progress lands on the UI thread (it was created here).
             var progress = new Progress<(UpdateStep Step, DownloadProgress Progress)>(step =>
             {
-                if (State is Phase.Working) SetState(new Phase.Working(step.Step, step.Progress));
+                if (ReferenceEquals(work, download) && !download.IsCancellationRequested && State is Phase.Working)
+                    SetState(new Phase.Working(step.Step, step.Progress));
             });
-            var prepared = await installer.PrepareAsync(package, allowLocal, progress, work.Token);
+            var prepared = await installer.PrepareAsync(package, allowLocal, progress, download.Token);
+            download.Token.ThrowIfCancellationRequested();
             SetState(new Phase.Launching());
             installer.LaunchAndQuit(prepared, package.Version);
         }
@@ -190,8 +192,8 @@ internal sealed class UpdateModel
         }
         finally
         {
-            work?.Dispose();
-            work = null;
+            download.Dispose();
+            if (ReferenceEquals(work, download)) work = null;
         }
     }
 
