@@ -11,49 +11,24 @@ namespace Huefletch.App.Design.Controls;
 /// </summary>
 internal static class SynthText
 {
-    /// <summary>
-    /// A title: Outfit semibold in sentence case (Galerist), or uppercase
-    /// Chakra Petch bold with 1 px tracking (Miami).
-    /// </summary>
-    public static FrameworkElement Title(string text, double size = 24)
+    public static FrameworkElement Title(string text, double size = 24) => new TextBlock
     {
-        if (Theme.IsFlat)
-        {
-            return new TextBlock
-            {
-                Text = text,
-                FontFamily = Theme.DisplayFont,
-                FontSize = size,
-                FontWeight = FontWeights.SemiBold,
-                Foreground = Ink.Ice,
-                TextWrapping = TextWrapping.Wrap,
-            };
-        }
-        return new SpacedText
-        {
-            Text = text,
-            FontFamily = Theme.DisplayFont,
-            FontSize = size,
-            FontWeight = FontWeights.Bold,
-            Tracking = 1,
-            Foreground = Ink.Ice,
-            Wrap = true,
-        };
-    }
+        Text = text, FontFamily = Theme.DisplayFont, FontSize = size, FontWeight = FontWeights.SemiBold,
+        Foreground = Ink.Ice, TextWrapping = TextWrapping.Wrap,
+    };
 
-    /// <summary>Small uppercase monospaced label (table headers, read-outs); Galerist spaces it wider.</summary>
     public static SpacedText Label(string text, double size = 10, Brush? color = null, bool wrap = false) => new()
     {
         Text = text,
         FontFamily = Theme.TextFont,
         FontSize = Math.Max(size, 12),
-        FontWeight = Theme.IsFlat ? FontWeights.Medium : FontWeights.SemiBold,
+        FontWeight = FontWeights.Medium,
         Tracking = 0,
         Foreground = color ?? Ink.Steel,
         Wrap = wrap,
     };
 
-    /// <summary>Body copy in the text font (Inter in Miami, Outfit in Galerist); wraps.</summary>
+    /// <summary>Wrapping body text.</summary>
     public static TextBlock Body(string text, double size = 13, FontWeight? weight = null, Brush? color = null) => new()
     {
         Text = text,
@@ -74,7 +49,7 @@ internal static class SynthText
         Foreground = color,
     };
 
-    /// <summary>Uppercase spaced text in any font (tabs, pills, buttons).</summary>
+    /// <summary>Compact captions use the same system type as other labels.</summary>
     public static SpacedText Caps(string text, FontFamily font, double size, FontWeight weight, double tracking, Brush? color = null)
     {
         var caps = new SpacedText

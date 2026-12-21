@@ -42,7 +42,7 @@ internal sealed class ActionEditor : Window
         editor.ShowDialog();
     }
 
-    private ActionEditor(AppController controller, CommandKey original, bool isNew, bool keepKey)
+    internal ActionEditor(AppController controller, CommandKey original, bool isNew, bool keepKey)
     {
         this.controller = controller;
         this.original = original;
@@ -185,7 +185,7 @@ internal sealed class ActionEditor : Window
         buttonBar.Content = new Border
         {
             Padding = new Thickness(Theme.Space.XXL, Theme.Space.L, Theme.Space.XXL, Theme.Space.L),
-            Background = Theme.IsFlat ? Ink.Chrome : Ink.Abyss,
+            Background = Ink.Chrome,
             BorderBrush = Ink.GridLine,
             BorderThickness = new Thickness(0, 1, 0, 0),
             Child = Layout.Bar(Theme.Space.S, [runNow], [cancel, save]),
@@ -355,8 +355,9 @@ internal sealed class ActionEditor : Window
                 var face = new Border
                 {
                     Padding = new Thickness(12, 0, 12, 0),
-                    MinHeight = 30,
-                    Background = selected ? (Theme.IsFlat ? Ink.GridLine : Ink.Faded(Ink.Magenta, 0.1)) : Brushes.Transparent,
+                    MinHeight = 36,
+                    CornerRadius = new CornerRadius(4),
+                    Background = selected ? Ink.Tint : Brushes.Transparent,
                     Child = Layout.Bar(Theme.Space.S, [name], trailing),
                 };
                 var row = SynthControls.Plain(face, () =>

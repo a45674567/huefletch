@@ -87,7 +87,7 @@ internal sealed class KeyReferenceView
         foreach (var entry in current.Rows)
         {
             if (entry.IsHeader) rows.Children.Add(Header(entry));
-            else rows.Children.Add(flat ? FlatRow(entry) : NeonRow(entry));
+            else rows.Children.Add(FlatRow(entry));
         }
 
         pager.Children.Clear();
@@ -236,33 +236,6 @@ internal sealed class KeyReferenceView
             PanelLook.Hairline(PanelLook.Brush(palette.GridLine)));
     }
 
-    private static FrameworkElement NeonRow(KeyReferenceEntry entry)
-    {
-        var palette = PanelLook.Palette;
-        var teal = PanelLook.Brush(palette.Teal);
-        var keys = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        foreach (var key in entry.Keys)
-        {
-            var text = PanelLook.Mono(key, 11, FontWeights.Bold, teal);
-            text.HorizontalAlignment = HorizontalAlignment.Center;
-            text.VerticalAlignment = VerticalAlignment.Center;
-            keys.Children.Add(new Border
-            {
-                BorderBrush = PanelLook.Brush(palette.Teal, 0.8),
-                BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(3),
-                Padding = new Thickness(5, 0, 5, 0),
-                MinWidth = 22,
-                MinHeight = 20,
-                Margin = new Thickness(keys.Children.Count > 0 ? 3 : 0, 0, 0, 0),
-                Child = text,
-            });
-        }
-        return Row(entry, keys, 104, 6, 26,
-            PanelLook.BodyLine(entry.Title, 12, PanelLook.Brush(palette.Ice), FontWeights.Medium), PanelLook.Label(entry.Kind, 8), null);
-    }
-
-    /// <summary>Keys in a fixed column, the title, and the kind at the end.</summary>
     private static Grid Row(KeyReferenceEntry entry, FrameworkElement keys, double keysWidth, double spacing, double height,
         FrameworkElement title, FrameworkElement kind, FrameworkElement? topLine)
     {

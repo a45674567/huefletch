@@ -299,17 +299,16 @@ internal static class StepEditor
         frame.PreviewKeyDown += (_, e) =>
         {
             if (e.Key != System.Windows.Input.Key.Escape) return;
+            if (e.OriginalSource is TextBox box) box.Text = (string)box.Tag;
             e.Handled = true;
             popup.IsOpen = false;
             anchor.Focus();
         };
+        System.Windows.Input.KeyboardNavigation.SetTabNavigation(frame, System.Windows.Input.KeyboardNavigationMode.Cycle);
+        popup.Opened += (_, _) => frame.MoveFocus(new System.Windows.Input.TraversalRequest(System.Windows.Input.FocusNavigationDirection.First));
         popup.IsOpen = true;
     }
 
-    /// <summary>
-    /// Builds the popover's content once and returns how to bring it up to
-    /// date: the fields keep the focus while a change is saved.
-    /// </summary>
     public static FrameworkElement Preview(AppController controller)
     {
         var frame = Surfaces.Panel(padding: 14);
@@ -375,22 +374,32 @@ internal static class StepEditor
         {
             if (StepPair.Parse(text) is { } value && double.IsFinite(value)) Save(value);
         }, label);
+        field.Tag = field.Text;
+        field.GotKeyboardFocus += (_, _) => field.Tag = field.Text;
         void Refresh(ParameterSlot? slot)
         {
             var value = (normal ? slot?.NormalStep : slot?.CoarseStep) ?? (normal ? descriptor.NormalStep : descriptor.CoarseStep);
             updating = true;
             slider.Value = value;
             field.Text = StepPair.FieldText(value);
+            field.Tag = field.Text;
             updating = false;
         }
         double Rounded() => Math.Round(slider.Value, 3);
+        bool pending = false;
         slider.ValueChanged += (_, _) =>
         {
             if (updating) return;
             field.Text = StepPair.FieldText(Rounded());
-            if (!slider.IsMouseCaptureWithin) Save(Rounded());
+            pending = slider.IsMouseCaptureWithin;
+            if (!pending) Save(Rounded());
         };
-        slider.LostMouseCapture += (_, _) => { if (!updating) Save(Rounded()); };
+        slider.LostMouseCapture += (_, _) =>
+        {
+            if (!pending || updating) return;
+            pending = false;
+            Save(Rounded());
+        };
         field.LostKeyboardFocus += (_, _) => Refresh(controller.Keymap.Slot(descriptor.Key));
         var caption = SynthText.Body(title, 14, color: Ink.Ice);
         caption.Width = 76;

@@ -86,7 +86,7 @@ internal static class CommandsTab
                 else
                 {
                     var closed = Header(group, items.Count, false);
-                    closed.Margin = new Thickness(0, -1, 0, 0);
+                    closed.Margin = new Thickness(0, 3, 0, 0);
                     list.Children.Add(closed);
                 }
             }

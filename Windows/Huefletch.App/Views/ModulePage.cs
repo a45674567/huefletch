@@ -60,15 +60,9 @@ internal sealed class ModulePage(ScreenContext context, ParameterScope scope) : 
     protected override FrameworkElement Build()
     {
         var description = SynthText.Body(scope == ParameterScope.Develop
-                ? "Keep a Dial Key down and its slider follows the wheel, a drag or ← → until you let go. A Nudge Key moves it one step per press; add Shift for the other step."
-                : "These keys work like the Quick Develop buttons in Lightroom's Library: each step is added to what every selected photo already has, so their differences stay.",
-            Theme.IsFlat ? 14 : 12, color: Ink.Steel);
-        if (Theme.IsFlat)
-        {
-            description.LineHeight = 14 * 1.25 + 3;
-            description.MaxWidth = 640;
-            description.HorizontalAlignment = HorizontalAlignment.Left;
-        }
+                ? "Hold a dial key and scroll, drag or use the arrow keys. Press a nudge key for one step. Hold Shift for the alternate step."
+                : "Quick Develop applies the same change to each selected photo and keeps their relative differences.",
+            14, color: Ink.Steel);
         searchField = SynthControls.SearchField("Find a slider, key or command", state.Search, text =>
         {
             if (state.Search == text) return;
@@ -76,7 +70,8 @@ internal sealed class ModulePage(ScreenContext context, ParameterScope scope) : 
             RefreshBody();
         }, out var box);
         searchBox = box;
-        searchField.Width = Theme.IsFlat ? 300 : 280;
+        searchField.Width = 300;
+        searchField.ToolTip = "Find a slider, key or command (Ctrl+F)";
         BuildTabBar();
         return Layout.VStack(Theme.Space.L,
             Surfaces.ScreenHeader(scope == ParameterScope.Develop ? "Develop" : "Library",
@@ -84,6 +79,14 @@ internal sealed class ModulePage(ScreenContext context, ParameterScope scope) : 
             description,
             tabBar,
             body);
+    }
+
+    public bool FocusSearch()
+    {
+        if (searchBox is null || state.Tab == ModuleTab.Keyboard) return false;
+        searchBox.Focus();
+        searchBox.SelectAll();
+        return true;
     }
 
     private void BuildTabBar()

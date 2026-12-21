@@ -95,6 +95,12 @@ internal sealed class MainWindow : Window
         KeymapEditor.Changed += RequestRefresh;
         // No field starts focused: keystrokes must never land in a step field by accident.
         Loaded += (_, _) => Keyboard.ClearFocus();
+        PreviewKeyDown += (_, args) =>
+        {
+            if (args.Key != Key.F || Keyboard.Modifiers != ModifierKeys.Control || ChordRecorder.Shared.RecordingId != null) return;
+            if (screens.TryGetValue(section, out var current) && current is ModulePage module)
+                args.Handled = module.FocusSearch();
+        };
         Closed += OnClosed;
         RebuildAll();
     }

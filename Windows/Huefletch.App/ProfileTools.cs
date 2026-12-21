@@ -11,7 +11,9 @@ namespace Huefletch.App;
 
 internal static class ProfileTools
 {
-    public static void ShowFor(AppController app)
+    public static void ShowFor(AppController app) => Build(app).ShowDialog();
+
+    internal static Window Build(AppController app)
     {
         var panel = new StackPanel {Margin=new Thickness(24)};
         var w = new Window {Title="Huefletch • Profiles",Content=panel,Topmost=true,Width=450,MinWidth=410,WindowStartupLocation=WindowStartupLocation.CenterScreen,SizeToContent=SizeToContent.Height};
@@ -70,6 +72,6 @@ internal static class ProfileTools
         var done = new Button { Content = "Done", IsCancel = true, MinWidth = 100, HorizontalAlignment = HorizontalAlignment.Right,
             Margin = new Thickness(0, 16, 0, 0) };
         panel.Children.Add(done);
-        w.ShowDialog();
+        return w;
     }
 }

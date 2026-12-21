@@ -17,7 +17,7 @@ internal static class Surfaces
     /// <summary>A table or card: panel fill (translucent in Miami) with a 1 px grid-line outline.</summary>
     public static Border Panel(UIElement? content = null, double padding = 0) => new()
     {
-        Background = Theme.IsFlat ? Ink.Panel : Ink.Faded(Ink.Panel, 0.82),
+        Background = Ink.Panel,
         BorderBrush = Ink.GridLine,
         BorderThickness = new Thickness(1),
         CornerRadius = new CornerRadius(8),
@@ -42,10 +42,10 @@ internal static class Surfaces
     /// <summary>A titled group of settings rows inside a panel, with an optional footer.</summary>
     public static FrameworkElement SettingsSection(string title, string? icon, string? footer, params UIElement?[] rows)
     {
-        var heading = Theme.IsFlat ? SectionTitle(title, icon) : SynthText.Title(title, 15);
+        var heading = SectionTitle(title, icon);
         AutomationProperties.SetHeadingLevel(heading, AutomationHeadingLevel.Level2);
         var content = Layout.VStack(0, rows);
-        return Layout.VStack(Theme.IsFlat ? 10 : Theme.Space.S,
+        return Layout.VStack(10,
             heading,
             Panel(content),
             footer is null ? null : SynthText.Body(footer, 12, color: Ink.Steel));
@@ -75,7 +75,7 @@ internal static class Surfaces
             Grid.SetColumn(element, 1);
             grid.Children.Add(element);
         }
-        return Row(grid, Theme.IsFlat ? 13 : 12);
+        return Row(grid, 12);
     }
 
     /// <summary>A full-width row inside a panel: the row inset and a divider below.</summary>
@@ -95,13 +95,13 @@ internal static class Surfaces
     /// </summary>
     public static Button CollapsibleHeader(string title, int count, bool isExpanded, Action toggle)
     {
-        var chevron = SynthText.Icon(Icons.ChevronRight, 10, Theme.IsFlat ? Ink.Ice : Ink.Teal);
+        var chevron = SynthText.Icon(Icons.ChevronRight, 10, Ink.Ice);
         chevron.RenderTransformOrigin = new Point(0.5, 0.5);
         chevron.RenderTransform = new RotateTransform(isExpanded ? 90 : 0);
         FrameworkElement? badge = null;
         if (count > 0)
         {
-            var number = SynthText.Mono($"{count}", 10, Theme.IsFlat ? FontWeights.Medium : FontWeights.Bold, Ink.OnMagenta);
+            var number = SynthText.Mono($"{count}", 10, FontWeights.Medium, Ink.OnMagenta);
             number.VerticalAlignment = VerticalAlignment.Center;
             badge = new Border
             {
@@ -113,28 +113,22 @@ internal static class Surfaces
             };
             AutomationProperties.SetName(badge, $"{count} assigned");
         }
-        var name = Theme.IsFlat ? SectionTitle(title) : SynthText.Title(title, 14);
-        var row = Layout.HStack(Theme.IsFlat ? 10 : Theme.Space.S, chevron, name, badge);
+        var name = SectionTitle(title);
+        var row = Layout.HStack(10, chevron, name, badge);
         var face = new Border
         {
             Child = row,
             CornerRadius = new CornerRadius(8),
             SnapsToDevicePixels = true,
         };
-        if (Theme.IsFlat)
-        {
-            face.Padding = new Thickness(isExpanded ? 0 : 18, 0, isExpanded ? 0 : 18, 0);
-            face.Height = isExpanded ? 32 : 44;
-            face.Background = isExpanded ? Brushes.Transparent : Ink.Panel;
-            face.BorderBrush = isExpanded ? Brushes.Transparent : Ink.GridLine;
-            face.BorderThickness = new Thickness(1);
-        }
-        else
-        {
-            face.Padding = new Thickness(0, 8, 0, 8);
-            face.Background = Brushes.Transparent;
-        }
+        face.Padding = new Thickness(isExpanded ? 0 : 16, 0, isExpanded ? 0 : 16, 0);
+        face.Height = isExpanded ? 32 : 44;
+        face.Background = isExpanded ? Brushes.Transparent : Ink.Panel;
+        face.BorderBrush = isExpanded ? Brushes.Transparent : Ink.GridLine;
+        face.BorderThickness = new Thickness(1);
         var button = SynthControls.Plain(face, toggle);
+        button.MouseEnter += (_, _) => face.Background = Ink.Tint;
+        button.MouseLeave += (_, _) => face.Background = isExpanded ? Brushes.Transparent : Ink.Panel;
         AutomationProperties.SetName(button, title);
         AutomationProperties.SetItemStatus(button, isExpanded ? "Expanded" : "Collapsed");
         return button;
@@ -153,11 +147,7 @@ internal static class Surfaces
         : new Border { Height = 1, Width = length, Background = Ink.GridLine, SnapsToDevicePixels = true };
 }
 
-/// <summary>
-/// The window background. Galerist: the flat grey page. Miami: abyss → night
-/// → dusk, a faint perspective grid at the bottom and a magenta horizon line;
-/// the grid never moves.
-/// </summary>
+/// <summary>Canvas shared by main pages and modal editors.</summary>
 internal sealed class SynthBackground : FrameworkElement
 {
     public SynthBackground()
@@ -170,52 +160,6 @@ internal sealed class SynthBackground : FrameworkElement
 
     protected override void OnRender(DrawingContext drawing)
     {
-        var width = ActualWidth;
-        var height = ActualHeight;
-        if (width <= 0 || height <= 0) return;
-        var whole = new Rect(0, 0, width, height);
-        if (Theme.IsFlat)
-        {
-            drawing.DrawRectangle(Ink.Abyss, null, whole);
-            return;
-        }
-        var gradient = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(0, 1) };
-        gradient.GradientStops.Add(new GradientStop(Ink.Abyss.Color, 0));
-        gradient.GradientStops.Add(new GradientStop(Ink.Night.Color, 0.7));
-        gradient.GradientStops.Add(new GradientStop(Ink.Dusk.Color, 1));
-        gradient.Freeze();
-        drawing.DrawRectangle(gradient, null, whole);
-
-        // Teal grid lines converging to a vanishing point above the band (opacity 0.22 × 0.45).
-        var gridHeight = Math.Min(220, height);
-        var top = height - gridHeight;
-        var pen = new Pen(new SolidColorBrush(Theme.FromHex(0x2DE2E6, (byte)(255 * 0.22 * 0.45))), 1);
-        pen.Freeze();
-        var vanishing = new Point(width / 2, -gridHeight * 0.9);
-        var t = (0 - gridHeight) / (vanishing.Y - gridHeight);
-        for (var x = -width; x <= width * 2; x += 64)
-            drawing.DrawLine(pen, new Point(x, top + gridHeight), new Point(x + (vanishing.X - x) * t, top));
-        double y = gridHeight, step = 46;
-        while (y > 0)
-        {
-            drawing.DrawLine(pen, new Point(0, top + y), new Point(width, top + y));
-            y -= step;
-            step *= 0.72;
-            if (step < 6) break;
-        }
-
-        // The horizon: magenta fading out at both ends, with a soft glow.
-        var horizonY = height - 190 - 0.5;
-        if (horizonY <= 0) return;
-        for (var glow = 4; glow >= 0; glow--)
-        {
-            var line = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(1, 0) };
-            var alpha = glow == 0 ? 0.8 * 0.6 : 0.08 * 0.6;
-            line.GradientStops.Add(new GradientStop(Color.FromArgb(0, 0xFF, 0x3E, 0xA5), 0));
-            line.GradientStops.Add(new GradientStop(Color.FromArgb((byte)(255 * alpha), 0xFF, 0x3E, 0xA5), 0.5));
-            line.GradientStops.Add(new GradientStop(Color.FromArgb(0, 0xFF, 0x3E, 0xA5), 1));
-            line.Freeze();
-            drawing.DrawRectangle(line, null, new Rect(0, horizonY - glow * 2, width, 1 + glow * 4));
-        }
+        drawing.DrawRectangle(Ink.Abyss, null, new Rect(RenderSize));
     }
 }

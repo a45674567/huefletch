@@ -40,11 +40,9 @@ internal static class SynthControls
 
     public static Style Style(string key) => (Style)Styles[key];
 
-    private static string Look => "Flat";
-
     // Buttons ---------------------------------------------------------------------
 
-    /// <summary>A text button in small caps.</summary>
+    /// <summary>A button with an optional leading Windows glyph.</summary>
     public static Button Button(string title, Kind kind, Action onClick, string? tooltip = null, string? icon = null)
     {
         UIElement label = new TextBlock { Text = title, VerticalAlignment = VerticalAlignment.Center };
@@ -52,7 +50,7 @@ internal static class SynthControls
         if (icon is not null) label = Layout.HStack(6, SynthText.Icon(icon, 14), label);
         var button = new Button
         {
-            Style = Style($"Synth.Button.{Look}.{kind}"),
+            Style = Style($"Synth.Button.Flat.{kind}"),
             Content = label,
         };
         button.Click += (_, _) => onClick();
@@ -66,7 +64,7 @@ internal static class SynthControls
     {
         var button = new Button
         {
-            Style = Style($"Synth.Button.{Look}.{kind}"),
+            Style = Style($"Synth.Button.Flat.{kind}"),
             Content = SynthText.Icon(glyph, 11),
         };
         button.Click += (_, _) => onClick();
@@ -110,14 +108,10 @@ internal static class SynthControls
 
     // Switches --------------------------------------------------------------------
 
-    /// <summary>
-    /// A switch (the Mac's toggles): Galerist's square switch, Miami's
-    /// OFF | ON. The row around it shows the title; <paramref name="name"/>
-    /// is for screen readers.
-    /// </summary>
+    /// <summary>A switch with a Windows UI Automation label.</summary>
     public static CheckBox Toggle(bool isOn, Action<bool> onChange, string name)
     {
-        var toggle = new CheckBox { Style = Style($"Synth.Switch.{Look}"), IsChecked = isOn };
+        var toggle = new CheckBox { Style = Style("Synth.Switch.Flat"), IsChecked = isOn };
         toggle.Checked += (_, _) => onChange(true);
         toggle.Unchecked += (_, _) => onChange(false);
         AutomationProperties.SetName(toggle, name);
@@ -134,7 +128,7 @@ internal static class SynthControls
             var text = title(item);
             var cell = new RadioButton
             {
-                Style = Style($"Synth.Segment.{Look}"),
+                Style = Style("Synth.Segment.Flat"),
                 GroupName = group,
                 IsChecked = EqualityComparer<T>.Default.Equals(item, selection),
                 Content = new TextBlock { Text = text },
@@ -144,18 +138,6 @@ internal static class SynthControls
             row.Children.Add(cell);
         }
         FrameworkElement result = row;
-        if (!Theme.IsFlat)
-        {
-            result = new Border
-            {
-                Child = row,
-                BorderBrush = Ink.Outline,
-                BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(4),
-                ClipToBounds = true,
-                SnapsToDevicePixels = true,
-            };
-        }
         result.IsEnabled = isEnabled;
         result.HorizontalAlignment = HorizontalAlignment.Left;
         if (name is not null) AutomationProperties.SetName(result, name);
@@ -316,11 +298,13 @@ internal static class SynthControls
             Background = Theme.IsFlat ? Ink.Panel : Ink.Abyss,
         };
         var committed = text;
+        // A linked slider or Reset can change the value between editing sessions.
+        field.GotKeyboardFocus += (_, _) => committed = field.Text;
         void Commit()
         {
             if (field.Text == committed) return;
-            committed = field.Text;
             onCommit(field.Text);
+            committed = field.Text;
         }
         field.KeyDown += (_, e) =>
         {
@@ -377,7 +361,7 @@ internal static class SynthControls
         grid.Children.Add(field);
         Grid.SetColumn(clear, 2);
         grid.Children.Add(clear);
-        return new Border
+        var frame = new Border
         {
             Height = 34,
             Padding = new Thickness(Theme.IsFlat ? 12 : 10, 0, Theme.IsFlat ? 12 : 10, 0),
@@ -388,6 +372,17 @@ internal static class SynthControls
             Child = grid,
             SnapsToDevicePixels = true,
         };
+        field.GotKeyboardFocus += (_, _) =>
+        {
+            frame.BorderBrush = Ink.Teal;
+            frame.BorderThickness = new Thickness(1, 1, 1, 2);
+        };
+        field.LostKeyboardFocus += (_, _) =>
+        {
+            frame.BorderBrush = Ink.Outline;
+            frame.BorderThickness = new Thickness(1);
+        };
+        return frame;
     }
 
     // Slider ------------------------------------------------------------------------

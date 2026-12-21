@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using System.Windows;
+using System.Windows.Documents;
 using Huefletch.App.Views;
 
 namespace Huefletch.App.Snapshots;
@@ -16,6 +17,9 @@ internal static class ViewsSnapshots
     [ModuleInitializer]
     internal static void Register()
     {
+        SnapshotRegistry.Add("profile-editor", 450, 605, app => WindowBody(ProfileTools.Build(app)));
+        SnapshotRegistry.Add("command-editor", 720, 680, app =>
+            WindowBody(new ActionEditor(app, app.Keymap.CommandKeys.First(), false, true)));
         SnapshotRegistry.Add("step-editor", 366, 200, StepEditor.Preview);
         Add("main-develop", MainSection.Develop, ModuleTab.Sliders, 2000);
         Add("main-library", MainSection.Library, ModuleTab.Sliders, 1150);
@@ -25,6 +29,22 @@ internal static class ViewsSnapshots
         Add("main-general", MainSection.General, null, 4600);
         Add("main-develop-commands", MainSection.Develop, ModuleTab.Commands, 820);
         Add("main-develop-keyboard", MainSection.Develop, ModuleTab.Keyboard, 980);
+    }
+
+    // Exercise the same forms as the modal windows without showing a dialog.
+    private static FrameworkElement WindowBody(Window window)
+    {
+        var content = (FrameworkElement)window.Content;
+        window.Content = null;
+        var body = new System.Windows.Controls.Border
+        {
+            Background = Design.Controls.Ink.Abyss, Child = content,
+        };
+        TextElement.SetFontFamily(body, window.FontFamily);
+        TextElement.SetFontSize(body, window.FontSize);
+        TextElement.SetForeground(body, window.Foreground);
+        window.Close();
+        return body;
     }
 
     private static void Add(string name, MainSection section, ModuleTab? tab, double height) =>

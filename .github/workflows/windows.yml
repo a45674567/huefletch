@@ -70,13 +70,13 @@ jobs:
           $run = Start-Process $installed -ArgumentList '--render-snapshots', $shots -Wait -PassThru
           $count = @(Get-ChildItem $shots -Filter *.png).Count
           Write-Host "$count screens rendered on $env:ARCH, exit code $($run.ExitCode)"
-          foreach ($screen in "main-develop-keyboard","main-develop","main-library","main-develop-commands","main-general","main-floatingPanels","main-mouseTrackpad","step-editor","setup-guide","panels","hud-compact","hud-ruler","studio") {
+          foreach ($screen in "main-develop-keyboard","main-develop","main-library","main-develop-commands","main-general","main-floatingPanels","main-mouseTrackpad","step-editor","command-editor","profile-editor","setup-guide","panels","hud-compact","hud-ruler","studio") {
             foreach ($style in "galerist-light","galerist-dark","miami") {
               $image = Join-Path $shots "$screen-$style.png"
               if (!(Test-Path $image) -or (Get-Item $image).Length -lt 1024) { throw "Missing or empty $image" }
             }
           }
-          if ($run.ExitCode -ne 0 -or $count -lt 138) { throw 'Some screens failed to render.' }
+          if ($run.ExitCode -ne 0 -or $count -lt 144) { throw 'Some screens failed to render.' }
       - uses: actions/upload-artifact@v6
         with:
           name: windows-ui-${{ matrix.arch }}
@@ -86,5 +86,5 @@ jobs:
             ${{ runner.temp }}/snapshots/main-*.png
             ${{ runner.temp }}/snapshots/panels-*.png
             ${{ runner.temp }}/snapshots/hud-*.png
-            ${{ runner.temp }}/snapshots/step-editor-*.png
+            ${{ runner.temp }}/snapshots/*-editor-*.png
           if-no-files-found: error

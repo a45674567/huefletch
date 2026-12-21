@@ -20,12 +20,6 @@ namespace Huefletch.App.Views;
 /// </summary>
 internal sealed class GeneralScreen(ScreenContext context) : Screen(context)
 {
-    private sealed class StudioCommand(AppController app) : System.Windows.Input.ICommand
-    {
-        public bool CanExecute(object? parameter) => true;
-        public void Execute(object? parameter) => app.OpenStudio();
-        public event EventHandler? CanExecuteChanged { add { } remove { } }
-    }
     private string? loginError;
     private string? profileError;
     private bool checkedCatalog;
@@ -47,7 +41,7 @@ internal sealed class GeneralScreen(ScreenContext context) : Screen(context)
     {
         lightroomRunning = !Context.IsSnapshot && LightroomWindow.IsRunning;
         return Layout.VStack(Theme.Space.XL,
-            Surfaces.ScreenHeader("General", "appearance · permission · startup · keys · lightroom · profile"),
+            Surfaces.ScreenHeader("General"),
             AppearanceSection.Build(Controller),
             PermissionSection(),
             StartupSection(),
@@ -56,7 +50,11 @@ internal sealed class GeneralScreen(ScreenContext context) : Screen(context)
             PluginSection(),
             ProfileSection(),
             DiagnosticsSection(),
-            new Button { Content = "Open Huefletch Studio", Command = new StudioCommand(Controller) });
+            Surfaces.SettingsSection("Editing tools", Icons.Sliders, null,
+                Surfaces.SettingRow("Studio", "Open color grading, mixer and crop tools above Lightroom.",
+                    SynthControls.Button("Open Studio", SynthControls.Kind.Secondary, Controller.OpenStudio)),
+                Surfaces.SettingRow("Keyboard profile", "Export or restore a section and review missing presets.",
+                    SynthControls.Button("Manage profile…", SynthControls.Kind.Secondary, () => ProfileTools.ShowFor(Controller)))));
     }
 
     // Permission -----------------------------------------------------------------
@@ -68,12 +66,11 @@ internal sealed class GeneralScreen(ScreenContext context) : Screen(context)
     private FrameworkElement PermissionSection()
     {
         var on = Controller.ShortcutsEnabled;
-        return Surfaces.SettingsSection("Windows permission", Icons.Shield,
-            "Windows needs no permission for this: the shortcuts just work.",
-            Surfaces.SettingRow("Shortcuts",
+        return Surfaces.SettingsSection("Keyboard shortcuts", Icons.Keyboard, null,
+            Surfaces.SettingRow("Enable shortcuts",
                 on
                     ? "Your keys, mouse and trackpad drive Lightroom's sliders whenever Lightroom Classic is in front."
-                    : "Every key goes straight to Lightroom, as if Huefletch were not there.",
+                    : "Lightroom receives all keystrokes while shortcuts are off.",
                 SynthControls.Toggle(on, wanted =>
                 {
                     if (wanted != Controller.ShortcutsEnabled) Controller.ToggleShortcuts();

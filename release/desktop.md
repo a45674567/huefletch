@@ -1,9 +1,9 @@
 ## Windows Fluent update in Preview 6
 
 - Find assignments on the keyboard map by icon and label. Select an assigned key to reach its editor or hover to read its full assignment.
-- Open a step in Develop or Library. Adjust the two increments with sliders, type exact values, or restore the defaults.
+- Press **Ctrl+F** in Sliders or Commands to search. Select a step in Develop or Library. Adjust the two increments with sliders, type exact values, or restore the defaults.
 - Choose General → Appearance to follow Windows, select light or dark, or keep the dark Miami style with a teal accent. The new layout keeps your existing shortcuts and profiles.
-- Open Studio from the main toolbar. The setup guide, commands, settings, profile tools, Palette, and Key Reference share the new Windows styling. The value HUD keeps a dark backdrop over photos.
+- Open Studio from the main toolbar or manage profiles in General. The setup guide, commands, settings, profile tools, Palette, and Key Reference share the new Windows styling. The value HUD keeps a dark backdrop over photos.
 
 The Mac and Linux packages are rebuilt from the same source revision.
 
