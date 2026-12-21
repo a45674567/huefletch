@@ -1,0 +1,42 @@
+name: Linux desktop
+on:
+  push:
+    branches: [main, 'desktop-build/linux']
+    paths-ignore: ['release/**', '.github/workflows/publish-*.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Test XMP export, profile storage and the two loopback sockets
+        run: python3 Linux/test_core.py -v
+      - name: Build, install and start both formats
+        run: |
+          python3 Linux/build.py
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends xvfb xauth ./build/linux/*.deb
+          command -v huefletch
+          mkdir -p build/portable
+          tar xzf build/linux/*.tar.gz -C build/portable
+          diff -r /usr/share/huefletch build/portable/Huefletch
+          for package in /usr/share/huefletch "$PWD/build/portable/Huefletch"; do
+            xvfb-run -a /usr/bin/python3 -B Linux/smoke.py "$package"
+          done
+          xvfb-run -a bash -c 'huefletch & pid=$!; sleep 4; kill -0 "$pid" && kill "$pid"'
+      - uses: actions/upload-artifact@v6
+        with:
+          name: linux-packages
+          path: build/linux/*
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v6
+        with:
+          name: linux-ui
+          path: setup.png
+          if-no-files-found: error

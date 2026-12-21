@@ -1,7 +1,7 @@
 name: Windows desktop
 on:
   push:
-    branches: [main, 'desktop-build/**']
+    branches: [main, 'desktop-build/windows']
     paths-ignore: ['release/**', '.github/workflows/publish-*.yml']
   workflow_dispatch:
 
