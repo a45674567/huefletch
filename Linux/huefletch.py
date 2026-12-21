@@ -75,7 +75,7 @@ class Studio(Adw.Application):
         bar = Adw.ViewSwitcherBar(stack=self.stack)
         toolbar.add_bottom_bar(bar)
         narrow = Adw.Breakpoint.new(Adw.BreakpointCondition.parse("max-width: 480sp"))
-        narrow.add_setter(header, "title-widget", None)
+        narrow.add_setter(header, "title-widget", Adw.WindowTitle(title=_("Huefletch Studio")))
         narrow.add_setter(bar, "reveal", True)
         self.window.add_breakpoint(narrow)
         self.action("keys", self.shortcuts, "<Control>question")
