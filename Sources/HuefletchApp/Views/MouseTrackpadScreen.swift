@@ -18,6 +18,10 @@ struct MouseTrackpadScreen: View {
                         $0.input.invertWheel = $1 == .lowers
                     }
                 }
+                SettingRow(title: "Accelerate Dial Keys", detail: "Turn faster for up to three times the step. Shift or the right mouse button keeps fixed steps.") {
+                    Toggle("Accelerate Dial Keys", isOn: Binding(get: { store.radial.accelerated },
+                        set: { store.radial.setAcceleration($0) })).labelsHidden().toggleStyle(.switch)
+                }
                 toggleRow("Arrow keys adjust",
                           "With a Dial Key held, ← and → work like one click of the wheel.",
                           input.arrowKeysAdjust) { $0.input.arrowKeysAdjust = $1 }

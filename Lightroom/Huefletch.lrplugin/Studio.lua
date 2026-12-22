@@ -471,6 +471,9 @@ end
 -- Recheck button scope on the serial worker. A click can have been in
 -- transit while Lightroom left the tool shown by the companion.
 local panelActions={
+    Develop={viewDevelopBefore=true,viewDevelopLoupe=true,viewDevelopBeforeAfterHoriz=true,
+        viewDevelopBeforeAfterVert=true,viewZoomIn=true,viewZoomOut=true,viewZoomToOneToOne=true},
+    Masking={toggleMaskOverlay=true,viewZoomIn=true,viewZoomOut=true,viewZoomToOneToOne=true},
     Library={previousPhoto=true,nextPhoto=true,flagPick=true,flagRemove=true,flagReject=true,
         rating=true,colorLabel=true,viewGrid=true,viewLoupe=true,viewCompare=true},
     Crop={cropOriginal=true,cropReset=true,crop1by1=true,crop4by5=true,crop4by3=true,
@@ -482,7 +485,7 @@ local panelActions={
 local function panelAction(r)
     local module=View.getCurrentModuleName()
     local area=module=="library" and "Library" or module=="develop"
-        and ({dust="Remove",crop="Crop"})[Develop.selectedTool()]
+        and ({dust="Remove",crop="Crop",masking="Masking",loupe="Develop",redeye="Develop",upright="Develop"})[Develop.selectedTool()]
     assert(area and area==r.workspace and panelActions[area][r.command],"Workspace changed or action unavailable")
     local commands=require "Commands"
     assert(commands.validate(r.command,r.argument))

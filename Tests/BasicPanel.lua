@@ -276,6 +276,20 @@ assert(not compare("viewDevelopLoupe"))
 tool="loupe"
 assert(writes==start+4 and #shown==4)
 print("Four comparison views, guarded curve writes and stale numeric drafts passed")
+local overlays=0
+sdk.LrDevelopController.toggleOverlay=function() overlays=overlays+1 end
+local overlay=Json.encode({op="panelAction",workspace="Masking",command="toggleMaskOverlay"})
+local beforeView=Json.encode({op="panelAction",workspace="Develop",command="viewDevelopBefore"})
+assert(Studio.run(beforeView) and shown[5]=="develop_before")
+assert(not Studio.run(overlay))
+tool="masking"
+assert(Studio.run(overlay) and overlays==1)
+assert(not Studio.run(beforeView))
+tool="crop"
+assert(not Studio.run(overlay) and overlays==1)
+assert(not Studio.run(beforeView) and #shown==5)
+tool="loupe"
+print("Radial menu workspace checks passed")
 local rating=Json.encode({op="panelAction",workspace="Library",command="rating",argument="4"})
 assert(not Studio.run(rating) and stars==0)
 module="library"

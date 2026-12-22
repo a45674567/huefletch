@@ -114,11 +114,12 @@ private final class PanelHost {
     }
 
     /// Shows the panel at its saved place, or at `fallback` (a top-left point).
-    func show(fallbackTopLeft fallback: NSPoint) {
+    func show(fallbackTopLeft fallback: NSPoint, atPointer: Bool = false) {
         panel.contentView?.layoutSubtreeIfNeeded()
         let size = panel.contentView?.fittingSize ?? panel.frame.size
-        var origin = savedOrigin ?? NSPoint(x: fallback.x, y: fallback.y - size.height)
-        if let screen = NSScreen.screens.first(where: { $0.frame.contains(NSPoint(x: origin.x + 10, y: origin.y + 10)) }) ?? NSScreen.main {
+        var origin = (atPointer ? nil : savedOrigin) ?? NSPoint(x: fallback.x, y: fallback.y - size.height)
+        let point = atPointer ? NSEvent.mouseLocation : NSPoint(x: origin.x + 10, y: origin.y + 10)
+        if let screen = NSScreen.screens.first(where: { $0.frame.contains(point) }) ?? NSScreen.main {
             let visible = screen.visibleFrame
             origin.x = min(max(origin.x, visible.minX), visible.maxX - size.width)
             origin.y = min(max(origin.y, visible.minY), visible.maxY - size.height)
@@ -142,6 +143,10 @@ final class FloatingPanels {
     private var detached = [String: PanelHost]()
     private var editor: NSWindow?
     private var precision: PrecisionWindow?
+    private var radial: PanelHost?
+    private var radialEditor: NSWindow?
+    private var radialFocus: MainObservation?
+    private var radialTimeout: Task<Void, Never>?
     private var focusObserver: MainObservation?
     private var palette: PanelHost?
     private var keyReference: PanelHost?
@@ -162,10 +167,71 @@ final class FloatingPanels {
     }
 
     private func rebuildForTheme() {
+        radial?.rebuild()
         basic?.rebuild()
         for host in detached.values { host.rebuild() }
         palette?.rebuild()
         keyReference?.rebuild()
+    }
+
+    func closeRadial() {
+        radialTimeout?.cancel()
+        radialTimeout = nil
+        radialFocus = nil
+        radial?.hide()
+        radial = nil
+    }
+
+    func toggleRadial(_ owner: CommandStore, space: PanelWorkspace) {
+        if radial != nil { closeRadial(); return }
+        attach(owner)
+        let layer = owner.radial.layer(for: space)
+        let report = layer.analyze(owner.keymap.keymap)
+        let revision = owner.layerRevision
+        let menu = PanelHost(positionKey: "org.huefletch.radial-origin", allowsKey: false) {
+            AnyView(RadialMenu(layer: layer, report: report, selected: nil, editing: false) { [weak self, weak owner] slot in
+                if slot == RadialLayer.opener { self?.closeRadial() }
+                else { owner?.runRadial(slot, revision: revision) }
+            })
+        }
+        radial = menu
+        let point = NSEvent.mouseLocation
+        let radius = RadialMenu.size / 2
+        menu.show(fallbackTopLeft: NSPoint(x: point.x - radius, y: point.y + radius), atPointer: true)
+        radialFocus = MainObservation(NSWorkspace.didActivateApplicationNotification,
+                                      center: NSWorkspace.shared.notificationCenter) { [weak self] in
+            let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+            if front != LightroomLifecycle.bundleIdentifier && front != Bundle.main.bundleIdentifier {
+                self?.closeRadial()
+            }
+        }
+        radialTimeout = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(15)) } catch { return }
+            if !Task.isCancelled { self?.closeRadial() }
+        }
+    }
+
+    func editRadial(_ owner: CommandStore) {
+        closeRadial()
+        if let radialEditor, radialEditor.isVisible {
+            NSApp.activate()
+            radialEditor.makeKeyAndOrderFront(nil)
+            return
+        }
+        let window = RadialEditorWindow(contentRect: .zero, styleMask: [.titled, .closable],
+                                        backing: .buffered, defer: false)
+        radialEditor = window
+        window.title = "Workspace Shortcuts"
+        window.isReleasedWhenClosed = false
+        let view = RadialEditor(store: owner, space: owner.radialWorkspace ?? owner.layouts.workspace) {
+            [weak window] in window?.close()
+        }
+        let host = NSHostingView(rootView: view)
+        window.contentView = host
+        window.setContentSize(host.fittingSize)
+        window.center()
+        NSApp.activate()
+        window.makeKeyAndOrderFront(nil)
     }
 
     func editNumber(_ owner: CommandStore, parameter: String? = nil) {

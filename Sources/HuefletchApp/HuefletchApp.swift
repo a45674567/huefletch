@@ -32,6 +32,8 @@ struct HuefletchApp: App {
         .defaultSize(width: 960, height: 760)
         .commands {
             CommandMenu("Lightroom") {
+                Button("Radial Menu") { store.toggleRadial() }
+                    .keyboardShortcut("r", modifiers: [.command, .option])
                 Button("Open Editing Panel") { FloatingPanels.shared.showBasic(store) }
                     .keyboardShortcut("b", modifiers: [.command, .option])
                 Button("Enter Precise Value…") { FloatingPanels.shared.editNumber(store) }
@@ -165,6 +167,12 @@ final class CommandStore {
     let studio = Studio()
     let basic = BasicCoordinator()
     let layouts = PanelLayouts()
+    let radial = RadialSettings()
+    private(set) var layerRevision: UInt64 = 0
+    private var importing = false
+    var radialWorkspace: PanelWorkspace? {
+        isConnected && !importing ? PanelWorkspace.resolve(context) : nil
+    }
     let presetBrowser = PanelPresetBrowser()
     @ObservationIgnored private var lastPanelAction: Int?
     private(set) var presetsTruncated = false
@@ -213,6 +221,7 @@ final class CommandStore {
 
     func start() {
         guard client == nil else { return }
+        radial.changed = { [weak self] in self?.refreshLayer() }
         layouts.changed = { [weak self] reset in
             guard let self else { return }
             if reset { self.basic.stop("Layout changed. Link the selection to edit.") }
@@ -238,7 +247,13 @@ final class CommandStore {
             openPalette: { [weak self] in self?.openPalette() },
             closePalette: { [weak self] in self?.closePalette() },
             toggleKeyReference: { [weak self] in self?.toggleKeyReference() },
-            log: { DebugLog.write($0) }
+            log: { DebugLog.write($0) },
+            contextKey: { [weak self] slot, revision in
+                guard let self, self.layerRevision == revision, self.shortcutsAreEnabled,
+                      NSWorkspace.shared.frontmostApplication?.bundleIdentifier == LightroomLifecycle.bundleIdentifier else { return }
+                if slot == RadialLayer.opener { self.toggleRadial() }
+                else { self.runRadial(slot, revision: revision) }
+            }
         ))
 
         let client = LightroomCommandClient(
@@ -260,6 +275,7 @@ final class CommandStore {
                         DebugLog.write("Bridge lost: \(error)")
                         self.basic.stop("Connection lost. Relink the photo.")
                         self.isConnected = false
+                        self.refreshLayer()
                         self.presets = []
                         self.presetsTruncated = false
                         self.presetBrowser.clearSelection()
@@ -316,6 +332,49 @@ final class CommandStore {
         send(.query(.presets))
     }
 
+    @ObservationIgnored private var layerConnected = false
+
+    private func refreshLayer() {
+        layerRevision &+= 1
+        layerConnected = isConnected
+        FloatingPanels.shared.closeRadial()
+        guard let monitor else { return }
+        let bindings = radialWorkspace.map { radial.layer(for: $0).analyze(keymap.keymap).bindings } ?? [:]
+        monitor.configureLayer(bindings, context: EngineContext(module: context.module, tool: context.tool),
+                               revision: layerRevision, accelerate: radial.accelerated)
+    }
+
+    func toggleRadial() {
+        guard let space = radialWorkspace else {
+            showNotice("Open Library or Develop in Lightroom Classic.")
+            return
+        }
+        FloatingPanels.shared.toggleRadial(self, space: space)
+    }
+
+    func runRadial(_ slot: Int, revision: UInt64) {
+        guard revision == layerRevision, let space = radialWorkspace,
+              let action = radial.layer(for: space).action(at: slot) else { return }
+        FloatingPanels.shared.closeRadial()
+        guard layouts.workspace == space || action.command == .showEditingPanel || action.command == .showStudio else {
+            showNotice("Unpin the editing workspace first.")
+            return
+        }
+        switch action.command {
+        case .showEditingPanel, .showStudio, .nextPanelLayout, .previousPanelLayout, .editPanelValue, .togglePanelLink:
+            if let request = try? LightroomRequest.command(action.command) { send(request) }
+        default:
+            if basic.active && BasicCoordinator.comparisonViews.contains(action.command) {
+                if basic.canRunTool { basic.compare(action.command) } else { showNotice("Wait for Lightroom.") }
+            } else if space == .crop, layouts.current.panelTool == "compose",
+                      let handle = CompositionPanel.ratio(action.command) {
+                if basic.canRunTool { basic.frame(handle) } else { showNotice("Link the photo and wait for Lightroom.") }
+            } else {
+                performPanelAction(action.command, argument: action.argument)
+            }
+        }
+    }
+
     func performPanelAction(_ command: LightroomCommandName, argument: String?) {
         guard isConnected, PanelWorkspace.resolve(context) == layouts.workspace,
               command.accepts(argument: argument) else { return }
@@ -344,6 +403,7 @@ final class CommandStore {
     func reconnect() {
         basic.stop()
         isConnected = false
+        refreshLayer()
         dispatcher?.cancelPending()
         client?.reconnect()
     }
@@ -354,6 +414,8 @@ final class CommandStore {
             monitor.stop()
             dispatcher?.cancelPending()
             self.monitor = nil
+            importing = false
+            refreshLayer()
             importWindow?.stop()
             importWindow = nil
             shortcutsWanted = false
@@ -403,6 +465,7 @@ final class CommandStore {
             try monitor.start()
             monitorSession = session
             self.monitor = monitor
+            refreshLayer()
         } catch {
             recordError(error.localizedDescription)
             return
@@ -417,6 +480,8 @@ final class CommandStore {
     private func importWindowDidChange(_ open: Bool) {
         if open { monitor?.update(importShortcuts: .forCurrentLayout) }
         monitor?.update(isImportWindowOpen: open)
+        importing = open
+        refreshLayer()
         if open && isPaletteOpen { closePalette() }
     }
 
@@ -425,6 +490,7 @@ final class CommandStore {
         do {
             try keymap.mutate(change)
             monitor?.update(keymap: keymap.keymap)
+            refreshLayer()
         } catch {
             recordError(error.localizedDescription)
         }
@@ -435,6 +501,7 @@ final class CommandStore {
         do {
             try operation(keymap)
             monitor?.update(keymap: keymap.keymap)
+            refreshLayer()
         } catch {
             recordError(error.localizedDescription)
         }
@@ -563,7 +630,7 @@ final class CommandStore {
     }
 
     private func apply(_ newContext: LightroomContext) {
-        guard newContext != context else { return }
+        guard newContext != context else { if isConnected && !layerConnected { refreshLayer() }; return }
         let languageChanged = newContext.language != context.language
         if basic.active && (context.module != newContext.module || context.tool != newContext.tool) {
             basic.stop("The tool or module changed. Relink the photo.")
@@ -578,6 +645,7 @@ final class CommandStore {
             monitor?.update(importShortcuts: .forCurrentLayout)
         }
         monitor?.update(module: newContext.module, tool: newContext.tool)
+        refreshLayer()
         DebugLog.write("Lightroom context: \(newContext.module) \(newContext.tool) (language \(newContext.language ?? "unknown"))")
         if !newContext.isMasking && isPaletteOpen { closePalette() }
     }

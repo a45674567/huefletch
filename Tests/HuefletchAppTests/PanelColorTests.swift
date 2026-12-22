@@ -58,7 +58,7 @@ struct PanelColorTests {
     }
 
     @Test func accelerationIsOptInAndResetsImmediately() {
-        var speed = PanelScrollSpeed()
+        var speed = DialScrollSpeed()
         let sequence = (1...6).map { speed.scale(1, at: Double($0) / 20, enabled: true, shift: false) }
         #expect(sequence == [1, 1, 2, 2, 2, 3])
         #expect(speed.scale(-1, at: 0.32, enabled: true, shift: false) == -1)

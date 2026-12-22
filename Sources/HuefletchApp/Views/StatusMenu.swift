@@ -41,6 +41,7 @@ struct StatusMenu: View {
 
             divider
             item(store.isKeyReferenceVisible ? "Hide Key Reference" : "Show Key Reference") { store.toggleKeyReference() }
+            item("Radial Menu") { store.toggleRadial() }
             item("Open Editing Panel") { FloatingPanels.shared.showBasic(store) }
             item("Open Studio") { store.studio.open(store) }
             item("Open Huefletch…") {

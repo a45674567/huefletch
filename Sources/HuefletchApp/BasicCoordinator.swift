@@ -317,7 +317,7 @@ final class BasicCoordinator {
         let text = ack.message ?? ""
         guard ack.accepted else {
             if text.contains("Unknown control") || text.contains("Slider outside workspace") || text.contains("Unknown operation") {
-                stop("Install the Preview 14 plug-in and restart Lightroom.")
+                stop("Install the Preview 15 plug-in and restart Lightroom.")
             } else if text.contains("Reconnect Studio") {
                 stop("Link expired or selection changed. Relink to edit.")
             } else {

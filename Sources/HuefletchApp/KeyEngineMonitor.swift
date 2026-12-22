@@ -86,6 +86,12 @@ final class KeyEngineMonitor {
         lock.unlock()
     }
 
+    func configureLayer(_ bindings: [KeyChord: Int], context: EngineContext?, revision: UInt64, accelerate: Bool) {
+        lock.lock()
+        engine.configureLayer(bindings, context: context, revision: revision, accelerate: accelerate)
+        lock.unlock()
+    }
+
     func update(module: String, tool: String) {
         lock.lock()
         self.module = module
@@ -210,7 +216,7 @@ final class KeyEngineMonitor {
                 isContinuous: event.getIntegerValueField(.scrollWheelEventIsContinuous) != 0,
                 isMomentum: event.getIntegerValueField(.scrollWheelEventMomentumPhase) != 0,
                 modifiers: modifiers,
-                context: context
+                context: context, timestamp: now
             )
         case .leftMouseDown, .rightMouseDown, .otherMouseDown:
             outcome = engine.mouseDown(

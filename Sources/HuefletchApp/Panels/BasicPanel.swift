@@ -202,7 +202,7 @@ struct BasicSlider: NSViewRepresentable {
         var change: ((Double) -> Void)?
         var scroll: ((Int, Bool) -> Void)?
         var inverted = false
-        var speed = PanelScrollSpeed()
+        var speed = DialScrollSpeed()
         var accelerate = false
         var accumulator = ScrollStepAccumulator()
 
@@ -215,7 +215,7 @@ struct BasicSlider: NSViewRepresentable {
         override func scrollWheel(with event: NSEvent) {
             guard isEnabled, !event.modifierFlags.contains(.command),
                   !event.modifierFlags.contains(.control) else { return }
-            if event.phase.contains(.began) { accumulator.reset(); speed = PanelScrollSpeed() }
+            if event.phase.contains(.began) { accumulator.reset(); speed = DialScrollSpeed() }
             let shift = event.modifierFlags.contains(.shift)
             let vertical = event.scrollingDeltaY
             let raw = vertical == 0 && shift ? event.scrollingDeltaX : vertical
@@ -244,7 +244,7 @@ struct BasicSlider: NSViewRepresentable {
         control.accumulator.pointsPerStep = input.trackpadPointsPerStep
         control.setAccessibilityLabel(label)
         control.isEnabled = reading != nil
-        if reading == nil { control.accumulator.reset(); control.speed = PanelScrollSpeed() }
+        if reading == nil { control.accumulator.reset(); control.speed = DialScrollSpeed() }
         control.minValue = reading?.minimum ?? -1
         control.maxValue = reading?.maximum ?? 1
         if control.doubleValue != value { control.doubleValue = value }

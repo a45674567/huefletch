@@ -8,6 +8,7 @@ public enum KeyIntent: Sendable, Hashable {
     case gestureBegan(ParameterKey)
     case gestureEnded(ParameterKey)
     case action(CommandKey.Action)
+    case contextKey(slot: Int, revision: UInt64)
     case openPalette
     case closePalette
     case toggleKeyReference

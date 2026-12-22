@@ -92,6 +92,12 @@ enum OnboardingSnapshots {
                 precision.text = "0.35"
                 capture(PrecisionEditor(store: store, draft: precision, sample: true, close: {}), width: 396,
                         name: "precision-\(suffix)", to: directory, scheme: scheme)
+                let layer = RadialLayer(.develop)
+                capture(RadialMenu(layer: layer, report: layer.analyze(store.keymap.keymap), selected: 2,
+                                   editing: false, choose: { _ in }), width: RadialMenu.size,
+                        name: "radial-\(suffix)", to: directory, scheme: scheme)
+                capture(RadialEditor(store: store, space: .library, close: {}), width: 802,
+                        name: "layers-\(suffix)", to: directory, scheme: scheme)
                 let library = store.layouts.selected(for: .library)
                 capture(BasicPanel(store: store, preview: [:], sample: library), width: 334,
                         name: "culling-\(suffix)", to: directory, scheme: scheme)

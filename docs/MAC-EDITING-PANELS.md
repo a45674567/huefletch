@@ -1,9 +1,9 @@
-# Huefletch for Mac · Preview 14
+# Huefletch for Mac · Preview 15
 
 ## Install and connect
 
 1. Quit Lightroom Classic and any running copies of Huefletch. Unzip the universal app and move it to Applications. Preview builds use an ad hoc signature and have no Apple notarization. Keep macOS security protections enabled.
-2. Open Huefletch. In General, install or reinstall the bundled Lightroom plug-in while Classic is closed. Restart Classic and check that Plug-in Manager reports Huefletch 0.10.0-preview.14. The Mac app's short version is 0.10.0.
+2. Open Huefletch. In General, install or reinstall the bundled Lightroom plug-in while Classic is closed. Restart Classic and check that Plug-in Manager reports Huefletch 0.10.0-preview.15. The Mac app's short version is 0.10.0.
 3. Use a disposable catalog with one selected photo and Auto Sync off. For global Dial Keys, enable Shortcuts and grant macOS Accessibility access. The slider controls work independently of the global keyboard monitor.
 4. Choose Lightroom → Open Editing Panel from Huefletch or press Option-Command-B while Huefletch is active. You can also use the menu bar icon or Floating panels.
 
@@ -14,6 +14,20 @@
 - In Crop, use the ratio buttons or link the angle slider. The plug-in restricts ratios for rotated crops. In Remove, choose a mode and finish the operation on Lightroom's canvas. Removal features depend on host support.
 - In Library, flag, rate and navigate the current selection. These buttons operate directly in Lightroom. Check your selection before using them.
 - The pin keeps the current workspace visible. Incompatible controls are disabled until Lightroom returns to that workspace. Unpin to resume following the current tool.
+
+## Radial menu and workspace keys
+
+Open **Floating panels → Radial menu → Customize**. The five workspaces are Develop, Masking, Crop, Remove and Library. Select a position on the wheel to find its row, then choose an action in the menu beside it. The first row is at the top and the others run clockwise. The editor shows a preview. Clicking it never edits a photo.
+
+Click **+** next to Open or close menu to record a shortcut for that workspace. Record keys beside individual actions to run them directly, even when the wheel is closed. Use a single key with optional Shift, Control, Option or Command. Escape cancels recording and Delete clears a shortcut. Keys are optional and start unassigned. Save each workspace before switching. These preferences are local to this Mac and separate from exported keymaps.
+
+Huefletch blocks conflicts with other radial assignments, Dial Keys, Nudge Keys, Command Keys and system keys in the same scope. A Lightroom or macOS warning is advisory. Shortcut detection cannot cover every operating system or third-party shortcut. If a later keymap change introduces a conflict, the main keymap wins and the affected workspace shortcut is suspended. Reopen Customize to see and resolve it.
+
+With Lightroom connected, use **Option-Command-R** in Huefletch or choose Radial Menu from the menu bar. For direct use inside Lightroom, enable Shortcuts, grant Accessibility permission and press your assigned workspace key. Click a sector to run its action. Click the center to dismiss. A tool change or a 15-second timeout also closes the menu. Unpin a different editing workspace before running actions. Library ratings and flags affect the current selection. Use a test catalog and inspect the selection first.
+
+## Accelerate Dial Keys
+
+Under **Mouse & Trackpad → Wheel**, enable Accelerate Dial Keys to double the step after three rapid ticks and triple it after six. The first two ticks, a direction reversal, or a pause use the base step. Hold Shift or the right mouse button for fixed alternate steps. This setting starts off and is independent of acceleration on the floating sliders. Arrow keys and dragging keep their existing behavior.
 
 ## Tone Curve and comparison
 

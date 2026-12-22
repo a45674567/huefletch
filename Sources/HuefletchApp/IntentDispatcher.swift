@@ -15,6 +15,7 @@ final class IntentDispatcher {
         var closePalette: () -> Void
         var toggleKeyReference: () -> Void
         var log: (String) -> Void
+        var contextKey: (Int, UInt64) -> Void = { _, _ in }
     }
 
     /// Lightroom's own shortcut for a command the SDK cannot run in the
@@ -132,6 +133,8 @@ final class IntentDispatcher {
             case .revealPanel(let key):
                 if grade(key,"ignore"){ continue }
                 send({ try .command(.revealPanel, key.id) })
+            case .contextKey(let slot, let revision):
+                hooks.contextKey(slot, revision)
             case .openPalette:
                 DebugLog.write("Palette open")
                 hooks.openPalette()

@@ -178,6 +178,23 @@ public struct KeyGestureEngine<Event> {
     private var consumedMouseUps: Set<MouseButton> = []
     private var leftButtonDown = false
     private var scroll = ScrollStepAccumulator()
+    private var wheelSpeed = DialScrollSpeed()
+    private var accelerateDial = false
+    private var layer = [KeyChord: Int]()
+    private var layerContext: EngineContext?
+    private var layerRevision: UInt64 = 0
+    private var layerPressed = Set<Int64>()
+
+    /// Pre-resolved outside the event tap. Never perform persistence or
+    /// conflict analysis on the synchronous keyboard path.
+    public mutating func configureLayer(_ bindings: [KeyChord: Int], context: EngineContext?,
+                                        revision: UInt64, accelerate: Bool) {
+        layer = bindings
+        layerContext = context
+        layerRevision = revision
+        accelerateDial = accelerate
+        wheelSpeed = DialScrollSpeed()
+    }
     private var verticalResidual = 0.0
     private var dragResidual = 0.0
     private var suppressesMomentum = false
@@ -239,6 +256,8 @@ public struct KeyGestureEngine<Event> {
         comboKeyHold = nil
         palettePinned = false
         consumedKeyUps.removeAll()
+        layerPressed.removeAll()
+        wheelSpeed = DialScrollSpeed()
         consumedMouseUps.removeAll()
         scroll.reset()
         dragResidual = 0
@@ -279,6 +298,10 @@ public struct KeyGestureEngine<Event> {
         guard context.isLightroomFrontmost else { return releaseEverything(then: event) }
         // A key event is never a combo by itself: only the held Combo Key makes one.
         let chord = pressed.withoutCombo
+        if layerPressed.contains(chord.keyCode) {
+            if isAutoRepeat { return Outcome(.consume) }
+            layerPressed.remove(chord.keyCode)
+        }
 
         var focusAnswer: Bool?
         func textFocused() -> Bool {
@@ -403,6 +426,14 @@ public struct KeyGestureEngine<Event> {
                                              coarse: isCoarse(shift: match.extraShift), context: context))
         }
 
+        // The base map wins, including the shifted variant of a dial.
+        if context == layerContext, let slot = layer[chord], index.actions[chord] == nil,
+           ChordLookup.match(chord, in: index.dial) == nil {
+            guard !isAutoRepeat, !textFocused() else { return Outcome(.pass) }
+            layerPressed.insert(chord.keyCode)
+            return Outcome(.consume, [.contextKey(slot: slot, revision: layerRevision)])
+        }
+
         // Dial Keys and tap Command Keys.
         if isAutoRepeat { return Outcome(.pass) }
         let dial = ChordLookup.match(chord, in: index.dial)
@@ -417,6 +448,7 @@ public struct KeyGestureEngine<Event> {
                 return Outcome(.consume)
             }
             scroll.reset()
+            wheelSpeed = DialScrollSpeed()
             dragResidual = 0
             verticalResidual = 0
             phase = .held(Held(chord: chord, keyDown: event, target: target, tapAction: tapAction?.action))
@@ -431,6 +463,7 @@ public struct KeyGestureEngine<Event> {
         if context.isImportWindow && context.isLightroomFrontmost && isInterrupted {
             return releaseEverything(then: event)
         }
+        if layerPressed.remove(keyCode) != nil { return Outcome(.consume) }
         if consumedKeyUps.remove(keyCode) != nil { return Outcome(.consume) }
 
         switch phase {
@@ -443,6 +476,7 @@ public struct KeyGestureEngine<Event> {
         case .adjusting(let active) where active.keyCode == keyCode:
             phase = .idle
             scroll.reset()
+            wheelSpeed = DialScrollSpeed()
             dragResidual = 0
             verticalResidual = 0
             suppressesMomentum = true
@@ -487,7 +521,8 @@ public struct KeyGestureEngine<Event> {
         isContinuous: Bool,
         isMomentum: Bool,
         modifiers: KeyModifiers,
-        context: EngineContext
+        context: EngineContext,
+        timestamp: TimeInterval? = nil
     ) -> Outcome {
         // Scrolling another app never changes a gesture; key events settle it.
         guard context.isLightroomFrontmost, !isPaused else { return Outcome(.pass) }
@@ -529,7 +564,10 @@ public struct KeyGestureEngine<Event> {
 
         let steps = scroll.steps(lineDelta: lineDelta, pointDelta: pointDelta,
                                  isContinuous: isContinuous, isMomentum: isMomentum)
-        let directed = keymap.input.invertWheel ? -steps : steps
+        let alternate = modifiers.contains(.shift) || consumedMouseUps.contains(.right)
+        let scaled = wheelSpeed.scale(steps, at: timestamp ?? 0,
+                                      enabled: accelerateDial && !isMomentum && timestamp != nil, shift: alternate)
+        let directed = keymap.input.invertWheel ? -scaled : scaled
         if directed != 0 {
             intents += adjust(direction: Double(directed),
                               coarse: isCoarse(shift: modifiers.contains(.shift) || consumedMouseUps.contains(.right)))
@@ -774,6 +812,7 @@ public struct KeyGestureEngine<Event> {
               let dial = ChordLookup.match(chord, in: index.dial),
               let target = resolve(ParameterKey(scope: scope, id: dial.value), context: context),
               target != current else { return [] }
+        wheelSpeed = DialScrollSpeed()
         switch phase {
         case .held(var held):
             held.target = target
