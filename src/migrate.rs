@@ -46,6 +46,21 @@ struct Preferences {
     drag_sensitivity: Option<f64>,
 }
 
+/// US ANSI physical positions shared by the importer and native dials.
+pub fn mac_position(code: u16) -> Option<char> {
+    let key = *b"ASDFHGZXCV BQWERYT123465 97 80]OU[IP LJ K    NM".get(usize::from(code))?;
+    (key != b' ').then_some(char::from(key))
+}
+pub fn windows_position(scan: u16) -> Option<char> {
+    let k = usize::from(scan);
+    Some(char::from(match k {
+        2..=11 => b"1234567890"[k - 2],
+        16..=27 => b"QWERTYUIOP[]"[k - 16],
+        30..=38 => b"ASDFGHJKL"[k - 30],
+        44..=50 => b"ZXCVBNM"[k - 44],
+        _ => return None,
+    }))
+}
 fn key_name(format: u32, chord: &Value) -> Option<String> {
     chord_name(format, chord, false)
 }
@@ -59,8 +74,7 @@ fn chord_name(format: u32, chord: &Value, mut combo: bool) -> Option<String> {
             }
             shift = bits & 1 != 0;
             combo |= bits & 256 != 0;
-            let k = usize::try_from(chord["keyCode"].as_u64()?).ok()?;
-            *b"ASDFHGZXCV BQWERYT123465 97 80]OU[IP LJ K    NM".get(k)?
+            mac_position(u16::try_from(chord["keyCode"].as_u64()?).ok()?)?
         }
         1 => {
             if let Some(mods) = chord.get("modifiers") {
@@ -79,25 +93,16 @@ fn chord_name(format: u32, chord: &Value, mut combo: bool) -> Option<String> {
             if !(1..=4).contains(&hex.len()) {
                 return None;
             }
-            let k = usize::from(u16::from_str_radix(hex, 16).ok()?);
-            match k {
-                2..=11 => b"1234567890"[k - 2],
-                16..=27 => b"QWERTYUIOP[]"[k - 16],
-                30..=38 => b"ASDFGHJKL"[k - 30],
-                44..=50 => b"ZXCVBNM"[k - 44],
-                _ => return None,
-            }
+            windows_position(u16::from_str_radix(hex, 16).ok()?)?
         }
         _ => return None,
     };
-    (code != b' ').then(|| {
-        format!(
-            "{}{}{}",
-            if shift { "Shift+" } else { "" },
-            if combo { "Combo+" } else { "" },
-            char::from(code)
-        )
-    })
+    Some(format!(
+        "{}{}{}",
+        if shift { "Shift+" } else { "" },
+        if combo { "Combo+" } else { "" },
+        code
+    ))
 }
 fn single(format: u32, a: &Value) -> Option<Step> {
     let keys = a.as_object()?;

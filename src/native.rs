@@ -1,5 +1,7 @@
 //! OS events are consumed on the UI thread. Callbacks only submit timestamped messages.
+mod dials;
 mod wheel;
+pub use dials::Dials;
 pub use wheel::Wheel;
 
 use global_hotkey::{

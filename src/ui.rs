@@ -930,6 +930,47 @@ impl App {
                     }
                 }
             });
+            card(ui, |ui| {
+                ui.strong("Hold slider keys in Classic");
+                ui.label("Hold a linked slider’s key and scroll or press Left and Right. Shift changes the step. A tap goes back to Lightroom on release.");
+                let ids = self.ids();
+                ui.horizontal_wrapped(|ui| {
+                    for id in &ids {
+                        if let Some(key) = self.profile.dial_key(id) {
+                            ui.label(
+                                RichText::new(format!("{key}  {}", label(id)))
+                                    .strong()
+                                    .color(accent(ui)),
+                            );
+                        }
+                    }
+                });
+                if let Some(d) = &self.dials {
+                    ui.label(if d.listening() {
+                        "Listening in Lightroom Classic"
+                    } else {
+                        "Ready when Classic is in front"
+                    });
+                    if ui.button("Turn off held keys").clicked() {
+                        self.dials = None;
+                        if self.queued.as_ref().is_some_and(|e| e.external) {
+                            self.queued = None
+                        }
+                    }
+                } else if ui
+                    .add_enabled(
+                        self.panel.linked() && !self.panel.busy(),
+                        Button::new("Enable held keys"),
+                    )
+                    .clicked()
+                {
+                    match native::Dials::new(&self.profile, ids) {
+                        Err(e) => self.info = e,
+                        Ok(d) => self.dials = Some(d),
+                    }
+                }
+                ui.weak("Only linked Hold keys are active. Unlink to stop. Test text fields and shortcuts with a disposable catalog first.");
+            });
         }
         self.controller_ui(ui)
     }

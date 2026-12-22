@@ -1,4 +1,4 @@
-# Huefletch Rust desktop 0.10.0-alpha.7
+# Huefletch Rust desktop 0.10.0-alpha.8
 
 One Cargo package builds the native editor, keyboard, controller, local presets, diagnostics, profile storage, installer and Lightroom bridge. The Rust application uses egui and eframe. It runs without Swift, .NET, Python, a browser or a web view. The original apps remain available as references while features are ported. Do not run both clients on one Lightroom bridge.
 
@@ -55,6 +55,9 @@ Import reads A–Z, number row and bracket positions (US ANSI), Shift, Tab combo
 - On Linux, use a trusted Mac or Windows host and an authenticated SSH tunnel forwarding both 127.0.0.1 ports 50650 and 50651. Install the bridge on that host, then quit the host companion. Copy the host's private bridge-token through a secure channel into the Linux Huefletch data directory with permissions 0600. Never expose the ports or share the token.
 - Select one photo. Choose a matching panel and click Link selection. Slider changes apply immediately. The plug-in checks the catalog, photo, tool, mask and sequence on each write. Changing the tool or layout, a timeout or a rejection requires relinking. Verify the last edit in Classic after any interruption. Library and Remove buttons operate on the current workspace directly.
 - Controllers offers optional Control + Alt + arrow shortcuts on Windows and Control + Option + arrows on Mac while linked. They use dedicated system shortcut registration. Release the shortcuts before using these combinations elsewhere. On Mac and Windows, live external editing requires Classic in front. Unlink to stop. Linux uses focused input.
+- On Mac and Windows, **Controllers → Enable held keys** attaches the linked panel’s Hold bindings while Classic is in front. This is experimental and starts off. The app lists the assigned slider keys. For example, in a linked Light panel, hold Q in Classic and scroll or press Left or Right to adjust Exposure. Add Shift for alternate increments. Releasing an unused key requests a tap in the same application. The listener excludes step keys, macros and Tab combos. These remain available in the focused Rust app.
+- Held keys uses a process-specific Quartz event tap on macOS. Check Privacy & Security → Accessibility and Input Monitoring. Windows uses low-level keyboard and mouse hooks while Classic is foreground, with caret, window and UI Automation checks. Taps are posted to the verified target. There is no keystroke log. If focus checks fail, input passes through. Unlink, change panel or turn off held keys to stop. On Windows, a hold expires after two seconds without hardware repeats or a release.
+- Before regular use, test in a disposable catalog. Try typing in Search, Keywords, metadata and a numeric field. Test a normal tap, a held adjustment, then switching applications during a hold. Verify History and the active shortcut after each test. Custom controls, keyboard layouts, accessibility permissions and tap delivery still need real-device verification.
 - In Controllers, **Enable scroll control** is a separate opt-in for Mac and Windows. Select a slider and bring Classic to the foreground. Hold Control + Option (Mac) or Control + left Alt (Windows) and scroll to adjust it. Shift changes the step. macOS may require Accessibility permission. The scroll listener stops on unlink. It does not listen for typed characters. Test in a disposable catalog before use.
 - Diagnostics reports bridge timing and counters. Exported reports omit key contents, paths, logs, tokens, MIDI device names and photo details.
 
@@ -106,8 +109,8 @@ The last test requires lua5.1 or an interpreter path in HUEFLETCH_LUA. It exerci
 
 This alpha covers Light, Presence, Portrait, Landscape, Curve, Mixer, Grading, Presets, Mask, Mask detail, Crop, Remove and Library, with local XMP export and explicit bridge connections. Some host commands need newer Classic SDKs. Preset application changes the linked photo. Verify results in the History panel.
 
-The Rust gesture engine runs the 75 shared gesture cases. Decisions about tap replay, command combos, import keys and palette access are covered by engine tests. Dispatching these decisions inside Classic is still pending.
+The Rust gesture engine runs the 75 shared gesture cases. It also exercises held keys against a simulated foreground window on every runner. Native packaging compiles the actual adapters. The automated tests do not drive a real copy of Lightroom Classic.
 
-Remaining work includes the rest of legacy keymap migration, plain letter hold-and-scroll inside Classic, legacy Studio gesture refinements, automatic updates, platform accessibility checks, production signing and testing in real Classic sessions. The alpha uses a shared Rust interface. Native legacy settings and themes remain in the original editions.
+Remaining work includes the rest of legacy keymap migration, physical testing of held keys and taps, additional native gestures and command dispatch, legacy Studio gesture refinements, automatic updates, platform accessibility checks, production signing and testing in real Classic sessions. The alpha uses a shared Rust interface. Native legacy settings and themes remain in the original editions.
 
 Based on Huefletch Classic and Lumerist. Distributed under GPLv3. The bundled Inter font uses the SIL Open Font License.

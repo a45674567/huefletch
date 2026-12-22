@@ -1,5 +1,8 @@
 #![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
 mod controller;
+#[cfg(all(test, not(any(windows, target_os = "macos"))))]
+#[path = "native/dials.rs"]
+mod dial_tests;
 mod editor_input;
 #[cfg(any(windows, target_os = "macos"))]
 mod native;
@@ -106,6 +109,8 @@ struct App {
     keys: Option<native::Keys>,
     #[cfg(any(windows, target_os = "macos"))]
     wheel: Option<native::Wheel>,
+    #[cfg(any(windows, target_os = "macos"))]
+    dials: Option<native::Dials>,
     controller: controller::Controller,
     safe_mode: bool,
     input_count: u32,
@@ -170,6 +175,8 @@ impl App {
             keys: None,
             #[cfg(any(windows, target_os = "macos"))]
             wheel: None,
+            #[cfg(any(windows, target_os = "macos"))]
+            dials: None,
             input_count: 0,
         }
     }
@@ -199,6 +206,7 @@ impl App {
         {
             self.keys = None;
             self.wheel = None;
+            self.dials = None;
         }
         if self.controller.session.live() {
             self.controller
@@ -321,6 +329,15 @@ impl App {
             && !self.panel.busy()
             && let Some(edit) = self.queued.take()
         {
+            #[cfg(any(windows, target_os = "macos"))]
+            if edit.external
+                && let Some(d) = &self.dials
+                && (!d.safe_to_send() || edit.at.elapsed() > Duration::from_millis(150))
+            {
+                self.panel.note =
+                    "Delayed adjustment cancelled. Check the selection and keyboard focus.".into();
+                return;
+            }
             self.panel.edit(&edit.key, edit.value)
         }
     }
@@ -405,8 +422,29 @@ impl App {
         let timely = self.last_frame.elapsed() < Duration::from_millis(300);
         let allow =
             self.panel.linked() && timely && action.is_some() && native::classic_frontmost();
+        let ids = self.ids();
+        if let Some(dials) = &mut self.dials {
+            match dials.poll(&self.profile, &ids) {
+                Ok(Some((i, delta))) if self.panel.linked() && timely => {
+                    if let Some(id) = ids.get(i)
+                        && let Some(r) = self.reading(id)
+                    {
+                        self.focus = i;
+                        self.set(
+                            id,
+                            Some((r.value + delta * self.profile.step).clamp(r.minimum, r.maximum)),
+                        );
+                        self.input_count = self.input_count.saturating_add(1)
+                    }
+                }
+                Err(error) => {
+                    self.dials = None;
+                    self.info = error
+                }
+                _ => {}
+            }
+        }
         if self.wheel.is_some() {
-            let ids = self.ids();
             let id = ids.get(self.focus).map(String::as_str).unwrap_or("");
             if let Some(delta) = self
                 .wheel
