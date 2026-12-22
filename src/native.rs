@@ -1,5 +1,7 @@
 //! OS events are consumed on the UI thread. Callbacks only submit timestamped messages.
 mod wheel;
+pub use wheel::Wheel;
+
 use global_hotkey::{
     GlobalHotKeyEvent, GlobalHotKeyManager, HotKeyState,
     hotkey::{Code, HotKey, Modifiers},
