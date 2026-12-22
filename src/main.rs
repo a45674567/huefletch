@@ -1,4 +1,5 @@
 #![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
+mod controller;
 mod editor_input;
 #[cfg(any(windows, target_os = "macos"))]
 mod native;
@@ -46,6 +47,7 @@ struct DeferredEdit {
     value: Option<f64>,
     at: Instant,
     external: bool,
+    midi: bool,
 }
 impl DeferredEdit {
     fn current(&self, focused: bool) -> bool {
@@ -102,13 +104,8 @@ struct App {
     keys: Option<native::Keys>,
     #[cfg(any(windows, target_os = "macos"))]
     wheel: Option<native::Wheel>,
-    #[cfg(any(windows, target_os = "macos"))]
-    midi: Option<native::Midi>,
-    #[cfg(any(windows, target_os = "macos"))]
-    sources: Vec<(String, String)>,
-    midi_live: bool,
-    midi_sample: i32,
-    midi_tests: [bool; 2],
+    controller: controller::Controller,
+    safe_mode: bool,
     input_count: u32,
 }
 impl App {
@@ -148,6 +145,8 @@ impl App {
             input: editor_input::EditorInput::default(),
             client: None,
             panel: Panel::default(),
+            controller: controller::Controller::new(&profile),
+            safe_mode: std::env::args_os().any(|a| a == "--safe-mode"),
             profile,
             practice: BTreeMap::new(),
             included: BTreeSet::new(),
@@ -168,13 +167,6 @@ impl App {
             keys: None,
             #[cfg(any(windows, target_os = "macos"))]
             wheel: None,
-            #[cfg(any(windows, target_os = "macos"))]
-            midi: None,
-            #[cfg(any(windows, target_os = "macos"))]
-            sources: Vec::new(),
-            midi_live: false,
-            midi_sample: 0,
-            midi_tests: [false; 2],
             input_count: 0,
         }
     }
@@ -197,7 +189,10 @@ impl App {
             self.keys = None;
             self.wheel = None;
         }
-        self.midi_live = false;
+        if self.controller.session.live() {
+            self.controller
+                .pause("Selection unlinked. Check the dial again.");
+        }
     }
     fn unlink(&mut self) {
         self.radial = false;
@@ -245,7 +240,7 @@ impl App {
         self.panel.disconnected(reason);
         self.info = reason.into()
     }
-    fn bridge(&mut self, focused: bool) {
+    fn bridge(&mut self) {
         while let Some(event) = self.client.as_ref().and_then(|c| c.poll()) {
             match event {
                 BridgeEvent::Connected => self.panel.connected(),
@@ -280,6 +275,15 @@ impl App {
             && self.panel.note.starts_with("Response timed out")
         {
             self.disconnect(&self.panel.note.clone())
+        }
+    }
+    fn dispatch_queued(&mut self, focused: bool) {
+        if self.queued.as_ref().is_some_and(|edit| {
+            edit.midi
+                && (!self.controller.allowed() || edit.at.elapsed() > Duration::from_millis(150))
+        }) {
+            self.queued = None;
+            self.panel.note = "Stale MIDI adjustment discarded. Check the value in Classic.".into();
         }
         if self.panel.linked()
             && !self.panel.busy()
@@ -339,6 +343,7 @@ impl App {
                         value: v,
                         at: Instant::now(),
                         external: self.outside,
+                        midi: false,
                     });
                 }
             } else {
@@ -367,12 +372,10 @@ impl App {
     #[cfg(any(windows, target_os = "macos"))]
     fn external_input(&mut self) {
         let action = self.keys.as_ref().and_then(|k| k.poll());
-        let events = self.midi.as_ref().map(|m| m.drain()).unwrap_or_default();
+
         let timely = self.last_frame.elapsed() < Duration::from_millis(300);
-        let allow = self.panel.linked()
-            && timely
-            && (action.is_some() || !events.is_empty())
-            && native::classic_frontmost();
+        let allow =
+            self.panel.linked() && timely && action.is_some() && native::classic_frontmost();
         if self.wheel.is_some() {
             let ids = self.ids();
             let id = ids.get(self.focus).map(String::as_str).unwrap_or("");
@@ -398,25 +401,21 @@ impl App {
                 _ => self.cycle(1),
             }
         }
-        let mut sum = 0;
-        for event in events {
-            if let Some(d) = self.profile.ticks(&event) {
-                self.midi_tests[usize::from(d > 0)] = true;
-                sum += d;
-                self.input_count += 1;
-            }
-        }
-        if self.midi_live && allow && sum != 0 {
-            self.nudge(sum.clamp(-10, 10), false)
-        } else if !self.midi_live {
-            self.midi_sample = (self.midi_sample + sum).clamp(-100, 100)
-        }
     }
     fn capture(&mut self, ctx: &Context) {
         let Some(dir) = &self.shots else { return };
         let names = [
-            "editor", "mixer", "keyboard", "export", "health", "settings", "light", "radial",
-            "layout", "menus",
+            "editor",
+            "mixer",
+            "keyboard",
+            "export",
+            "health",
+            "settings",
+            "light",
+            "radial",
+            "layout",
+            "menus",
+            "controllers",
         ];
         self.frames += 1;
         if self.frames == 5 {
@@ -471,6 +470,10 @@ impl App {
                         huefletch::menus::default_ids(Space::Develop),
                     ));
                 }
+                10 => {
+                    self.menu_draft = None;
+                    self.page = Page::Devices;
+                }
                 _ => ctx.send_viewport_cmd(ViewportCommand::Close),
             }
         }
@@ -490,7 +493,10 @@ impl eframe::App for App {
                     .and_then(|v| v.focused)
                     == Some(true)
             });
-        self.bridge(ctx.input(|i| i.focused) || child_active);
+        self.bridge();
+        let focused = ctx.input(|i| i.focused);
+        let moves = self.poll_midi(focused && !ctx.wants_keyboard_input());
+        self.dispatch_queued(focused || child_active);
         if !child_active {
             self.focused_input(ctx);
         }
@@ -500,6 +506,7 @@ impl eframe::App for App {
             self.external_input();
             self.outside = false;
         }
+        self.apply_midi(&moves);
         self.last_frame = Instant::now();
         self.draw(ctx);
         self.overlays(ctx);
@@ -509,7 +516,7 @@ impl eframe::App for App {
         self.flush();
         self.capture(ctx);
         ctx.request_repaint_after(Duration::from_millis(
-            if self.client.is_some() || self.page == Page::Devices {
+            if self.client.is_some() || self.controller.active() || self.page == Page::Devices {
                 16
             } else {
                 300

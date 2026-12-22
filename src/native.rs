@@ -4,13 +4,6 @@ use global_hotkey::{
     GlobalHotKeyEvent, GlobalHotKeyManager, HotKeyState,
     hotkey::{Code, HotKey, Modifiers},
 };
-use midir::{MidiInput, MidiInputConnection};
-use std::{
-    sync::mpsc::{Receiver, sync_channel},
-    time::{Duration, Instant},
-};
-pub use wheel::Wheel;
-
 #[cfg(target_os = "macos")]
 pub fn classic_frontmost() -> bool {
     objc2_app_kit::NSWorkspace::sharedWorkspace()
@@ -94,54 +87,5 @@ impl Keys {
 impl Drop for Keys {
     fn drop(&mut self) {
         let _ = self.manager.unregister_all(&self.keys);
-    }
-}
-
-pub struct Midi {
-    _connection: MidiInputConnection<()>,
-    rx: Receiver<(Instant, [u8; 3])>,
-}
-impl Midi {
-    pub fn sources() -> Result<Vec<(String, String)>, String> {
-        let input = MidiInput::new("Huefletch").map_err(|e| e.to_string())?;
-        Ok(input
-            .ports()
-            .iter()
-            .filter_map(|port| input.port_name(port).ok().map(|name| (port.id(), name)))
-            .collect())
-    }
-    pub fn connect(id: &str) -> Result<Self, String> {
-        let input = MidiInput::new("Huefletch").map_err(|e| e.to_string())?;
-        let port = input
-            .ports()
-            .into_iter()
-            .find(|p| p.id() == id)
-            .ok_or("MIDI device disconnected")?;
-        let (tx, rx) = sync_channel(32);
-        let connection = input
-            .connect(
-                &port,
-                "Huefletch dial",
-                move |_, bytes, _| {
-                    if let &[status, cc, v] = bytes
-                        && status & 0xf0 == 0xb0
-                    {
-                        let _ = tx.try_send((Instant::now(), [status, cc, v]));
-                    }
-                },
-                (),
-            )
-            .map_err(|e| e.to_string())?;
-        Ok(Self {
-            _connection: connection,
-            rx,
-        })
-    }
-    pub fn drain(&self) -> Vec<[u8; 3]> {
-        self.rx
-            .try_iter()
-            .filter(|(at, _)| at.elapsed() < Duration::from_millis(150))
-            .map(|(_, v)| v)
-            .collect()
     }
 }

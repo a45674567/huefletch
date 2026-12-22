@@ -1,6 +1,6 @@
 [package]
 name = "huefletch"
-version = "0.10.0-alpha.3"
+version = "0.10.0-alpha.4"
 edition = "2024"
 license = "GPL-3.0-only"
 publish = false
@@ -10,6 +10,7 @@ default = ["desktop"]
 desktop = ["dep:image","dep:eframe","dep:global-hotkey","dep:midir"]
 
 [dependencies]
+midir = { version = "0.10", optional = true }
 image = {version = "0.25", default-features = false, features=["png"], optional=true}
 eframe = { version = "0.31.1", optional = true, default-features = false, features = ["default_fonts", "glow", "x11", "wayland"] }
 serde = {version = "1", features=["derive"]}
@@ -21,7 +22,6 @@ sha2 = "0.10"
 
 [target.'cfg(any(target_os = "macos", target_os = "windows"))'.dependencies]
 global-hotkey = { version = "0.7", optional = true }
-midir = { version = "0.10", optional = true }
 
 [profile.release]
 strip = true

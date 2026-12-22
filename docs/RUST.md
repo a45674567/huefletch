@@ -1,4 +1,4 @@
-# Huefletch Rust desktop 0.10.0-alpha.3
+# Huefletch Rust desktop 0.10.0-alpha.4
 
 One Cargo package builds the native editor, keyboard, controller, local presets, diagnostics, profile storage, installer and Lightroom bridge. The Rust application uses egui and eframe. It runs without Swift, .NET, Python, a browser or a web view. The original apps remain available as references while features are ported. Do not run both clients on one Lightroom bridge.
 
@@ -31,13 +31,22 @@ Import supports unmodified A–Z, number row and bracket positions (US ANSI), De
 - Open Classic with a disposable catalog and turn off Auto Sync. Check that the plug-in is enabled. Choose Connect to Classic. Only one companion can connect. After first token creation Classic may take a second to recognize it. Check Diagnostics and retry the connection if needed.
 - On Linux, use a trusted Mac or Windows host and an authenticated SSH tunnel forwarding both 127.0.0.1 ports 50650 and 50651. Install the bridge on that host, then quit the host companion. Copy the host's private bridge-token through a secure channel into the Linux Huefletch data directory with permissions 0600. Never expose the ports or share the token.
 - Select one photo. Choose a matching panel and click Link selection. Slider changes apply immediately. The plug-in checks the catalog, photo, tool, mask and sequence on each write. Changing the tool or layout, a timeout or a rejection requires relinking. Verify the last edit in Classic after any interruption. Library and Remove buttons operate on the current workspace directly.
-- Controllers offers optional Control + Alt + arrow shortcuts on Windows and Control + Option + arrows on Mac while linked. They use dedicated system shortcut registration. Release the shortcuts before using these combinations elsewhere. Relative MIDI CC encoders require both directions in practice. Live external editing requires Classic in front. Unlink to stop. Linux uses focused input.
+- Controllers offers optional Control + Alt + arrow shortcuts on Windows and Control + Option + arrows on Mac while linked. They use dedicated system shortcut registration. Release the shortcuts before using these combinations elsewhere. On Mac and Windows, live external editing requires Classic in front. Unlink to stop. Linux uses focused input.
 - In Controllers, **Enable scroll control** is a separate opt-in for Mac and Windows. Select a slider and bring Classic to the foreground. Hold Control + Option (Mac) or Control + left Alt (Windows) and scroll to adjust it. Shift changes the step. macOS may require Accessibility permission. The scroll listener stops on unlink. It does not listen for typed characters. Test in a disposable catalog before use.
 - Diagnostics reports bridge timing and counters. Exported reports omit key contents, paths, logs, tokens, MIDI device names and photo details.
 
+## Set up a MIDI controller
+
+1. In **Controllers**, try the built-in test controller first. Click **Learn** beside Next slider, then click **Note 36**. Learn **CC 38** for Switch step size. Press those two buttons again and click **Turn +**. The practice display should show Contrast +5. Practice values are separate from your editor and photos. The test controller cannot enable live editing.
+2. Click **Find inputs** and choose a physical MIDI input. This starts a separate practice session. If the device also emulates a keyboard or mouse, disable duplicate outputs on the device. Select the same relative CC format as the controller. One tick down and up should send 127 and 1 for two’s complement, 63 and 65 for binary offset, or 65 and 1 for sign and magnitude. Absolute encoders and proprietary protocols are unsupported.
+3. Click **Learn** beside Turn dial, then turn one tick. Optionally teach the three button actions with different controls. A button should send Note On and Off, Note On with zero velocity on release, or a nonzero CC followed by zero on release. Only MIDI 1.0 Note and CC messages are processed. The program sends nothing to your controller.
+4. **Save for this input** stores a local mapping under the device identifier, separate from exported keyboard profiles. Drivers may change identifiers after reconnecting a device. Verify the mapping and both dial directions before enabling live input. Only the selected input is monitored. Disconnect it before switching devices.
+5. With a disposable catalog, link an editor panel and return to Controllers. Turn the dial in both directions in practice. After checking the values, click **Enable live MIDI**. On Mac and Windows bring Classic to the foreground. On Linux keep the Huefletch main editor in focus with a linked Classic host. Live input is off by default and unavailable in safe mode.
+6. Select a slider with Previous or Next, toggle step size and turn the dial. Unlinking or disconnecting stops live control. Oversized turns, ambiguous multi-slider bursts and delayed input can stop a session. Use one to eight ticks per message. Check the last edit in Lightroom before enabling live input again.
+
 ## Build and verify
 
-Use a current stable Rust toolchain. Run these commands in the repository root.
+Use a current stable Rust toolchain. Linux builds need pkg-config and ALSA development files (libasound2-dev on Debian and Ubuntu). The packaged Linux app requires libasound.so.2 and glibc 2.39 or newer. MIDI device discovery needs an accessible ALSA sequencer. Run these commands in the repository root.
 
     cargo build --locked --release
     cargo test --locked --all-targets
@@ -51,6 +60,6 @@ This alpha covers Light, Presence, Portrait, Landscape, Curve, Mixer, Grading, P
 
 The Rust gesture engine runs the 75 shared gesture cases. Decisions about tap replay, command combos, import keys and palette access are covered by engine tests. Dispatching these decisions inside Classic is still pending.
 
-Remaining work includes the rest of legacy keymap migration, plain letter hold-and-scroll inside Classic, independent floating layouts, all Studio actions and filters, MIDI button learning, automatic updates, platform accessibility checks, production signing and testing in real Classic sessions. The alpha uses a shared Rust interface. Native legacy settings and themes remain in the original editions.
+Remaining work includes the rest of legacy keymap migration, plain letter hold-and-scroll inside Classic, independent floating layouts, all Studio actions and filters, automatic updates, platform accessibility checks, production signing and testing in real Classic sessions. The alpha uses a shared Rust interface. Native legacy settings and themes remain in the original editions.
 
 Based on Huefletch Classic and Lumerist. Distributed under GPLv3. The bundled Inter font uses the SIL Open Font License.

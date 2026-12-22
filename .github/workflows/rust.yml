@@ -31,7 +31,7 @@ jobs:
           if [ "$RUNNER_OS" = macOS ]; then rustup target add x86_64-apple-darwin aarch64-apple-darwin; fi
           if [ "$RUNNER_OS" = Linux ]; then
             sudo apt-get update -qq
-            sudo apt-get install -y lua5.1 xvfb xauth libxkbcommon-x11-0 libgl1-mesa-dri
+            sudo apt-get install -y libasound2-dev lua5.1 xvfb xauth libxkbcommon-x11-0 libgl1-mesa-dri
           fi
       - name: Test desktop, bridge and installer
         run: |
@@ -78,7 +78,7 @@ jobs:
             cp target/release/huefletch package/
             tar czf dist/Huefletch-Rust-Linux-x64.tar.gz -C package .
             LIBGL_ALWAYS_SOFTWARE=1 timeout 45 xvfb-run -a -s "-screen 0 1300x960x24 -nolisten tcp" ./package/huefletch --review screenshots
-            for image in editor mixer keyboard health settings export light radial layout menus; do test -s "screenshots/$image.png"; done
+            for image in editor mixer keyboard health settings export light radial layout menus controllers; do test -s "screenshots/$image.png"; done
           fi
       - name: Check archive
         run: |

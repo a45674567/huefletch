@@ -424,18 +424,7 @@ impl Profile {
         if status != 0xb0 + self.channel - 1 || cc != self.cc || v > 127 {
             return None;
         }
-        let x = i32::from(v);
-        let delta = match self.format {
-            0 if x >= 64 => x - 128,
-            0 => x,
-            1 => x - 64,
-            2 if x >= 64 => 64 - x,
-            2 => x,
-            _ => return None,
-        };
-        if delta == 0 || delta.abs() > 32 {
-            return None;
-        }
+        let delta = crate::midi::ticks(self.format, v).filter(|&n| n != 0)?;
         Some(if self.inverted { -delta } else { delta })
     }
 }

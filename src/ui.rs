@@ -808,114 +808,8 @@ impl App {
                     }
                 }
             });
-            card(ui, |ui| {
-                ui.strong("MIDI input");
-                if self.midi.is_some() {
-                    if ui.button("Disconnect device").clicked() {
-                        self.midi = None;
-                        self.midi_live = false;
-                        self.midi_tests = [false; 2];
-                    }
-                } else {
-                    if ui.button("Find controllers").clicked() {
-                        match native::Midi::sources() {
-                            Ok(s) => {
-                                self.sources = s;
-                                if self.sources.is_empty() {
-                                    self.info = "No MIDI inputs found".into()
-                                }
-                            }
-                            Err(e) => self.info = e,
-                        }
-                    }
-                    for (id, name) in &self.sources {
-                        if ui.button(name).clicked() {
-                            match native::Midi::connect(id) {
-                                Ok(m) => {
-                                    self.midi = Some(m);
-                                    self.midi_tests = [false; 2];
-                                    self.midi_sample = 0;
-                                }
-                                Err(e) => self.info = e,
-                            }
-                        }
-                    }
-                }
-            });
         }
-        #[cfg(not(any(windows,target_os="macos")))]ui.label("Linux uses focused keyboard and scroll controls. Test relative CC values here without a device.");
-        card(ui, |ui| {
-            ui.strong("Relative MIDI dial");
-            let before = (
-                self.profile.channel,
-                self.profile.cc,
-                self.profile.format,
-                self.profile.inverted,
-            );
-            ui.horizontal_wrapped(|ui| {
-                ui.label("Channel");
-                ui.add(DragValue::new(&mut self.profile.channel).range(1..=16));
-                ui.label("CC");
-                ui.add(DragValue::new(&mut self.profile.cc).range(0..=127));
-                for (i, s) in ["Two’s complement", "Offset", "Sign and magnitude"]
-                    .iter()
-                    .enumerate()
-                {
-                    ui.selectable_value(&mut self.profile.format, i as u8, *s);
-                }
-            });
-            ui.checkbox(
-                &mut self.profile.inverted,
-                "Reverse dial and scroll direction",
-            );
-            if before
-                != (
-                    self.profile.channel,
-                    self.profile.cc,
-                    self.profile.format,
-                    self.profile.inverted,
-                )
-            {
-                self.midi_tests = [false; 2];
-                self.midi_live = false
-            }
-            ui.horizontal(|ui| {
-                ui.label(format!("Practice value   {}", self.midi_sample));
-                for v in [1, 63, 65, 127] {
-                    if ui.button(format!("CC {v}")).clicked()
-                        && let Some(d) =
-                            self.profile
-                                .ticks(&[175 + self.profile.channel, self.profile.cc, v])
-                    {
-                        self.midi_sample = (self.midi_sample + d).clamp(-100, 100)
-                    }
-                }
-            });
-            #[cfg(any(windows, target_os = "macos"))]
-            {
-                ui.label(
-                    "Turn the connected encoder both ways in practice to enable live editing.",
-                );
-                if self.midi_live {
-                    if ui.button("Stop live MIDI").clicked() {
-                        self.midi_live = false
-                    }
-                } else if ui
-                    .add_enabled(
-                        self.panel.linked()
-                            && self.midi.is_some()
-                            && self.midi_tests == [true, true],
-                        Button::new("Enable live MIDI"),
-                    )
-                    .clicked()
-                {
-                    self.midi_live = true
-                }
-            }
-            if ui.button("Save controller settings").clicked() {
-                self.save()
-            }
-        });
+        self.controller_ui(ui)
     }
     fn export(&mut self, ui: &mut Ui) {
         title(
@@ -1137,8 +1031,7 @@ impl App {
                 )
                 .changed()
             {
-                self.midi_live = false;
-                self.midi_tests = [false; 2];
+                self.controller.changed_profile(&self.profile);
             }
             ui.add(
                 Slider::new(&mut self.profile.step, 0.1..=10.)
@@ -1158,8 +1051,8 @@ impl App {
                 if ui.button("Reset in memory").clicked() {
                     self.unlink();
                     self.focus = 0;
-                    self.midi_tests = [false; 2];
                     self.profile = Profile::default();
+                    self.controller.changed_profile(&self.profile);
                     theme(ui.ctx(), false)
                 }
             });
@@ -1174,8 +1067,8 @@ impl App {
                         Ok(imported)=>{
                             self.unlink();
                             self.focus=0;
-                            self.midi_tests=[false;2];
                             self.profile=imported.profile;
+                            self.controller.changed_profile(&self.profile);
                             self.info=format!("Loaded {} Develop bindings and skipped {}. Commands and Library keys excluded. Review Keyboard before saving.",imported.count,imported.skipped);
                         }
                         Err(e)=>self.info=e.to_string()
@@ -1186,8 +1079,8 @@ impl App {
                         Ok(p) => {
                             self.unlink();
                             self.focus = 0;
-                            self.midi_tests = [false; 2];
                             self.profile = p;
+                            self.controller.changed_profile(&self.profile);
                             theme(ui.ctx(), self.profile.light);
                             self.info = "Profile loaded. Save to keep it.".into()
                         }
@@ -1519,5 +1412,215 @@ impl App {
                 });
             },
         );
+    }
+}
+
+impl App {
+    fn controller_ui(&mut self, ui: &mut Ui) {
+        use huefletch::midi::{Control, Role};
+        let c = &mut self.controller;
+        let demo = c.selected().is_none();
+        card(ui, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui.strong("MIDI input");
+                if let Some(name) = c.selected() {
+                    ui.label(name);
+                    if ui.button("Disconnect").clicked() {
+                        self.queued = None;
+                        *c = controller::Controller::new(&self.profile)
+                    }
+                } else {
+                    ui.colored_label(accent(ui), "Test controller");
+                    if ui
+                        .add_enabled(!c.scanning(), Button::new("Find inputs"))
+                        .clicked()
+                    {
+                        c.refresh()
+                    }
+                }
+            });
+            if !c.status.is_empty() {
+                ui.weak(&c.status);
+            }
+            let mut pick = None;
+            if !c.sources.is_empty() {
+                ui.horizontal_wrapped(|ui| {
+                    for (i, source) in c.sources.iter().enumerate() {
+                        if ui.push_id(i, |ui| ui.button(&source.1)).inner.clicked() {
+                            pick = Some(source.clone())
+                        }
+                    }
+                });
+            }
+            if let Some(source) = pick {
+                c.connect(source, &self.profile)
+            }
+        });
+        if c.selected().is_none() != demo {
+            return;
+        }
+        let live = c.session.live();
+        let mut m = c.session.map().clone();
+        card(ui, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui.strong("Relative encoder");
+                ui.add_enabled_ui(!live, |ui| {
+                    for (idx, text) in ["Two’s complement", "Binary offset", "Sign and magnitude"]
+                        .iter()
+                        .enumerate()
+                    {
+                        ui.selectable_value(&mut m.format, idx as u8, *text);
+                    }
+                    ui.checkbox(&mut m.reverse, "Reverse");
+                });
+            });
+            ui.add_enabled_ui(!live, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    let mut dial = m.get(Role::Dial).unwrap_or(Control::cc(1, 16));
+                    ui.label("Channel");
+                    let changed = ui
+                        .add(DragValue::new(&mut dial.channel).range(1..=16))
+                        .changed();
+                    ui.label("CC");
+                    if (ui
+                        .add(DragValue::new(&mut dial.number).range(0..=127))
+                        .changed()
+                        || changed)
+                        && let Err(msg) = m.set(Role::Dial, Some(dial))
+                    {
+                        c.session.note = msg.into();
+                    }
+                    ui.weak(
+                        [
+                            "−1 = 127     +1 = 1",
+                            "−1 = 63     +1 = 65",
+                            "−1 = 65     +1 = 1",
+                        ][m.format as usize],
+                    );
+                });
+                ui.separator();
+                Grid::new("midi-mapping")
+                    .min_col_width(90.)
+                    .spacing([14., 6.])
+                    .show(ui, |ui| {
+                        for role in Role::ALL {
+                            let assigned = m.get(role);
+                            let learning = c.session.learning() == Some(role);
+                            ui.label(role.label());
+                            ui.label(assigned.map_or_else(|| "Unassigned".into(), Control::label));
+                            if ui
+                                .selectable_label(
+                                    learning,
+                                    if learning { "Cancel" } else { "Learn" },
+                                )
+                                .clicked()
+                            {
+                                c.invalidate();
+                                c.session.learn(role)
+                            }
+                            if role != Role::Dial
+                                && ui
+                                    .add_enabled(assigned.is_some(), Button::new("Clear"))
+                                    .clicked()
+                            {
+                                let _ = m.set(role, None);
+                            }
+                            ui.end_row();
+                        }
+                    });
+            });
+            if &m != c.session.map() {
+                c.invalidate();
+                c.session.replace(m.clone());
+            }
+        });
+        card(ui, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui.colored_label(accent(ui), if live { "LIVE MIDI" } else { "PRACTICE" });
+                let sample = &c.session.sample;
+                if !live {
+                    for (i, title) in ["Exposure", "Contrast", "Highlights"]
+                        .into_iter()
+                        .enumerate()
+                    {
+                        let color = if sample.index == i {
+                            accent(ui)
+                        } else {
+                            ui.visuals().weak_text_color()
+                        };
+                        ui.colored_label(color, format!("{title} {:+}", sample.values[i]));
+                    }
+                    ui.weak(if sample.coarse { "Coarse" } else { "Normal" });
+                }
+            });
+            if demo {
+                ui.horizontal_wrapped(|ui| {
+                    let (minus, plus) = [(127, 1), (63, 65), (65, 1)][m.format as usize];
+                    for (title, raw) in [
+                        ("Turn −", [176, 16, minus]),
+                        ("Turn +", [176, 16, plus]),
+                        ("Note 36", [144, 36, 127]),
+                        ("Note 37", [144, 37, 127]),
+                        ("CC 38", [176, 38, 127]),
+                    ] {
+                        if ui.button(title).clicked() {
+                            if raw[1] == 16 {
+                                c.session.receive(&[raw], false);
+                            } else {
+                                c.session.receive(&[raw, [raw[0], raw[1], 0]], false);
+                            }
+                        }
+                    }
+                });
+                ui.weak("Test controls use channel 1 and CC 16. Choose Learn, then try a button. No photos are edited.");
+            }
+            if !c.session.last.is_empty() {
+                ui.weak(format!("Received   {}", c.session.last));
+            }
+            ui.label(&c.session.note);
+            if !demo {
+                ui.horizontal_wrapped(|ui| {
+                    if live {
+                        if ui.button("Stop live MIDI").clicked() {
+                            self.queued = None;
+                            c.pause("Live input stopped. Test the dial to resume.");
+                        }
+                    } else {
+                        if ui
+                            .add_enabled(
+                                c.session.learning().is_none(),
+                                Button::new("Save for this input"),
+                            )
+                            .clicked()
+                        {
+                            c.save()
+                        }
+                        if ui
+                            .add_enabled(
+                                !self.safe_mode && self.panel.linked() && c.session.can_enable(),
+                                Button::new("Enable live MIDI"),
+                            )
+                            .clicked()
+                        {
+                            c.invalidate();
+                            c.session.enable();
+                        }
+                        let [minus, plus] = c.session.directions();
+                        ui.weak(format!(
+                            "Tested    − {}    + {}",
+                            if minus { "yes" } else { "no" },
+                            if plus { "yes" } else { "no" }
+                        ));
+                    }
+                });
+                ui.weak(if self.safe_mode {
+                    "Live MIDI is unavailable in safe mode."
+                } else if cfg!(target_os = "linux") {
+                    "Live input requires a linked selection and the main editor in focus."
+                } else {
+                    "Live input requires a linked selection and Lightroom Classic in front."
+                });
+            }
+        });
     }
 }

@@ -3,6 +3,7 @@ pub mod bridge;
 pub mod controls;
 pub mod gestures;
 pub mod menus;
+pub mod midi;
 pub mod migrate;
 pub mod panel;
 pub mod storage;
