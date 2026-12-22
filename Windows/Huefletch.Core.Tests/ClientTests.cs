@@ -14,6 +14,27 @@ public class ClientTests
 {
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(10);
 
+    [Fact]
+    public async Task ThrowingObserverDoesNotEscapeTheUiQueueOrPreventReconnect()
+    {
+        using var command = LoopbackServer.LineReceiver();
+        using var response = LoopbackServer.ResponseSender();
+        var ui = Channel.CreateUnbounded<Action>();
+        var calls = 0;
+        using var client = new LightroomCommandClient(TestToken.Value, state =>
+        {
+            if (state is LightroomCommandClient.State.Ready && ++calls == 1)
+                throw new InvalidOperationException("Observer failed");
+        }, port: command.Port, responsePort: response.Port, dispatch: callback => ui.Writer.TryWrite(callback));
+        client.Start();
+        var first = await ui.Reader.ReadAsync().AsTask().WaitAsync(Timeout);
+        first();
+        client.Reconnect();
+        var second = await ui.Reader.ReadAsync().AsTask().WaitAsync(Timeout);
+        second();
+        Assert.Equal(2, calls);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

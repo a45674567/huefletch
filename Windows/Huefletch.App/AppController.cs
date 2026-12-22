@@ -488,11 +488,13 @@ internal sealed class AppController : IDisposable
         switch (state)
         {
             case LightroomCommandClient.State.Ready:
-                var wasConnected = isConnected;
+                // A busy UI may miss the old connection's Waiting callback
+                // when a retry replaces it first. Each Ready starts a new pair.
+                if (isConnected) ResetConnection();
                 isConnected = true;
                 Status = $"Connected to the Huefletch plug-in on 127.0.0.1:{Contract.RequestPort}";
                 Log.Write("Bridge connected");
-                if (!wasConnected) Send(LightroomRequest.Query(LightroomQuery.Context));
+                Send(LightroomRequest.Query(LightroomQuery.Context));
                 break;
             case LightroomCommandClient.State.Waiting(var reason):
                 if (isConnected)

@@ -504,8 +504,17 @@ public sealed class LightroomCommandClient : IDisposable
         {
             if (next.Epoch != epoch || !IsCurrent(next.Source)) return;
         }
-        if (next.State is { } state) onState(state);
-        else if (next.Message is { } message) onMessage(message);
+        // An asynchronous dispatcher returns before the callback runs. Keep
+        // the same exception boundary on the destination thread as on the worker.
+        try
+        {
+            if (next.State is { } state) onState(state);
+            else if (next.Message is { } message) onMessage(message);
+        }
+        catch (Exception error)
+        {
+            System.Diagnostics.Trace.TraceError("Lightroom callback failed ({0})", error.GetType().Name);
+        }
     }
 
     private static void InvokeLater(Action<Exception?> completion, Exception? error) =>
