@@ -25,9 +25,10 @@ final class BasicCoordinator {
         let id: String
         let action: String
         var value: Double
+        var wheel = false
     }
     private enum Request {
-        case arm, read, edit(Operation)
+        case arm, read, reselect, edit(Operation)
     }
     private(set) var readings = [String: Reading]()
     private(set) var targets = [String: Double]()
@@ -42,7 +43,7 @@ final class BasicCoordinator {
     @ObservationIgnored private var timer: Task<Void, Never>?
     @ObservationIgnored private var send: ((LightroomRequest) -> Int?)?
     @ObservationIgnored private var cancelled = Set<Int>()
-    @ObservationIgnored private var held: String?
+    private var held: String?
     @ObservationIgnored private var blocked: String?
 
     func link(layout: PanelLayout? = nil, send: @escaping (LightroomRequest) -> Int?) {
@@ -66,6 +67,7 @@ final class BasicCoordinator {
         if let held { blocked = held }
         pending = nil
         queue.removeAll()
+        awaitingSelection = false
         targets.removeAll()
         readings.removeAll()
         active = false
@@ -74,6 +76,41 @@ final class BasicCoordinator {
         send = nil
         sequence = 0
         status = message
+    }
+
+    var canChooseColor: Bool { !active || (ready && !syncing && held == nil) }
+
+    // A reselect is a read on the same ticket. If a refresh is already
+    // in flight, let it finish but discard its old channel values.
+    @ObservationIgnored private var awaitingSelection = false
+
+    func reselect(_ layout: PanelLayout) {
+        guard active, layout.parameters != parameters else { return }
+        guard canChooseColor, workspace == .develop, layout.workspace == workspace,
+              layout.valid, !layout.parameters.isEmpty else {
+            stop("Layout changed. Relink the photo.")
+            return
+        }
+        parameters = layout.parameters
+        readings.removeAll()
+        targets.removeAll()
+        status = "Reading color…"
+        if pending != nil { awaitingSelection = true }
+        else { issue(.reselect) }
+    }
+
+    func moveWheel(_ range: GradeRange, to point: GradePoint) {
+        let hue = range.controls[0], sat = range.controls[1]
+        guard ready, let h = readings[hue], let s = readings[sat],
+              point.hue.isFinite, point.saturation.isFinite else { return }
+        // Replace only the unsent tail of this drag. Each write still gets
+        // its own target check, sequence number and acknowledgement.
+        while queue.last?.wheel == true { queue.removeLast() }
+        for (id, reading, value) in [(hue, h, point.hue), (sat, s, point.saturation)] {
+            if !active { return }
+            enqueue(Operation(id: id, action: "set",
+                              value: min(reading.maximum, max(reading.minimum, value)), wheel: true))
+        }
     }
 
     func set(_ id: String, _ target: Double) {
@@ -116,7 +153,7 @@ final class BasicCoordinator {
 
     private func enqueue(_ op: Operation) {
         if let last = queue.last, last.id == op.id, last.action == op.action,
-           op.action == "set" || op.action == "reset" {
+           last.wheel == op.wheel, op.action == "set" || op.action == "reset" {
             queue.removeLast()
         } else if let last = queue.last, last.id == op.id, last.action == "step", op.action == "step",
                   let descriptor = ParameterCatalog.descriptor(scope: .develop, id: op.id),
@@ -162,6 +199,11 @@ final class BasicCoordinator {
         if let ticket {
             sequence += 1
             payload = ["op": "read", "ticket": ticket, "seq": sequence]
+            if case .reselect = request {
+                payload["op"] = "reselect"
+                payload["workspace"] = workspace.rawValue
+                payload["controls"] = parameters
+            }
             if case .edit(let op) = request {
                 payload["op"] = "edit"
                 payload["choice"] = op.id
@@ -189,8 +231,8 @@ final class BasicCoordinator {
         pending = nil
         let text = ack.message ?? ""
         guard ack.accepted else {
-            if case .arm = current.request, text.contains("Unknown control") {
-                stop("Install the Preview 11 plug-in and restart Lightroom.")
+            if text.contains("Unknown control") || text.contains("Slider outside workspace") || text.contains("Unknown operation") {
+                stop("Install the Preview 12 plug-in and restart Lightroom.")
             } else if text.contains("Reconnect Studio") {
                 stop("Link expired or selection changed. Relink to edit.")
             } else {
@@ -206,7 +248,12 @@ final class BasicCoordinator {
             ticket = String(text.dropFirst(4))
             issue(.read)
             return true
-        case .read:
+        case .read, .reselect:
+            if awaitingSelection {
+                awaitingSelection = false
+                issue(.reselect)
+                return true
+            }
             guard text.hasPrefix("HFBasic/"),
                   let values = try? JSONDecoder().decode([String: Reading].self, from: Data(text.dropFirst(8).utf8)),
                   Set(values.keys) == Set(parameters), values.values.allSatisfy(\.valid) else {

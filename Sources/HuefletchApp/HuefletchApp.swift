@@ -212,6 +212,7 @@ final class CommandStore {
         layouts.changed = { [weak self] reset in
             guard let self else { return }
             if reset { self.basic.stop("Layout changed. Link the selection to edit.") }
+            else { self.basic.reselect(self.layouts.current) }
             FloatingPanels.shared.syncDetached()
         }
 

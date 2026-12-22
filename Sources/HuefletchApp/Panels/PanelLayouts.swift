@@ -19,7 +19,7 @@ enum PanelWorkspace: String, CaseIterable, Codable {
     var options: [String] {
         let tone = ["Exposure","Contrast","Highlights","Shadows","Whites","Blacks","Texture","Clarity","Dehaze","Saturation"]
         switch self {
-        case .develop: return tone + ["Vibrance","Tint","ParametricHighlights","ParametricLights","ParametricDarks","ParametricShadows"]
+        case .develop: return ["@Mixer", "@Grade", "ColorGradeBlending", "SplitToningBalance"] + tone + ["Vibrance","Tint","ParametricHighlights","ParametricLights","ParametricDarks","ParametricShadows"]
         case .masking: return tone.map { "local_" + $0 }
         case .crop: return ["straightenAngle","@Ratios","@Framing"] + tone
         case .library: return ["@Navigation","@Flags","@Rating","@Labels","@Views"]
@@ -38,6 +38,8 @@ enum PanelWorkspace: String, CaseIterable, Codable {
     }
 
     static func label(_ id: String) -> String {
+        if id == "@Mixer" { return "Color Mixer" }
+        if id == "@Grade" { return "Color Grading" }
         if id.hasPrefix("@") { return String(id.dropFirst()) }
         return ParameterCatalog.descriptor(scope: .develop, id: id)?.label ?? id
     }
@@ -50,12 +52,31 @@ struct PanelLayout: Codable, Identifiable, Equatable {
     var rows: [String]
     var detached = Set<String>()
 
-    var parameters: [String] { rows.filter { !$0.hasPrefix("@") } }
+    var channel: MixerChannel?
+    var tonalRange: GradeRange?
+    var mixer: MixerChannel { channel ?? .red }
+    var grade: GradeRange { tonalRange ?? .midtones }
+
+    var parameters: [String] {
+        rows.flatMap { id -> [String] in
+            if id == "@Mixer" { return mixer.controls }
+            if id == "@Grade" { return grade.controls }
+            return id.hasPrefix("@") ? [] : [id]
+        }
+    }
+
+    var slots: Int { rows.count + rows.filter { $0 == "@Mixer" || $0 == "@Grade" }.count * 2 }
+
+    func canAdd(_ id: String) -> Bool {
+        var proposed = self
+        proposed.rows.append(id)
+        return proposed.slots <= 6 && workspace.options.contains(id) && !rows.contains(id)
+    }
 
     var valid: Bool {
         let controls = Set(rows)
         return !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && name.count <= 32 &&
-            !name.contains(where: \.isNewline) && (1...6).contains(rows.count) &&
+            !name.contains(where: \.isNewline) && (1...6).contains(slots) &&
             rows.count == controls.count && controls.isSubset(of: workspace.options) &&
             detached.isSubset(of: controls)
     }
@@ -80,6 +101,21 @@ final class PanelLayouts {
         var layouts: [PanelLayout]
         var selection: [PanelWorkspace: UUID]
         var pinned: PanelWorkspace?
+        var colorInstalled: Bool?
+
+        mutating func installColor() {
+            guard colorInstalled != true else { return }
+            colorInstalled = true
+            guard layouts.count < 40 else { return }
+            let names = layouts.filter { $0.workspace == .develop }.map { $0.name.lowercased() }
+            var name = "Color"
+            var number = 2
+            while names.contains(name.lowercased()) {
+                name = "Color \(number)"
+                number += 1
+            }
+            layouts.append(PanelLayout(name: name, workspace: .develop, rows: ["@Mixer", "@Grade"]))
+        }
 
         static func initial() -> Self {
             let defaults = PanelWorkspace.allCases.map {
@@ -114,6 +150,7 @@ final class PanelLayouts {
         } else {
             state = .initial()
         }
+        state.installColor()
     }
 
     var follows: Bool { state.pinned == nil }
@@ -160,7 +197,9 @@ final class PanelLayouts {
         layout.name = draft.name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard allowed(layout) else { return }
         if let i = state.layouts.firstIndex(where: { $0.id == layout.id }) {
-            // Detaching and docking can happen while the editor is open.
+            // Changing a channel or docking a control can happen with the editor open.
+            layout.channel = state.layouts[i].channel
+            layout.tonalRange = state.layouts[i].tonalRange
             layout.detached = state.layouts[i].detached.intersection(layout.rows)
             state.layouts[i] = layout
         } else { state.layouts.append(layout) }
@@ -182,6 +221,13 @@ final class PanelLayouts {
               state.layouts[i].rows.contains(row) else { return }
         if enabled { state.layouts[i].detached.insert(row) }
         else { state.layouts[i].detached.remove(row) }
+        persist(reset: false)
+    }
+
+    func chooseColor(in id: UUID, channel: MixerChannel? = nil, range: GradeRange? = nil) {
+        guard current.id == id, let i = state.layouts.firstIndex(where: { $0.id == id }) else { return }
+        if let channel, current.rows.contains("@Mixer") { state.layouts[i].channel = channel }
+        if let range, current.rows.contains("@Grade") { state.layouts[i].tonalRange = range }
         persist(reset: false)
     }
 

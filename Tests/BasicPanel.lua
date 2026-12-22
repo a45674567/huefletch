@@ -116,6 +116,52 @@ assert(not panel("Masking",{"local_Exposure"}))
 tool="dust"
 assert(not panel("Remove",{"Exposure"}))
 tool="loupe"
+-- Channel browsing must retain the original selection, ticket and expiry.
+local function reselect(ids)
+    seq=seq+1
+    return Studio.run(Json.encode({op="reselect",workspace="Develop",ticket=ticket,
+        seq=seq,controls=Json.array(ids)}))
+end
+local before=writes
+local grades={
+    {"SplitToningShadowHue","SplitToningShadowSaturation","ColorGradeShadowLum"},
+    {"ColorGradeMidtoneHue","ColorGradeMidtoneSat","ColorGradeMidtoneLum"},
+    {"SplitToningHighlightHue","SplitToningHighlightSaturation","ColorGradeHighlightLum"},
+    {"ColorGradeGlobalHue","ColorGradeGlobalSat","ColorGradeGlobalLum"}
+}
+assert(panel("Develop",{"Exposure"}))
+for _,color in ipairs({"Red","Orange","Yellow","Green","Aqua","Blue","Purple","Magenta"}) do
+    for _,grade in ipairs(grades) do
+        local ids={"HueAdjustment"..color,"SaturationAdjustment"..color,"LuminanceAdjustment"..color,
+                   grade[1],grade[2],grade[3]}
+        for _,id in ipairs(ids) do values[id]=0 end
+        local accepted,message=reselect(ids)
+        assert(accepted and #message<1024,message)
+        local snapshot=Json.decode(message:sub(9))
+        for _,id in ipairs(ids) do assert(snapshot[id].value==0) end
+    end
+end
+assert(writes==before)
+assert(not send("edit","HueAdjustmentRed","set",1))
+assert(panel("Develop",{"HueAdjustmentRed"}))
+assert(send("edit","HueAdjustmentRed","set",3))
+assert(values.HueAdjustmentRed==3)
+assert(not reselect({"local_Exposure"}))
+assert(panel("Develop",grades[1]))
+assert(send("edit",grades[1][1],"set",20))
+photo={localIdentifier=4}
+assert(not send("edit",grades[1][2],"set",75))
+assert(values[grades[1][2]]==0)
+assert(panel("Develop",grades[1]))
+photo={localIdentifier=5}
+assert(not reselect(grades[2]))
+assert(panel("Develop",grades[1]))
+time=time+59
+assert(reselect(grades[2]))
+time=time+2
+assert(not reselect(grades[3]))
+assert(writes==before+2)
+print("32 color combinations, read-only switching, stale axes, mid-wheel selection and expiry passed")
 local rating=Json.encode({op="panelAction",workspace="Library",command="rating",argument="4"})
 assert(not Studio.run(rating) and stars==0)
 module="library"

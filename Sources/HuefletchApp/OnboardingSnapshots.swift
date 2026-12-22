@@ -54,6 +54,23 @@ enum OnboardingSnapshots {
                     "Shadows": .init(value: 26, minimum: -100, maximum: 100)
                 ]
                 capture(BasicPanel(store: store, preview: basic), width: 334, name: "basic-\(suffix)", to: directory, scheme: scheme)
+                if let color = store.layouts.choices(for: .develop).first(where: { $0.rows == ["@Mixer", "@Grade"] }) {
+                    var example = color
+                    example.channel = .blue
+                    var values = [String: BasicCoordinator.Reading]()
+                    for (id, value) in zip(example.mixer.controls, [-14.0, 23.0, -8.0]) {
+                        values[id] = .init(value: value, minimum: -100, maximum: 100)
+                    }
+                    values[example.grade.controls[0]] = .init(value: 38, minimum: 0, maximum: 360)
+                    values[example.grade.controls[1]] = .init(value: 55, minimum: 0, maximum: 100)
+                    values[example.grade.controls[2]] = .init(value: 12, minimum: -100, maximum: 100)
+                    capture(BasicPanel(store: store, preview: values, sample: example), width: 334,
+                            name: "color-\(suffix)", to: directory, scheme: scheme)
+                    example.detached = ["@Grade"]
+                    capture(BasicPanel(store: store, preview: values, detachedRow: "@Grade",
+                                       ownerID: example.id, sample: example), width: 316,
+                            name: "grading-\(suffix)", to: directory, scheme: scheme)
+                }
                 let library = store.layouts.selected(for: .library)
                 capture(BasicPanel(store: store, preview: [:], sample: library), width: 334,
                         name: "culling-\(suffix)", to: directory, scheme: scheme)

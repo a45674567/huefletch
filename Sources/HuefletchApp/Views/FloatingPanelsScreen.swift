@@ -5,6 +5,7 @@ import HuefletchCore
 /// Reference. Each section view brings its own rows.
 struct FloatingPanelsScreen: View {
     let store: CommandStore
+    @AppStorage("org.huefletch.panel-speed") private var fasterScroll = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: Synth.Space.xl) {
@@ -13,6 +14,9 @@ struct FloatingPanelsScreen: View {
                 SettingRow(title: "Current layout", detail: "Choose a layout for each workspace. Use the arrow beside a control to detach it.") {
                     Button("Edit Layouts…") { FloatingPanels.shared.editLayouts(store) }
                     Button("Open Editing Panel") { FloatingPanels.shared.showBasic(store) }
+                }
+                SettingRow(title: "Accelerate scrolling", detail: "Quick turns on a panel slider increase its step. Reverse direction or hold Shift for fixed steps.") {
+                    Toggle("Accelerate scrolling", isOn: $fasterScroll).labelsHidden().toggleStyle(.switch)
                 }
                 SettingRow(title: "Follow Lightroom", detail: "Switch controls when the module or tool changes. Link the selection again before adjusting sliders.") {
                     Toggle("Follow Lightroom", isOn: Binding(get: { store.layouts.follows }, set: {

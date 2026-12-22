@@ -66,21 +66,24 @@ struct LayoutEditor: View {
             }
             HStack {
                 Text("Controls").font(.headline)
-                Text("\(draft.rows.count) of 6").font(.callout).foregroundStyle(.secondary)
+                Text("\(draft.slots) of 6").font(.callout).foregroundStyle(.secondary)
                 Spacer()
                 Menu("Add Control") {
                     ForEach(draft.workspace.options, id: \.self) { id in
                         Button(PanelWorkspace.label(id)) {
-                            if draft.rows.count < 6 && !draft.rows.contains(id) { draft.rows.append(id) }
-                        }.disabled(draft.rows.contains(id))
+                            if draft.canAdd(id) { draft.rows.append(id) }
+                        }.disabled(!draft.canAdd(id))
                     }
-                }.fixedSize().disabled(draft.rows.count >= 6 || draft.rows.count == draft.workspace.options.count)
+                }.fixedSize().disabled(draft.slots >= 6 || draft.rows.count == draft.workspace.options.count)
             }
             VStack(spacing: 0) {
                 ForEach(draft.rows, id: \.self) { id in
                     if id != draft.rows.first { Divider() }
                     HStack(spacing: 14) {
                         Text(PanelWorkspace.label(id))
+                        if id == "@Grade" || id == "@Mixer" {
+                            Text("3 controls").font(.caption).foregroundStyle(.secondary)
+                        }
                         Spacer()
                         Button { draft.move(id, by: -1) } label: { Image(systemName: "chevron.up") }
                             .disabled(draft.rows.first == id).accessibilityLabel("Move \(PanelWorkspace.label(id)) up")

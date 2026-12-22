@@ -131,6 +131,9 @@ struct BasicPanel: View {
                         .background(.quaternary, in: RoundedRectangle(cornerRadius: 4))
                 }
                 Text(title).font(.body.weight(.medium)).lineLimit(1)
+                if id == "@Mixer" {
+                    Text(layout.mixer.rawValue).foregroundStyle(.secondary)
+                }
                 Spacer()
                 if slider {
                     Text(shown).monospacedDigit().foregroundStyle(.secondary)
@@ -146,7 +149,10 @@ struct BasicPanel: View {
                     }.buttonStyle(.plain).help("Detach \(title)").accessibilityLabel("Detach \(title)")
                 }
             }
-            if slider {
+            if id == "@Grade" || id == "@Mixer" {
+                ColorControls(store: store, layout: layout, grading: id == "@Grade",
+                              readings: preview ?? session.readings, matches: matches)
+            } else if slider {
                 BasicSlider(label: title, reading: matches ? reading : nil, value: value, input: map.input,
                             change: { if layoutID == store.layouts.current.id { session.set(id, $0) } },
                             scroll: { steps, shift in
@@ -171,7 +177,8 @@ struct BasicPanel: View {
 }
 
 /// Keep wheel handling local to the slider. No global event monitor is needed.
-private struct BasicSlider: NSViewRepresentable {
+struct BasicSlider: NSViewRepresentable {
+    @AppStorage("org.huefletch.panel-speed") private var fasterScroll = false
     let label: String
     let reading: BasicCoordinator.Reading?
     let value: Double
@@ -183,6 +190,8 @@ private struct BasicSlider: NSViewRepresentable {
         var change: ((Double) -> Void)?
         var scroll: ((Int, Bool) -> Void)?
         var inverted = false
+        var speed = PanelScrollSpeed()
+        var accelerate = false
         var accumulator = ScrollStepAccumulator()
 
         override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
@@ -194,7 +203,7 @@ private struct BasicSlider: NSViewRepresentable {
         override func scrollWheel(with event: NSEvent) {
             guard isEnabled, !event.modifierFlags.contains(.command),
                   !event.modifierFlags.contains(.control) else { return }
-            if event.phase.contains(.began) { accumulator.reset() }
+            if event.phase.contains(.began) { accumulator.reset(); speed = PanelScrollSpeed() }
             let shift = event.modifierFlags.contains(.shift)
             let vertical = event.scrollingDeltaY
             let raw = vertical == 0 && shift ? event.scrollingDeltaX : vertical
@@ -202,7 +211,8 @@ private struct BasicSlider: NSViewRepresentable {
             let steps = accumulator.steps(lineDelta: delta, pointDelta: delta,
                                           isContinuous: event.hasPreciseScrollingDeltas,
                                           isMomentum: !event.momentumPhase.isEmpty)
-            if steps != 0 { scroll?(steps, shift) }
+            let adjusted = speed.scale(steps, at: event.timestamp, enabled: accelerate, shift: shift)
+            if adjusted != 0 { scroll?(adjusted, shift) }
         }
     }
 
@@ -218,10 +228,11 @@ private struct BasicSlider: NSViewRepresentable {
         control.change = change
         control.scroll = scroll
         control.inverted = input.invertWheel
+        control.accelerate = fasterScroll
         control.accumulator.pointsPerStep = input.trackpadPointsPerStep
         control.setAccessibilityLabel(label)
         control.isEnabled = reading != nil
-        if reading == nil { control.accumulator.reset() }
+        if reading == nil { control.accumulator.reset(); control.speed = PanelScrollSpeed() }
         control.minValue = reading?.minimum ?? -1
         control.maxValue = reading?.maximum ?? 1
         if control.doubleValue != value { control.doubleValue = value }

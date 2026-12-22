@@ -63,6 +63,18 @@ local tone={Exposure=true,Contrast=true,Highlights=true,Shadows=true,Whites=true
     Blacks=true,Texture=true,Clarity=true,Dehaze=true,Saturation=true}
 local extra={Tint=true,Vibrance=true,ParametricHighlights=true,ParametricLights=true,
     ParametricDarks=true,ParametricShadows=true}
+-- Only the grading and HSL axes exposed by the native color groups.
+extra.ColorGradeBlending=true
+extra.SplitToningBalance=true
+for _,ids in pairs(ranges) do
+    for _,id in ipairs(ids) do extra[id]=true end
+end
+for channel in pairs(channels) do
+    for axis,prefix in pairs(mixer) do
+        if axis~="Mono" then extra[prefix..channel]=true end
+    end
+end
+
 local function panelControls(s,r)
     local workspace=({masking="Masking",crop="Crop",dust="Remove"})[s.tool] or "Develop"
     assert(r.workspace==workspace and workspace~="Remove","Workspace changed")
@@ -425,6 +437,11 @@ function Studio.run(text)
         s.seq=r.seq
         s.written={}
         if r.op=="end" then _G.huefletchStudio=nil return "Disconnected" end
+        -- Preserve the original ticket, photo, tool and expiry on a channel change.
+        if r.op=="reselect" and s.group=="Panel" and r.workspace=="Develop" then
+            s.controls=panelControls(s,r)
+            return basicSnapshot(s)
+        end
         if r.op=="read" and (s.group=="Basic" or s.group=="Panel") then
             return basicSnapshot(s)
         end
