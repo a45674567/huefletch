@@ -1,3 +1,7 @@
+# Huefletch Rust desktop alpha
+
+Use `cargo run --locked` to start the cross-platform Rust app. See [the Rust guide](docs/RUST.md) for setup, supported workflows and limitations. The following instructions describe the legacy editions.
+
 # Huefletch Classic
 
 A desktop companion for Adobe Lightroom Classic. [Download the desktop preview](https://github.com/a45674567/huefletch/releases) or [check the build results](https://github.com/a45674567/huefletch/actions).

@@ -19,3 +19,5 @@ Resources/Icon/*.iconset/
 # .NET build output (Windows/).
 bin/
 obj/
+
+/target/

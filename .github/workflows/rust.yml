@@ -1,0 +1,103 @@
+name: Rust desktop
+on:
+  push:
+    branches: [rust-port]
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  CARGO_TERM_COLOR: never
+  MACOSX_DEPLOYMENT_TARGET: '14.0'
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, windows-2025, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Prepare Rust
+        run: |
+          rustup update stable --no-self-update
+          rustup default stable
+          rustc -Vv
+          if [ "$RUNNER_OS" = macOS ]; then rustup target add x86_64-apple-darwin aarch64-apple-darwin; fi
+          if [ "$RUNNER_OS" = Linux ]; then
+            sudo apt-get update -qq
+            sudo apt-get install -y lua5.1 xvfb xauth libxkbcommon-x11-0 libgl1-mesa-dri
+          fi
+      - name: Test desktop, bridge and installer
+        run: |
+          cargo test --locked --all-targets
+          if [ "$RUNNER_OS" = Linux ]; then
+            cargo test --locked plugin_roundtrip -- --ignored
+          fi
+      - name: Package universal macOS app
+        if: runner.os == 'macOS'
+        run: |
+          app="package/Huefletch Rust.app"
+          mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" dist
+          cargo build --release --locked --target aarch64-apple-darwin --target x86_64-apple-darwin
+          exe="$app/Contents/MacOS/huefletch"
+          lipo -create target/{aarch64,x86_64}-apple-darwin/release/huefletch -output "$exe"
+          chmod +x "$exe"
+          lipo -archs "$exe"
+          lipo "$exe" -verify_arch x86_64 arm64
+          cp Resources/Huefletch.icns LICENSE Resources/Fonts/Inter-OFL.txt "$app/Contents/Resources/"
+          info="$app/Contents/Info.plist"
+          cp Resources/Info.plist "$info"
+          plutil -replace CFBundleIdentifier -string org.huefletch.classic.rust "$info"
+          plutil -replace CFBundleExecutable -string huefletch "$info"
+          plutil -replace CFBundleName -string 'Huefletch Rust' "$info"
+          plutil -replace CFBundleDisplayName -string 'Huefletch Rust' "$info"
+          plutil -replace CFBundleShortVersionString -string '0.10.0' "$info"
+          plutil -replace CFBundleVersion -string "$GITHUB_RUN_NUMBER" "$info"
+          codesign --force --sign - "$app"
+          codesign --verify --strict --deep --verbose=2 "$app"
+          ditto -c -k --keepParent "$app" dist/Huefletch-Rust-Mac-Universal.zip
+          ditto -x -k dist/Huefletch-Rust-Mac-Universal.zip inspect
+          codesign --verify --strict --deep --verbose=2 "inspect/Huefletch Rust.app"
+          cmp "$exe" "inspect/Huefletch Rust.app/Contents/MacOS/huefletch"
+      - name: Package native Windows or Linux executable
+        if: runner.os != 'macOS'
+        run: |
+          cargo build --release --locked
+          mkdir -p package dist
+          cp LICENSE Resources/Fonts/Inter-OFL.txt docs/RUST.md package/
+          if [ "$RUNNER_OS" = Windows ]; then
+            cp target/release/huefletch.exe package/Huefletch.exe
+            (cd package && 7z a ../dist/Huefletch-Rust-Windows-x64.zip ./*)
+          else
+            cp target/release/huefletch package/
+            tar czf dist/Huefletch-Rust-Linux-x64.tar.gz -C package .
+            LIBGL_ALWAYS_SOFTWARE=1 timeout 45 xvfb-run -a -s "-screen 0 1300x960x24 -nolisten tcp" ./package/huefletch --review screenshots
+            for image in editor mixer keyboard health settings export light; do test -s "screenshots/$image.png"; done
+          fi
+      - name: Check archive
+        run: |
+          cd dist
+          if [ "$RUNNER_OS" = macOS ]; then
+            shasum -a 256 Huefletch-* > SHA256SUMS
+            shasum -a 256 -c SHA256SUMS
+          else
+            sha256sum Huefletch-* > SHA256SUMS
+            sha256sum -c SHA256SUMS
+          fi
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Huefletch-Rust-${{ runner.os }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v6
+        if: runner.os == 'Linux'
+        with:
+          name: Rust-screenshots
+          path: screenshots/*.png

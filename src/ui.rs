@@ -1,0 +1,1009 @@
+use super::*;
+use huefletch::PLUGIN_VERSION;
+const MINT: Color32 = Color32::from_rgb(101, 222, 183);
+const INK: Color32 = Color32::from_rgb(18, 27, 33);
+const SKY: Color32 = Color32::from_rgb(122, 174, 251);
+const SWATCHES: [Color32; 8] = [
+    Color32::from_rgb(241, 90, 94),
+    Color32::from_rgb(246, 156, 74),
+    Color32::from_rgb(243, 206, 88),
+    Color32::from_rgb(89, 185, 120),
+    Color32::from_rgb(67, 208, 196),
+    Color32::from_rgb(85, 150, 232),
+    Color32::from_rgb(160, 126, 235),
+    Color32::from_rgb(221, 111, 190),
+];
+pub fn fonts(ctx: &Context) {
+    let mut f = FontDefinitions::default();
+    f.font_data.insert(
+        "Inter".into(),
+        FontData::from_static(include_bytes!("../Resources/Fonts/Inter-Variable.ttf")).into(),
+    );
+    f.families
+        .entry(FontFamily::Proportional)
+        .or_default()
+        .insert(0, "Inter".into());
+    ctx.set_fonts(f);
+}
+pub fn theme(ctx: &Context, light: bool) {
+    let mut v = if light {
+        Visuals::light()
+    } else {
+        Visuals::dark()
+    };
+    if !light {
+        v.panel_fill = Color32::from_rgb(23, 26, 31);
+        v.window_fill = Color32::from_rgb(34, 38, 44);
+        v.extreme_bg_color = Color32::from_rgb(17, 20, 24);
+        v.widgets.inactive.bg_fill = Color32::from_rgb(50, 55, 62);
+        v.widgets.inactive.weak_bg_fill = v.widgets.inactive.bg_fill;
+        v.widgets.noninteractive.fg_stroke.color = Color32::from_rgb(217, 222, 229);
+    }
+    v.selection.bg_fill = if light {
+        Color32::from_rgb(188, 231, 219)
+    } else {
+        Color32::from_rgb(42, 77, 72)
+    };
+    v.selection.stroke = Stroke::new(1_f32, if light { INK } else { MINT });
+    v.slider_trailing_fill = true;
+    ctx.set_visuals(v);
+    ctx.style_mut(|s| {
+        s.spacing.item_spacing = vec2(9., 9.);
+        s.spacing.button_padding = vec2(12., 6.);
+        s.spacing.interact_size.y = 28.;
+        s.text_styles
+            .insert(TextStyle::Body, FontId::proportional(14.));
+        s.text_styles
+            .insert(TextStyle::Button, FontId::proportional(14.));
+        s.text_styles
+            .insert(TextStyle::Heading, FontId::proportional(25.));
+    });
+}
+fn accent(ui: &Ui) -> Color32 {
+    if ui.visuals().dark_mode {
+        MINT
+    } else {
+        Color32::from_rgb(0, 103, 87)
+    }
+}
+fn primary(ui: &mut Ui, text: &str) -> Response {
+    ui.add(
+        Button::new(RichText::new(text).color(INK).strong())
+            .fill(MINT)
+            .corner_radius(7),
+    )
+}
+fn card(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
+    Frame::new()
+        .fill(ui.visuals().window_fill)
+        .corner_radius(11)
+        .inner_margin(16)
+        .stroke(ui.visuals().widgets.noninteractive.bg_stroke)
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            add(ui);
+        });
+}
+fn caption(ui: &mut Ui, text: &str) {
+    ui.label(
+        RichText::new(text)
+            .size(11.)
+            .extra_letter_spacing(1.1)
+            .weak()
+            .strong(),
+    );
+}
+fn title(ui: &mut Ui, text: &str, detail: &str) {
+    ui.heading(text);
+    ui.label(RichText::new(detail).weak());
+    ui.add_space(10.);
+}
+fn label(key: &str) -> &str {
+    param(key).map_or(key, |p| p.label.as_str())
+}
+fn nav(ui: &mut Ui, text: &str, active: bool) -> bool {
+    let color = if active {
+        accent(ui)
+    } else {
+        ui.visuals().text_color()
+    };
+    let fill = if active {
+        ui.visuals().selection.bg_fill
+    } else {
+        Color32::TRANSPARENT
+    };
+    ui.add_sized(
+        [ui.available_width(), 26.],
+        Button::new(RichText::new(text).color(color))
+            .fill(fill)
+            .corner_radius(6),
+    )
+    .clicked()
+}
+fn show_result<T>(result: std::io::Result<T>, message: impl FnOnce(T) -> String) -> String {
+    result.map(message).unwrap_or_else(|e| e.to_string())
+}
+impl App {
+    pub fn draw(&mut self, ctx: &Context) {
+        TopBottomPanel::top("header")
+            .exact_height(62.)
+            .show(ctx, |ui| {
+                ui.horizontal_centered(|ui| {
+                    ui.add_space(10.);
+                    let (rect, _) = ui.allocate_exact_size(vec2(30., 30.), Sense::hover());
+                    for (i, &tint) in SWATCHES.iter().take(6).enumerate() {
+                        let a = Vec2::angled(i as f32 * std::f32::consts::TAU / 6.);
+                        ui.painter().line_segment(
+                            [
+                                rect.center() + a * 13.,
+                                rect.center() + a * 4. + a.rot90() * 6.,
+                            ],
+                            Stroke::new(4_f32, tint),
+                        );
+                    }
+                    ui.label(RichText::new("Huefletch").strong().size(21.));
+                    ui.add_space(6.);
+                    ui.label(
+                        RichText::new("RUST   /   ALPHA")
+                            .size(10.5)
+                            .extra_letter_spacing(1.)
+                            .weak(),
+                    );
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        ui.add_space(10.);
+                        if self.offline() {
+                            if primary(ui, "Connect to Classic").clicked() {
+                                self.connect()
+                            }
+                            ui.weak("Local practice");
+                        } else {
+                            if ui.button("Disconnect").clicked() {
+                                self.disconnect("Disconnected. Practice controls are local.")
+                            }
+                            ui.colored_label(
+                                accent(ui),
+                                if self.panel.online {
+                                    self.panel.space.name()
+                                } else {
+                                    "Connecting…"
+                                },
+                            );
+                        }
+                    });
+                })
+            });
+        TopBottomPanel::bottom("status")
+            .min_height(39.)
+            .show(ctx, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui.add_space(10.);
+                    let note = if !self.info.is_empty() {
+                        self.info.as_str()
+                    } else if self.offline() {
+                        "Practice mode    /    Changes stay on this computer."
+                    } else {
+                        self.panel.note.as_str()
+                    };
+                    ui.add(
+                        Label::new(RichText::new(note).size(13.))
+                            .wrap()
+                            .selectable(true),
+                    );
+                    if !self.info.is_empty() && ui.small_button("Dismiss").clicked() {
+                        self.info.clear()
+                    }
+                })
+            });
+        SidePanel::left("rail")
+            .exact_width(177.)
+            .resizable(false)
+            .show(ctx, |ui| {
+                ScrollArea::vertical().show(ui, |ui| {
+                    ui.spacing_mut().item_spacing.y = 1.;
+                    ui.spacing_mut().interact_size.y = 26.;
+                    for (i, s) in LAYOUTS.iter().enumerate() {
+                        if i == 0 || i == 8 {
+                            ui.add_space(11.);
+                            caption(ui, if i == 0 { "DEVELOP" } else { "WORKSPACES" });
+                            ui.add_space(4.);
+                        }
+                        if nav(ui, s, self.page == Page::Edit && self.index == i) {
+                            self.choose(i)
+                        }
+                    }
+                    ui.add_space(9.);
+                    ui.separator();
+                    ui.add_space(7.);
+                    caption(ui, "TOOLS");
+                    ui.add_space(4.);
+                    for (page, text) in [
+                        (Page::Keyboard, "Keyboard"),
+                        (Page::Devices, "Controllers"),
+                        (Page::Export, "XMP presets"),
+                        (Page::Health, "Diagnostics"),
+                        (Page::Settings, "Settings"),
+                    ] {
+                        if nav(ui, text, self.page == page) {
+                            self.page = page;
+                        }
+                    }
+                })
+            });
+        CentralPanel::default()
+            .frame(
+                Frame::new()
+                    .fill(ctx.style().visuals.panel_fill)
+                    .inner_margin(24),
+            )
+            .show(ctx, |ui| {
+                ScrollArea::vertical()
+                    .id_salt(self.page as u8)
+                    .show(ui, |ui| match self.page {
+                        Page::Edit => self.editor(ui),
+                        Page::Keyboard => self.keyboard(ui),
+                        Page::Devices => self.devices(ui),
+                        Page::Health => self.health(ui),
+                        Page::Export => self.export(ui),
+                        Page::Settings => self.settings(ui),
+                    });
+            });
+    }
+    fn editor(&mut self, ui: &mut Ui) {
+        let (area, _, tool) = self.layout();
+        let matches = self.panel.online && self.panel.space == area;
+        ui.horizontal(|ui| {
+            ui.heading(LAYOUTS[self.index]);
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if self.panel.linked() {
+                    if ui.button("Unlink").clicked() {
+                        self.unlink()
+                    }
+                    if ui
+                        .add_enabled(!self.panel.busy(), Button::new("Refresh"))
+                        .clicked()
+                    {
+                        self.panel.read()
+                    }
+                } else if self.index < 11 && !self.offline() {
+                    ui.add_enabled_ui(matches && !self.panel.busy(), |ui| {
+                        if primary(ui, "Link selection").clicked() {
+                            self.stop_inputs();
+                            self.panel.arm(&self.ids(), tool);
+                        }
+                    });
+                } else if self.offline() && self.index < 11 && ui.button("Reset group").clicked() {
+                    for key in self.ids() {
+                        self.practice.remove(&key);
+                        self.included.remove(&key);
+                    }
+                }
+                if ui
+                    .selectable_label(self.always_on_top, "Keep on top")
+                    .clicked()
+                {
+                    self.always_on_top = !self.always_on_top;
+                    ui.ctx().send_viewport_cmd(ViewportCommand::WindowLevel(
+                        if self.always_on_top {
+                            WindowLevel::AlwaysOnTop
+                        } else {
+                            WindowLevel::Normal
+                        },
+                    ));
+                }
+            });
+        });
+        if !self.offline() && !matches {
+            ui.label(format!(
+                "Open {} in Lightroom Classic to use these controls.",
+                area.name()
+            ));
+        } else if self.index < 11 {
+            ui.weak(if self.offline() {
+                "Try the controls locally or connect to Lightroom Classic."
+            } else if self.panel.linked() {
+                "Linked to one photo. Changing photos or tools requires a new link."
+            } else {
+                "Select one photo with Auto Sync off, then link the selection."
+            });
+        } else {
+            ui.weak("Actions apply to Lightroom’s current selection.");
+        }
+        ui.add_space(7.);
+        if self.index == 5 {
+            ui.horizontal_wrapped(|ui| {
+                for (i, c) in SWATCHES.iter().enumerate() {
+                    let (r, response) = ui.allocate_exact_size(vec2(35., 36.), Sense::click());
+                    ui.painter().circle_filled(r.center(), 12., *c);
+                    if i == self.color {
+                        ui.painter().circle_stroke(
+                            r.center(),
+                            16.,
+                            Stroke::new(1.5_f32, ui.visuals().text_color()),
+                        );
+                    }
+                    if response.on_hover_text(COLORS[i]).clicked() && self.color != i {
+                        self.unlink();
+                        self.color = i;
+                        self.focus = 0;
+                    }
+                }
+            });
+        }
+        if self.index == 6 {
+            ui.horizontal_wrapped(|ui| {
+                for (i, range) in GRADES.iter().enumerate() {
+                    if ui.selectable_label(self.grade == i, *range).clicked() && self.grade != i {
+                        self.unlink();
+                        self.grade = i;
+                        self.focus = 0;
+                    }
+                }
+            });
+        }
+        let ids = self.ids();
+        if !ids.is_empty() {
+            let ready = self.offline() || self.panel.linked();
+            card(ui, |ui| {
+                ui.add_enabled_ui(ready, |ui| {
+                    for (i, key) in ids.iter().enumerate() {
+                        if i > 0 {
+                            ui.separator();
+                        }
+                        self.slider(ui, i, key);
+                    }
+                });
+            });
+            ui.add_space(4.);
+            ui.horizontal_wrapped(|ui| {
+                if ui
+                    .button("−")
+                    .on_hover_text("Decrease focused slider")
+                    .clicked()
+                {
+                    self.nudge(-1, false)
+                }
+                if ui
+                    .button("+")
+                    .on_hover_text("Increase focused slider")
+                    .clicked()
+                {
+                    self.nudge(1, false)
+                }
+                ui.selectable_value(&mut self.profile.coarse, false, "Normal");
+                ui.selectable_value(&mut self.profile.coarse, true, "Coarse");
+                ui.weak("↑ ↓  Select     ← →  Adjust     Shift  Alternate step");
+            });
+        }
+        if self.index == 7 {
+            card(ui, |ui| {
+                if ui
+                    .add_enabled(matches && !self.panel.busy(), Button::new("Load presets"))
+                    .clicked()
+                {
+                    self.panel.query_presets()
+                }
+                let mut selected = None;
+                for p in &self.panel.presets {
+                    if ui
+                        .add_enabled(
+                            self.panel.linked() && !self.panel.busy(),
+                            Button::new(format!("Apply   /   {}   /   {}", p.group, p.name)),
+                        )
+                        .clicked()
+                    {
+                        selected = Some(p.id.clone());
+                    }
+                }
+                if let Some(id) = selected {
+                    self.panel.preset(&id)
+                }
+            });
+        }
+        if self.index == 10 {
+            ui.add_enabled_ui(self.panel.linked() && !self.panel.busy(), |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    for s in [
+                        "1:1", "4:5", "4:3", "5:7", "2:3", "16:9", "Center", "Original", "Reset",
+                    ] {
+                        if ui.button(s).clicked() {
+                            self.panel.frame(s, 0., 0.)
+                        }
+                    }
+                    for (s, h, x, y) in [
+                        ("Left", "Pan", -1., 0.),
+                        ("Right", "Pan", 1., 0.),
+                        ("Up", "Pan", 0., -1.),
+                        ("Down", "Pan", 0., 1.),
+                        ("Zoom +", "Zoom", 1., 0.),
+                        ("Zoom −", "Zoom", -1., 0.),
+                    ] {
+                        if ui.button(s).clicked() {
+                            self.panel.frame(h, x, y)
+                        }
+                    }
+                })
+            });
+        } else {
+            let actions: &[(&str, &str)] = match area {
+                Space::Library => &[
+                    ("Previous", "previousPhoto"),
+                    ("Next", "nextPhoto"),
+                    ("Pick", "flagPick"),
+                    ("Unflag", "flagRemove"),
+                    ("Reject", "flagReject"),
+                    ("Grid", "viewGrid"),
+                    ("Loupe", "viewLoupe"),
+                    ("Compare", "viewCompare"),
+                ],
+                Space::Remove => &[
+                    ("Heal", "removeModeHeal"),
+                    ("Clone", "removeModeClone"),
+                    ("Remove", "removeModeRemove"),
+                    ("Detect objects", "removeModeObjects"),
+                    ("Generative AI", "removeModeGenerative"),
+                ],
+                Space::Masking => &[("Toggle mask overlay", "toggleMaskOverlay")],
+                _ => &[
+                    ("Before", "viewDevelopBefore"),
+                    ("After", "viewDevelopLoupe"),
+                    ("Side by side", "viewDevelopBeforeAfterHoriz"),
+                    ("Stacked", "viewDevelopBeforeAfterVert"),
+                ],
+            };
+            if !self.offline() || ids.is_empty() {
+                ui.add_enabled_ui(matches && !self.panel.busy(), |ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        for &(text, cmd) in actions {
+                            if ui.button(text).clicked() {
+                                self.panel.action(cmd, None)
+                            }
+                        }
+                    });
+                    if area == Space::Library {
+                        caption(ui, "RATING");
+                        ui.horizontal_wrapped(|ui| {
+                            for n in 0..=5 {
+                                if ui.button(n.to_string()).clicked() {
+                                    self.panel.action("rating", Some(&n.to_string()))
+                                }
+                            }
+                        });
+                        caption(ui, "LABEL");
+                        ui.horizontal_wrapped(|ui| {
+                            for s in ["red", "yellow", "green", "blue", "purple", "none"] {
+                                if ui.button(s).clicked() {
+                                    self.panel.action("colorLabel", Some(s))
+                                }
+                            }
+                        });
+                    }
+                });
+            }
+        }
+    }
+    fn slider(&mut self, ui: &mut Ui, index: usize, id: &str) {
+        let r = self.reading(id).unwrap_or_else(|| practice(id));
+        let mut value = self
+            .queued
+            .as_ref()
+            .filter(|(key, _)| key == id)
+            .map_or(r.value, |(_, x)| *x);
+        let mut reset = false;
+        let mut changed = false;
+        let active = index == self.focus;
+        let color = if self.index == 5 {
+            SWATCHES[self.color]
+        } else if active {
+            accent(ui)
+        } else {
+            SKY
+        };
+        ui.push_id(id, |ui| {
+            ui.horizontal(|ui| {
+                let key = self.profile.keys.get(id).map(|s| s.as_str()).unwrap_or("·");
+                if ui
+                    .add_sized(
+                        [32., 30.],
+                        Button::new(RichText::new(key).monospace().color(if active {
+                            INK
+                        } else {
+                            ui.visuals().text_color()
+                        }))
+                        .fill(if active {
+                            color
+                        } else {
+                            ui.visuals().extreme_bg_color
+                        }),
+                    )
+                    .clicked()
+                {
+                    self.focus = index;
+                }
+                if ui
+                    .add_sized(
+                        [148., 32.],
+                        Label::new(label(id)).sense(Sense::click()).truncate(),
+                    )
+                    .on_hover_text(id)
+                    .clicked()
+                {
+                    self.focus = index;
+                }
+                let n = if id.ends_with("Exposure") || id == "straightenAngle" {
+                    2
+                } else {
+                    0
+                };
+                ui.spacing_mut().slider_width = (ui.available_width() - 151.).max(78.);
+                let response = ui.add(
+                    Slider::new(&mut value, r.minimum..=r.maximum)
+                        .show_value(false)
+                        .trailing_fill(true)
+                        .max_decimals(n),
+                );
+                if response.changed() {
+                    changed = true;
+                    self.focus = index
+                }
+                if response.double_clicked() {
+                    reset = true
+                }
+                let numeric = ui.add_sized(
+                    [64., 29.],
+                    DragValue::new(&mut value)
+                        .range(r.minimum..=r.maximum)
+                        .fixed_decimals(n)
+                        .speed(if n == 2 { 0.01 } else { 1. }),
+                );
+                if numeric.changed() {
+                    changed = true;
+                    self.focus = index
+                }
+                if ui.small_button("Reset").clicked() {
+                    reset = true
+                }
+            });
+        });
+        if reset {
+            self.set(id, None)
+        } else if changed {
+            self.set(id, Some(value))
+        }
+    }
+
+    fn keyboard(&mut self, ui: &mut Ui) {
+        title(
+            ui,
+            "Keyboard",
+            "Choose a slider, then assign a key. Hold it and scroll in the focused editing panel.",
+        );
+        card(ui, |ui| {
+            let available: Vec<_> = bindings().into_iter().collect();
+            let key = ui
+                .data_mut(|d| d.get_temp::<String>(Id::new("bind")))
+                .unwrap_or_else(|| "Exposure".into());
+            let mut choice = key.clone();
+            ui.horizontal_wrapped(|ui| {
+                ComboBox::from_label("Slider")
+                    .width(230.)
+                    .selected_text(label(&choice))
+                    .show_ui(ui, |ui| {
+                        for v in available {
+                            ui.selectable_value(&mut choice, v.clone(), label(&v));
+                        }
+                    });
+                if ui.button("Unassign").clicked() {
+                    self.profile.assign(&choice, "")
+                }
+                if primary(ui, "Save profile").clicked() {
+                    self.save()
+                }
+            });
+            ui.data_mut(|d| d.insert_temp(Id::new("bind"), choice.clone()));
+            ui.add_space(8.);
+            let width = (ui.available_width() - 85.) / 10.;
+            for (i, row) in ["1234567890", "QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM"]
+                .iter()
+                .enumerate()
+            {
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 5.;
+                    ui.add_space([0., 12., 27., 47.][i]);
+                    for c in row.chars() {
+                        let key = c.to_string();
+                        let target = self
+                            .profile
+                            .keys
+                            .iter()
+                            .find(|(_, k)| **k == key)
+                            .map(|(id, _)| id.to_string());
+                        let active = target.as_ref() == Some(&choice);
+                        let fill = if active {
+                            MINT
+                        } else if target.is_some() {
+                            ui.visuals().selection.bg_fill
+                        } else {
+                            ui.visuals().extreme_bg_color
+                        };
+                        let text = if active {
+                            INK
+                        } else {
+                            ui.visuals().text_color()
+                        };
+                        let r = ui.add_sized(
+                            [width, 51.],
+                            Button::new(RichText::new(&key).size(17.).color(text))
+                                .fill(fill)
+                                .corner_radius(7),
+                        );
+                        if r.on_hover_text(target.as_deref().map(label).unwrap_or("Unassigned"))
+                            .clicked()
+                        {
+                            self.profile.assign(&choice, &key)
+                        }
+                    }
+                });
+            }
+            ui.weak("Assigning an occupied key moves it from the previous slider.");
+        });
+        ui.add_space(5.);
+        caption(ui, "CURRENT ASSIGNMENTS");
+        ui.horizontal_wrapped(|ui| {
+            for (id, binding) in &self.profile.keys {
+                if ui.button(format!("{binding}   {}", label(id))).clicked() {
+                    ui.data_mut(|d| d.insert_temp(Id::new("bind"), id.clone()));
+                }
+            }
+        });
+    }
+    fn save(&mut self) {
+        self.info = show_result(storage::save(&self.profile), |_| "Profile saved".into())
+    }
+    fn devices(&mut self, ui: &mut Ui) {
+        title(
+            ui,
+            "Controllers",
+            "Live controls require a linked selection. Unlinking disables external control.",
+        );
+        #[cfg(any(windows, target_os = "macos"))]
+        {
+            card(ui, |ui| {
+                ui.strong("Global shortcuts");
+                ui.label("Control + Alt + arrows select and adjust sliders while Lightroom Classic is frontmost. On Mac use Option for Alt.");
+                if self.keys.is_some() {
+                    if ui.button("Turn off shortcuts").clicked() {
+                        self.keys = None
+                    }
+                } else if ui
+                    .add_enabled(self.panel.linked(), Button::new("Enable shortcuts"))
+                    .clicked()
+                {
+                    match native::Keys::start() {
+                        Ok(keys) => self.keys = Some(keys),
+                        Err(s) => self.info = s,
+                    }
+                }
+            });
+            card(ui, |ui| {
+                ui.strong("MIDI input");
+                if self.midi.is_some() {
+                    if ui.button("Disconnect device").clicked() {
+                        self.midi = None;
+                        self.midi_live = false;
+                        self.midi_tests = [false; 2];
+                    }
+                } else {
+                    if ui.button("Find controllers").clicked() {
+                        match native::Midi::sources() {
+                            Ok(s) => {
+                                self.sources = s;
+                                if self.sources.is_empty() {
+                                    self.info = "No MIDI inputs found".into()
+                                }
+                            }
+                            Err(e) => self.info = e,
+                        }
+                    }
+                    for (id, name) in &self.sources {
+                        if ui.button(name).clicked() {
+                            match native::Midi::connect(id) {
+                                Ok(m) => {
+                                    self.midi = Some(m);
+                                    self.midi_tests = [false; 2];
+                                    self.midi_sample = 0;
+                                }
+                                Err(e) => self.info = e,
+                            }
+                        }
+                    }
+                }
+            });
+        }
+        #[cfg(not(any(windows,target_os="macos")))]ui.label("Linux uses focused keyboard and scroll controls. Test relative CC values here without a device.");
+        card(ui, |ui| {
+            ui.strong("Relative MIDI dial");
+            let before = (
+                self.profile.channel,
+                self.profile.cc,
+                self.profile.format,
+                self.profile.inverted,
+            );
+            ui.horizontal_wrapped(|ui| {
+                ui.label("Channel");
+                ui.add(DragValue::new(&mut self.profile.channel).range(1..=16));
+                ui.label("CC");
+                ui.add(DragValue::new(&mut self.profile.cc).range(0..=127));
+                for (i, s) in ["Two’s complement", "Offset", "Sign and magnitude"]
+                    .iter()
+                    .enumerate()
+                {
+                    ui.selectable_value(&mut self.profile.format, i as u8, *s);
+                }
+            });
+            ui.checkbox(
+                &mut self.profile.inverted,
+                "Reverse dial and scroll direction",
+            );
+            if before
+                != (
+                    self.profile.channel,
+                    self.profile.cc,
+                    self.profile.format,
+                    self.profile.inverted,
+                )
+            {
+                self.midi_tests = [false; 2];
+                self.midi_live = false
+            }
+            ui.horizontal(|ui| {
+                ui.label(format!("Practice value   {}", self.midi_sample));
+                for v in [1, 63, 65, 127] {
+                    if ui.button(format!("CC {v}")).clicked()
+                        && let Some(d) =
+                            self.profile
+                                .ticks(&[175 + self.profile.channel, self.profile.cc, v])
+                    {
+                        self.midi_sample = (self.midi_sample + d).clamp(-100, 100)
+                    }
+                }
+            });
+            #[cfg(any(windows, target_os = "macos"))]
+            {
+                ui.label(
+                    "Turn the connected encoder both ways in practice to enable live editing.",
+                );
+                if self.midi_live {
+                    if ui.button("Stop live MIDI").clicked() {
+                        self.midi_live = false
+                    }
+                } else if ui
+                    .add_enabled(
+                        self.panel.linked()
+                            && self.midi.is_some()
+                            && self.midi_tests == [true, true],
+                        Button::new("Enable live MIDI"),
+                    )
+                    .clicked()
+                {
+                    self.midi_live = true
+                }
+            }
+            if ui.button("Save controller settings").clicked() {
+                self.save()
+            }
+        });
+    }
+    fn export(&mut self, ui: &mut Ui) {
+        title(
+            ui,
+            "XMP presets",
+            "Export selected practice values as a new Camera Raw preset. Existing files stay untouched.",
+        );
+        card(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.label("Name");
+                ui.text_edit_singleline(&mut self.name);
+                if primary(ui, "Export XMP").clicked() {
+                    let fields = self
+                        .included
+                        .iter()
+                        .map(|k| (k.clone(), self.practice.get(k).copied().unwrap_or(0.)))
+                        .collect();
+                    self.info = show_result(
+                        storage::xmp(&self.name, &fields)
+                            .and_then(|x| storage::export("xmp", x.as_bytes())),
+                        |p| format!("Saved {}", p.display()),
+                    );
+                }
+            });
+            ui.separator();
+            for key in PRESET_FIELDS {
+                ui.horizontal(|ui| {
+                    let mut checked = self.included.contains(key);
+                    let mut value = self.practice.get(key).copied().unwrap_or(0.);
+                    let limit = if key == "Exposure" { 5. } else { 100. };
+                    ui.add_sized([144., 28.], Checkbox::new(&mut checked, label(key)));
+                    ui.spacing_mut().slider_width = ui.available_width() - 94.;
+                    if ui
+                        .add(
+                            Slider::new(&mut value, -limit..=limit)
+                                .max_decimals(if key == "Exposure" { 2 } else { 0 }),
+                        )
+                        .changed()
+                    {
+                        self.practice.insert(key.into(), value);
+                        checked = true
+                    }
+                    if checked {
+                        self.included.insert(key.into());
+                    } else {
+                        self.included.remove(key);
+                    }
+                });
+            }
+        });
+    }
+    fn health(&mut self, ui: &mut Ui) {
+        title(
+            ui,
+            "Diagnostics",
+            "Response times measure the interval between dispatch and a matched slider reply.",
+        );
+        let (samples, median, p95) = self.panel.statistics();
+        let ms = |n: Option<u128>| n.map_or("—".to_string(), |v| format!("{v} ms"));
+        card(ui, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui.strong(format!("Huefletch {VERSION}"));
+                ui.label("Protocol 5");
+                if ui
+                    .add_enabled(
+                        self.panel.online && !self.panel.busy(),
+                        Button::new("Check now"),
+                    )
+                    .clicked()
+                {
+                    self.panel.ping()
+                }
+            });
+            ui.separator();
+            ui.label(format!("Bundled plug-in    {PLUGIN_VERSION}"));
+            ui.label(format!(
+                "Loaded plug-in     {}",
+                if self.panel.plugin.is_empty() {
+                    "Unavailable"
+                } else {
+                    &self.panel.plugin
+                }
+            ));
+            if self.panel.online && self.panel.plugin != PLUGIN_VERSION {
+                ui.weak("Check the loaded build in Lightroom’s Plug-in Manager.");
+            }
+            ui.label(format!("Workspace    {}", self.panel.space.name()));
+        });
+        ui.add_space(6.);
+        ui.columns(3, |cols| {
+            for (i, (name, val)) in [
+                ("PING", ms(self.panel.ping_ms)),
+                ("MEDIAN", ms(median)),
+                ("95TH PERCENTILE", ms(p95)),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                card(&mut cols[i], |ui| {
+                    caption(ui, name);
+                    ui.heading(val);
+                });
+            }
+        });
+        ui.add_space(6.);
+        ui.label(format!(
+            "{samples} samples     /     {} rejected     /     {} input events",
+            self.panel.rejected, self.input_count
+        ));
+        ui.horizontal(|ui|{
+        if ui.button("Reset statistics").clicked(){self.panel.reset_stats();self.input_count=0}
+        if ui.button("Export report").clicked(){
+            let data=serde_json::json!({"schema":1,"app":VERSION,"os":std::env::consts::OS,"arch":std::env::consts::ARCH,"linked":self.panel.linked(),"matches_plugin":self.panel.plugin==PLUGIN_VERSION,"ping_ms":self.panel.ping_ms,"samples":samples,"median_ms":median,"p95_ms":p95,"rejected":self.panel.rejected,"input_events":self.input_count});
+            self.info=show_result(storage::export("json",data.to_string().as_bytes()),|p|format!("Saved {}",p.display()));
+        }
+    });
+        ui.weak("Saved locally. Reports exclude tokens, keys, file paths and photo information.");
+    }
+    fn settings(&mut self, ui: &mut Ui) {
+        title(
+            ui,
+            "Settings",
+            "The Rust edition uses its own profile. Existing Huefletch preferences are preserved.",
+        );
+        card(ui, |ui| {
+            ui.strong("Lightroom Classic");
+            if cfg!(target_os = "linux") {
+                ui.label("Use a trusted Mac or Windows host with local SSH forwards on ports 50650 and 50651. Copy the private bridge token to ~/.config/huefletch/bridge-token with permissions 0600.");
+            } else {
+                ui.label(format!("Bundled plug-in {PLUGIN_VERSION}. Quit Classic and other Huefletch editions before installation."));
+                ui.checkbox(
+                    &mut self.confirm_install,
+                    "Back up the current plug-in and install this copy",
+                );
+                if ui
+                    .add_enabled(
+                        self.confirm_install && self.offline(),
+                        Button::new("Install plug-in"),
+                    )
+                    .clicked()
+                {
+                    self.confirm_install = false;
+                    self.info = show_result(storage::install(), |old| {
+                        old.map_or("Installed. Open Lightroom Classic.".into(), |p| {
+                            format!("Installed. Previous copy saved at {}", p.display())
+                        })
+                    });
+                }
+            }
+            if let Ok(dir) = storage::home() {
+                ui.label(format!("Data folder   {}", dir.display()));
+            }
+        });
+        card(ui, |ui| {
+            ui.strong("Appearance and editing");
+            if ui
+                .checkbox(&mut self.profile.light, "Light appearance")
+                .changed()
+            {
+                theme(ui.ctx(), self.profile.light)
+            }
+            if ui
+                .checkbox(
+                    &mut self.profile.inverted,
+                    "Reverse dial and scroll direction",
+                )
+                .changed()
+            {
+                self.midi_live = false;
+                self.midi_tests = [false; 2];
+            }
+            ui.add(
+                Slider::new(&mut self.profile.step, 0.1..=10.)
+                    .text("Step multiplier")
+                    .logarithmic(true),
+            );
+            ui.horizontal_wrapped(|ui| {
+                if primary(ui, "Save profile").clicked() {
+                    self.save()
+                }
+                if ui.button("Export profile").clicked() {
+                    self.info = show_result(
+                        storage::export("json", &serde_json::to_vec_pretty(&self.profile).unwrap()),
+                        |p| format!("Exported {}", p.display()),
+                    );
+                }
+                if ui.button("Reset in memory").clicked() {
+                    self.stop_inputs();
+                    self.midi_tests = [false; 2];
+                    self.profile = Profile::default();
+                    theme(ui.ctx(), false)
+                }
+            });
+            ui.horizontal_wrapped(|ui| {
+                ui.add(
+                    TextEdit::singleline(&mut self.import_path)
+                        .hint_text("Path to a Rust profile JSON file")
+                        .desired_width(310.),
+                );
+                if ui.button("Load profile").clicked() {
+                    match storage::load_profile(std::path::Path::new(self.import_path.trim())) {
+                        Ok(p) => {
+                            self.stop_inputs();
+                            self.midi_tests = [false; 2];
+                            self.profile = p;
+                            theme(ui.ctx(), self.profile.light);
+                            self.info = "Profile loaded. Save to keep it.".into()
+                        }
+                        Err(e) => self.info = e.to_string(),
+                    }
+                }
+            });
+        });
+    }
+}

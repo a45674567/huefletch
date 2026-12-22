@@ -1,0 +1,294 @@
+use crate::controls::{PRESET_FIELDS, Profile};
+use directories::BaseDirs;
+use sha2::{Digest, Sha256};
+use std::{
+    collections::BTreeMap,
+    fs,
+    io::{self, Write},
+    path::{Path, PathBuf},
+};
+include!(concat!(env!("OUT_DIR"), "/plugin.rs"));
+fn invalid(s: &str) -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidData, s)
+}
+pub fn home() -> io::Result<PathBuf> {
+    let base = BaseDirs::new().ok_or_else(|| invalid("No home directory"))?;
+    Ok(base.config_dir().join(if cfg!(target_os = "linux") {
+        "huefletch"
+    } else {
+        "Huefletch"
+    }))
+}
+pub fn exports() -> io::Result<PathBuf> {
+    Ok(home()?.join("Exports"))
+}
+pub fn profile() -> io::Result<Profile> {
+    load_profile(&home()?.join("rust-profile.json"))
+}
+pub fn load_profile(file: &Path) -> io::Result<Profile> {
+    if fs::metadata(file)?.len() > 64 * 1024 {
+        return Err(invalid("Profile too large"));
+    }
+    let p: Profile = serde_json::from_slice(&fs::read(file)?)?;
+    if !p.valid() {
+        return Err(invalid("Invalid profile or duplicate shortcut"));
+    }
+    Ok(p)
+}
+pub fn save(p: &Profile) -> io::Result<()> {
+    if !p.valid() {
+        return Err(invalid("Invalid profile"));
+    }
+    atomic(
+        &home()?.join("rust-profile.json"),
+        &serde_json::to_vec_pretty(p)?,
+        true,
+    )
+}
+pub fn atomic(path: &Path, bytes: &[u8], replace: bool) -> io::Result<()> {
+    let dir = path.parent().ok_or_else(|| invalid("Missing directory"))?;
+    fs::create_dir_all(dir)?;
+    let mut f = tempfile::NamedTempFile::new_in(dir)?;
+    f.write_all(bytes)?;
+    f.as_file().sync_all()?;
+    if replace {
+        f.persist(path)?;
+    } else {
+        f.persist_noclobber(path)?;
+    }
+    Ok(())
+}
+fn random_hex<const N: usize>() -> io::Result<String> {
+    let mut bytes = [0; N];
+    getrandom::fill(&mut bytes).map_err(|_| invalid("System random source unavailable"))?;
+    Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
+}
+pub fn token() -> io::Result<String> {
+    token_at(&home()?.join("bridge-token"), !cfg!(target_os = "linux"))
+}
+fn token_at(file: &Path, create: bool) -> io::Result<String> {
+    if !file.try_exists()? && create {
+        let secret = random_hex::<32>()?;
+        if let Err(e) = atomic(file, secret.as_bytes(), false)
+            && e.kind() != io::ErrorKind::AlreadyExists
+        {
+            return Err(e);
+        }
+    }
+    let meta = fs::symlink_metadata(file)?;
+    if !meta.is_file() || meta.len() > 256 {
+        return Err(invalid("Invalid token file"));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        if meta.permissions().mode() & 0o077 != 0 {
+            return Err(invalid("Bridge token must be private (0600)"));
+        }
+    }
+    let s = fs::read_to_string(file)?.trim().to_ascii_lowercase();
+    if s.len() != 64 || !s.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err(invalid("Invalid bridge token"));
+    }
+    Ok(s)
+}
+
+pub fn xmp(name: &str, values: &BTreeMap<String, f64>) -> io::Result<String> {
+    let name = name.trim();
+    if name.is_empty()
+        || name.chars().count() > 80
+        || name
+            .chars()
+            .any(|c| c.is_control() || matches!(c, '\u{fffe}' | '\u{ffff}'))
+        || values.is_empty()
+    {
+        return Err(invalid(
+            "Enter a preset name and select at least one adjustment",
+        ));
+    }
+    let id = random_hex::<16>()?.to_ascii_uppercase();
+    let mut attrs = String::new();
+    for (key, &v) in values {
+        let exposure = key == "Exposure";
+        if !PRESET_FIELDS.contains(&key.as_str())
+            || !v.is_finite()
+            || if exposure {
+                v.abs() > 5.
+            } else {
+                v.abs() > 100. || v.fract() != 0.
+            }
+        {
+            return Err(invalid("Invalid preset adjustment"));
+        }
+        let suffix = match key.as_str() {
+            "Texture" | "Dehaze" | "Vibrance" | "Saturation" => "",
+            _ => "2012",
+        };
+        let value = if exposure {
+            format!("{v:+.2}")
+        } else {
+            format!("{v:+.0}")
+        };
+        attrs += &format!(" crs:{key}{suffix}=\"{value}\"");
+    }
+    let label = name
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;");
+    Ok(format!(
+        r#"<?xml version="1.0" encoding="utf-8"?>
+<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+<rdf:Description rdf:about="" xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/" crs:PresetType="Normal" crs:UUID="{id}" crs:Version="15.0" crs:ProcessVersion="11.0" crs:HasSettings="True" crs:SupportsColor="True" crs:SupportsMonochrome="True"{attrs}>
+<crs:Name><rdf:Alt><rdf:li xml:lang="x-default">{label}</rdf:li></rdf:Alt></crs:Name>
+<crs:Group><rdf:Alt><rdf:li xml:lang="x-default">Huefletch</rdf:li></rdf:Alt></crs:Group>
+</rdf:Description></rdf:RDF></x:xmpmeta>"#
+    ))
+}
+pub fn export(ext: &str, body: &[u8]) -> io::Result<PathBuf> {
+    if !matches!(ext, "xmp" | "json") {
+        return Err(invalid("Invalid export type"));
+    }
+    let path = exports()?.join(format!("Huefletch-{}.{}", random_hex::<6>()?, ext));
+    atomic(&path, body, false)?;
+    Ok(path)
+}
+pub fn modules() -> io::Result<PathBuf> {
+    if cfg!(target_os = "linux") {
+        return Err(invalid("Install on the Lightroom host"));
+    }
+    Ok(home()?
+        .parent()
+        .ok_or_else(|| invalid("Missing application data folder"))?
+        .join("Adobe/Lightroom/Modules"))
+}
+fn closed() -> io::Result<()> {
+    use std::process::Command;
+    if cfg!(target_os = "macos") {
+        let status = Command::new("/usr/bin/pgrep")
+            .args(["-if", "Adobe Lightroom Classic"])
+            .status()?;
+        if status.code() == Some(1) {
+            return Ok(());
+        }
+    } else if cfg!(windows) {
+        let out = Command::new("tasklist.exe")
+            .args(["/FI", "IMAGENAME eq Lightroom.exe", "/NH"])
+            .output()?;
+        if out.status.success()
+            && !String::from_utf8_lossy(&out.stdout)
+                .to_ascii_lowercase()
+                .contains("lightroom.exe")
+        {
+            return Ok(());
+        }
+    }
+    Err(invalid(
+        "Quit Lightroom Classic before installing the plug-in",
+    ))
+}
+pub fn install() -> io::Result<Option<PathBuf>> {
+    closed()?;
+    stage(&modules()?, &home()?.join("plugin-backups"), closed)
+}
+fn stage(
+    dir: &Path,
+    backups: &Path,
+    check: impl FnOnce() -> io::Result<()>,
+) -> io::Result<Option<PathBuf>> {
+    fs::create_dir_all(dir)?;
+    let dest = dir.join("Huefletch.lrplugin");
+    let tmp = tempfile::Builder::new()
+        .prefix(".huefletch-stage-")
+        .tempdir_in(dir)?;
+    for &(name, bytes) in PLUGIN {
+        let file = tmp.path().join(name);
+        atomic(&file, bytes, false)?;
+        if Sha256::digest(fs::read(file)?) != Sha256::digest(bytes) {
+            return Err(invalid("Staged plug-in differs from bundle"));
+        }
+    }
+    let old = match fs::symlink_metadata(&dest) {
+        Ok(meta) if meta.is_dir() => {
+            fs::create_dir_all(backups)?;
+            Some(backups.join(format!(
+                "Huefletch.lrplugin.backup-rust-{}",
+                random_hex::<12>()?
+            )))
+        }
+        Err(e) if e.kind() == io::ErrorKind::NotFound => None,
+        _ => {
+            return Err(invalid(
+                "Refusing to overwrite a linked or unrecognized plug-in path",
+            ));
+        }
+    };
+    check()?;
+    if let Some(path) = &old {
+        fs::rename(&dest, path)?;
+    }
+    if let Err(e) = fs::rename(tmp.path(), &dest) {
+        if let Some(path) = &old
+            && fs::rename(path, &dest).is_err()
+        {
+            return Err(io::Error::other(format!(
+                "Restore the saved copy at {}",
+                path.display()
+            )));
+        }
+        return Err(e);
+    }
+    let _ = tmp.keep();
+    Ok(old)
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn token_is_private_and_retained() {
+        let dir = tempfile::tempdir().unwrap();
+        let f = dir.path().join("bridge-token");
+        assert!(token_at(&f, false).is_err());
+        let a = token_at(&f, true).unwrap();
+        assert_eq!(a.len(), 64);
+        assert_eq!(token_at(&f, true).unwrap(), a);
+        fs::write(&f, b"invalid").unwrap();
+        assert!(token_at(&f, true).is_err());
+        assert_eq!(fs::read(&f).unwrap(), b"invalid");
+    }
+    #[test]
+    fn xmp_does_not_overwrite() {
+        let tmp = tempfile::tempdir().unwrap();
+        let p = tmp.path().join("a.xmp");
+        let values = BTreeMap::from([("Exposure".into(), 0.5), ("Contrast".into(), 0.)]);
+        let body = xmp("Sky & <Sea>", &values).unwrap();
+        assert!(
+            body.contains("Sky &amp; &lt;Sea&gt;")
+                && body.contains("Exposure2012=\"+0.50\"")
+                && body.contains("Contrast2012=\"+0\"")
+        );
+        assert!(!body.contains("Shadows2012"));
+        atomic(&p, body.as_bytes(), false).unwrap();
+        assert!(atomic(&p, b"lost", false).is_err());
+        assert_eq!(fs::read_to_string(p).unwrap(), body);
+        assert!(xmp("X", &BTreeMap::from([("Exposure".into(), f64::NAN)])).is_err());
+    }
+    #[test]
+    fn install_preserves_previous_files_and_rechecks_host() {
+        let tmp = tempfile::tempdir().unwrap();
+        let modules = tmp.path().join("Modules");
+        let backups = tmp.path().join("backups");
+        let dest = modules.join("Huefletch.lrplugin");
+        assert!(stage(&modules, &backups, || Ok(())).unwrap().is_none());
+        fs::write(dest.join("custom"), b"keep").unwrap();
+        assert!(stage(&modules, &backups, || Err(invalid("open"))).is_err());
+        assert!(dest.join("custom").exists());
+        let old = stage(&modules, &backups, || Ok(())).unwrap().unwrap();
+        assert!(old.join("custom").exists());
+        assert!(!dest.join("custom").exists());
+        assert!(
+            fs::read_to_string(dest.join("Info.lua"))
+                .unwrap()
+                .contains(crate::PLUGIN_VERSION)
+        );
+    }
+}

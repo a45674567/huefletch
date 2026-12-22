@@ -1,0 +1,10 @@
+#![forbid(unsafe_code)]
+pub mod bridge;
+pub mod controls;
+pub mod panel;
+pub mod storage;
+
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+pub const PLUGIN_VERSION: &str = include_str!("../VERSION").trim_ascii();
+pub const PROTOCOL: u64 = 5;
+pub const PORTS: (u16, u16) = (50650, 50651);
