@@ -15,6 +15,25 @@ final class MIDIInbox: Sendable {
     }
     private let buffer = OSAllocatedUnfairLock(initialState: Buffer())
 
+    // CoreMIDI can deliver on a pre-existing high-priority thread. Publish
+    // under a shared lock before connecting the port, then retire its token
+    // before disconnecting. Never use a raw Swift object as a refCon.
+    private static let receivers = OSAllocatedUnfairLock(initialState: [UUID: MIDIInbox]())
+
+    func publish() -> UUID {
+        let token = UUID()
+        Self.receivers.withLock { $0[token] = self }
+        return token
+    }
+
+    static func lookup(_ token: UUID) -> MIDIInbox? {
+        receivers.withLockIfAvailable { $0[token] } ?? nil
+    }
+
+    static func retire(_ token: UUID) {
+        receivers.withLock { $0[token] = nil }
+    }
+
     // Called on CoreMIDI's high-priority thread. Never wait for the UI or
     // retain the event list outside the callback.
     func receive(_ events: UnsafePointer<MIDIEventList>, now: TimeInterval) {
@@ -68,6 +87,7 @@ struct MIDISource: Identifiable, Equatable {
 final class MIDIInput {
     private var client = MIDIClientRef()
     private var port = MIDIPortRef()
+    private var token: UUID?
     private(set) var inbox = MIDIInbox()
     private(set) var source: MIDISource?
 
@@ -82,9 +102,11 @@ final class MIDIInput {
     func connect(_ input: MIDISource) throws {
         disconnect()
         let target = MIDIInbox()
+        let registration = target.publish()
+        token = registration
         let status = MIDIInputPortCreateWithProtocol(client, "Focus Dial" as CFString, ._1_0, &port) {
             @Sendable events, _ in
-            target.receive(events, now: ProcessInfo.processInfo.systemUptime)
+            MIDIInbox.lookup(registration)?.receive(events, now: ProcessInfo.processInfo.systemUptime)
         }
         let result = status == noErr ? MIDIPortConnectSource(port, input.id, nil) : status
         guard result == noErr else {
@@ -96,6 +118,7 @@ final class MIDIInput {
     }
 
     func disconnect() {
+        if let token { MIDIInbox.retire(token); self.token = nil }
         if port != 0 {
             if let source { MIDIPortDisconnectSource(port, source.id) }
             MIDIPortDispose(port)

@@ -65,10 +65,10 @@ struct MIDIDialTests {
         var list = MIDIEventList()
         try withUnsafeMutablePointer(to: &list) { ptr in
             let first = MIDIEventListInit(ptr, ._1_0)
-            let packet = words.withUnsafeBufferPointer { data in
+            _ = words.withUnsafeBufferPointer { data in
                 MIDIEventListAdd(ptr, MemoryLayout<MIDIEventList>.size, first, 0, data.count, data.baseAddress!)
             }
-            try #require(packet != nil)
+            try #require(ptr.pointee.numPackets == 1)
             use(UnsafePointer(ptr))
         }
     }
@@ -87,6 +87,18 @@ struct MIDIDialTests {
         try withEvents(Array(repeating: cc, count: 33)) { inbox.receive($0, now: 3) }
         #expect(inbox.take(now: 3.01) == nil)
         #expect(inbox.take(now: 3.02) == [])
+    }
+
+    @Test func retiredCallbacksCannotReachAReplacement() {
+        let first = MIDIInbox()
+        let id = first.publish()
+        #expect(MIDIInbox.lookup(id) === first)
+        MIDIInbox.retire(id)
+        let next = MIDIInbox()
+        let newID = next.publish()
+        defer { MIDIInbox.retire(newID) }
+        #expect(MIDIInbox.lookup(id) == nil)
+        #expect(MIDIInbox.lookup(newID) === next)
     }
 
     @Test func sampleValuesStaySeparate() {
@@ -126,12 +138,18 @@ struct MIDIDialTests {
             let status = MIDIReceivedEventList(endpoint, ptr)
             #expect(status == noErr)
         }
-        var received = [UInt32]()
-        for _ in 0..<100 {
-            try await Task.sleep(for: .milliseconds(10))
-            if let batch = inbox.take(now: ProcessInfo.processInfo.systemUptime) { received += batch }
-            if received.count >= expected.count { break }
-        }
+        // Other suites deliberately block MainActor. Do not let that
+        // scheduling delay age out the virtual device's first packet.
+        let received = try await Task.detached(priority: .userInitiated) {
+            var words = [UInt32]()
+            for _ in 0..<100 {
+                try await Task.sleep(for: .milliseconds(10))
+                let batch = try #require(inbox.take(now: ProcessInfo.processInfo.systemUptime))
+                words += batch
+                if words.count >= expected.count { break }
+            }
+            return words
+        }.value
         #expect(received == expected)
         reader.disconnect()
         #expect(reader.inbox !== inbox)
