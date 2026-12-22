@@ -1,0 +1,53 @@
+name: Stage Rust Alpha 8 downloads
+on:
+  push:
+    branches: [publish/rust-alpha-8]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  stage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    if: github.repository == 'a45674567/huefletch'
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      BUILD_SHA: 9f93b10f6f94e887c454f03d4504dc68505608e2
+      BUILD_RUN: '51021913161'
+      DRAFT: '492557378'
+    steps:
+      - name: Check the original workflow and release draft
+        run: |
+          set -euo pipefail
+          gh api "repos/$GH_REPO/actions/runs/$BUILD_RUN" |
+            jq -e '.conclusion == "success" and .head_sha == env.BUILD_SHA and .head_branch == "rust-port" and .path == ".github/workflows/rust.yml"'
+          gh api "repos/$GH_REPO/releases/$DRAFT" |
+            jq -e '.draft and .prerelease and .tag_name == "v0.10.0-alpha.8" and .target_commitish == env.BUILD_SHA'
+      - name: Collect exact binaries from the successful build
+        run: |
+          set -euo pipefail
+          mkdir publish
+          for os in macOS Windows Linux; do
+            gh run download "$BUILD_RUN" --name "Huefletch-Rust-$os" --dir "$os"
+          done
+          cp macOS/Huefletch-Rust-Mac-Universal.zip Windows/Huefletch-Rust-Windows-x64.zip Linux/Huefletch-Rust-Linux-x64.tar.gz publish/
+          cd publish
+          cat > SHA256SUMS.txt <<'SUMS'
+          4eb273e45df4f6e8a96d73ad666ac557af6abfdc7a79f9b558e81526c03485de  Huefletch-Rust-Mac-Universal.zip
+          ceb46ba5f7eb76c706c20fc2d43741f6c69edc775f917b34d25bb13f7aea391d  Huefletch-Rust-Windows-x64.zip
+          940078001bfcb82f5b32b913facea42a0f4de5f1fb54905612616a92b4e3992d  Huefletch-Rust-Linux-x64.tar.gz
+          SUMS
+          sha256sum -c SHA256SUMS.txt
+      - name: Upload to draft and compare downloaded files
+        run: |
+          set -euo pipefail
+          for file in publish/*; do
+            name=$(basename "$file")
+            if ! gh api "repos/$GH_REPO/releases/$DRAFT" | jq -e --arg name "$name" 'any(.assets[]; .name == $name)' >/dev/null; then
+              gh release upload v0.10.0-alpha.8 "$file"
+            fi
+          done
+          gh release download v0.10.0-alpha.8 --dir check
+          diff -qr publish check
+          (cd check && sha256sum -c SHA256SUMS.txt)
