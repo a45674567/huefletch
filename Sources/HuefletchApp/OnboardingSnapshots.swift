@@ -47,6 +47,13 @@ enum OnboardingSnapshots {
                 if let exposure = ParameterCatalog.all.first(where: { $0.id == "Exposure" && $0.scope == .develop }) {
                     capture(StepEditor(store: store, descriptor: exposure), width: 340, name: "step-\(suffix)", to: directory, scheme: scheme)
                 }
+                let basic: [String: BasicCoordinator.Reading] = [
+                    "Exposure": .init(value: 0.25, minimum: -5, maximum: 5),
+                    "Contrast": .init(value: 18, minimum: -100, maximum: 100),
+                    "Highlights": .init(value: -30, minimum: -100, maximum: 100),
+                    "Shadows": .init(value: 26, minimum: -100, maximum: 100)
+                ]
+                capture(BasicPanel(store: store, preview: basic), width: 334, name: "basic-\(suffix)", to: directory, scheme: scheme)
                 capture(StatusMenu(store: store), width: 270, name: "status-menu-\(suffix)", to: directory, scheme: scheme)
             }
             HUDSnapshots.renderStills(to: directory, suffix: "")

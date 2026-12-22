@@ -133,6 +133,8 @@ final class FloatingPanels {
     static let shared = FloatingPanels()
 
     private weak var store: CommandStore?
+    private var basic: PanelHost?
+    private var focusObserver: MainObservation?
     private var palette: PanelHost?
     private var keyReference: PanelHost?
     private var isPreviewingPalette = false
@@ -152,8 +154,32 @@ final class FloatingPanels {
     }
 
     private func rebuildForTheme() {
+        basic?.rebuild()
         palette?.rebuild()
         keyReference?.rebuild()
+    }
+
+    func showBasic(_ owner: CommandStore) {
+        attach(owner)
+        if basic == nil {
+            basic = PanelHost(positionKey: "org.huefletch.basic-origin", allowsKey: false) {
+                AnyView(BasicPanel(store: owner))
+            }
+            focusObserver = MainObservation(NSWorkspace.didActivateApplicationNotification,
+                                             center: NSWorkspace.shared.notificationCenter) { [weak owner] in
+                let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+                if front != LightroomLifecycle.bundleIdentifier && front != Bundle.main.bundleIdentifier {
+                    owner?.basic.stop("Focus changed. Relink the photo.")
+                }
+            }
+        }
+        let pointer = NSEvent.mouseLocation
+        basic?.show(fallbackTopLeft: NSPoint(x: pointer.x + 20, y: pointer.y + 60))
+    }
+
+    func closeBasic() {
+        store?.basic.stop()
+        basic?.hide()
     }
 
     func previewPalette() {

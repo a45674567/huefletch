@@ -16,7 +16,7 @@ local ranges={
 }
 local channels={Red=true,Orange=true,Yellow=true,Green=true,Aqua=true,Blue=true,Purple=true,Magenta=true}
 local mixer={Hue="HueAdjustment",Saturation="SaturationAdjustment",Luminance="LuminanceAdjustment",Mono="GrayMixer"}
-local actions={Sliders=true,Crop=true,Recipe=true,Filters=true,Preset=true,Remove=true}
+local actions={Basic=true,Sliders=true,Crop=true,Recipe=true,Filters=true,Preset=true,Remove=true}
 local function activeMask(tool)
     if tool~="masking" then return nil end
     assert(D.getSelectedMask,"Mask identification unavailable")
@@ -184,8 +184,41 @@ local function recipe(s,r)
     _G.huefletchStudio=nil
     return "Applied "..#list.." local edits"
 end
+-- One small, typed snapshot. Reading never arms a new selection or applies a
+-- zero adjustment. Values are the host's actual readings, not predicted ones.
+local basicIds={Exposure=true,Contrast=true,Highlights=true,Shadows=true}
+local function basicSnapshot(s)
+    local values={}
+    for id in pairs(basicIds) do
+        local value=D.getValue(id)
+        local lo,hi=D.getRange(id)
+        assert(Json.isFinite(value) and Json.isFinite(lo) and Json.isFinite(hi)
+            and lo<hi and value>=lo and value<=hi,"Unavailable "..id)
+        values[id]={value=value,minimum=lo,maximum=hi}
+    end
+    guard(s)
+    return "HFBasic/"..Json.encode(values)
+end
+
+local function basicEdit(s,r)
+    assert(basicIds[r.choice],"Unknown Basic slider")
+    local entry=assert(Catalog.get("develop",r.choice))
+    local function validate() guard(s) end
+    local ok,message,details
+    if r.action=="set" then
+        ok,message,details=Develop.setBasic(entry,r.value,validate)
+    elseif r.action=="step" then
+        ok,message,details=Develop.adjust(entry,bounded(r.value,entry.maxDelta),validate)
+    elseif r.action=="reset" then
+        ok,message,details=Develop.reset(entry,validate)
+    else error("Unknown Basic edit") end
+    assert(ok,message)
+    return message or "Adjusted",details
+end
+
 local function apply(s,r)
     local g=s.group
+    if g=="Basic" then return basicEdit(s,r) end
     if g=="Filters" then return require("Filters").apply(s.catalog,r.choice,r.filterName) end
     if g=="Recipe" then return recipe(s,r) end
     if g=="Remove" then
@@ -339,6 +372,9 @@ function Studio.run(text)
         s.seq=r.seq
         s.written={}
         if r.op=="end" then _G.huefletchStudio=nil return "Disconnected" end
+        if r.op=="read" and s.group=="Basic" then
+            return basicSnapshot(s)
+        end
         assert(r.op=="edit","Unknown operation")
         s.expiry=Date.currentTime()+60
         return apply(s,r)

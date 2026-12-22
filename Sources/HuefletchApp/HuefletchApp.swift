@@ -32,6 +32,8 @@ struct HuefletchApp: App {
         .defaultSize(width: 960, height: 760)
         .commands {
             CommandMenu("Lightroom") {
+                Button("Open Basic Panel") { FloatingPanels.shared.showBasic(store) }
+                    .keyboardShortcut("b", modifiers: [.command, .option])
                 Button("Open Studio") { store.studio.open(store) }
                     .keyboardShortcut("s", modifiers: [.command, .option])
                 Button(store.isKeyReferenceVisible ? "Hide Key Reference" : "Show Key Reference") {
@@ -158,6 +160,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 @Observable
 final class CommandStore {
     let studio = Studio()
+    let basic = BasicCoordinator()
     private(set) var presetsTruncated = false
     private(set) var responses: [LightroomAck] = []
     private(set) var acceptedAdjustments = 0
@@ -243,6 +246,7 @@ final class CommandStore {
                     case .waiting(let error):
                         guard self.isConnected else { return }
                         DebugLog.write("Bridge lost: \(error)")
+                        self.basic.stop("Connection lost. Relink the photo.")
                         self.isConnected = false
                         self.dispatcher?.cancelPending()
                     }
@@ -297,7 +301,20 @@ final class CommandStore {
         send(.query(.presets))
     }
 
+    func linkBasic() {
+        guard isConnected, !basic.active else { return }
+        guard studio.yieldToBasic() else {
+            basic.stop("Wait for Studio to finish, then link again.")
+            return
+        }
+        basic.link { [weak self] request in
+            guard let self, self.isConnected else { return nil }
+            return self.transmit(request)
+        }
+    }
+
     func reconnect() {
+        basic.stop()
         isConnected = false
         dispatcher?.cancelPending()
         client?.reconnect()
@@ -438,6 +455,17 @@ final class CommandStore {
     @discardableResult
     func send(_ request: LightroomRequest) -> Int? {
         if case .command(.showStudio, _) = request.kind { studio.open(self); return nil }
+        if basic.route(request.kind) { return nil }
+        if basic.active {
+            switch request.kind {
+            case .query, .ping, .gesture, .command(.revealPanel, _): break
+            default: basic.stop("Another control took over. Relink the photo.")
+            }
+        }
+        return transmit(request)
+    }
+
+    private func transmit(_ request: LightroomRequest) -> Int? {
         DebugLog.write("Send \(RequestRecord(request).summary)")
         guard let client else {
             recordError("The local command client is not available.")
@@ -460,6 +488,7 @@ final class CommandStore {
     private func receive(_ message: LightroomMessage) {
         switch message {
         case .ack(let ack):
+            if basic.receive(ack, onEdit: { record($0) }) { return }
             if !studio.receive(ack) { record(ack) }
         case .context(let newContext):
             apply(newContext)
@@ -481,6 +510,9 @@ final class CommandStore {
     private func apply(_ newContext: LightroomContext) {
         guard newContext != context else { return }
         let languageChanged = newContext.language != context.language
+        if basic.active && (context.module != newContext.module || context.tool != newContext.tool) {
+            basic.stop("The tool or module changed. Relink the photo.")
+        }
         context = newContext
         // Lightroom's shortcuts follow its interface language: the warnings
         // and the keys Huefletch presses follow it too (English when unknown).

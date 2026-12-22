@@ -1,0 +1,225 @@
+import Foundation
+import Observation
+import HuefletchCore
+
+/// One linked selection shared by the Basic window and its Dial Keys.
+/// A snapshot contains actual host readings. Keep queued targets separate.
+@MainActor @Observable
+final class BasicCoordinator {
+    struct Reading: Codable, Equatable {
+        let value: Double
+        let minimum: Double
+        let maximum: Double
+
+        var valid: Bool {
+            minimum.isFinite && maximum.isFinite && value.isFinite &&
+            minimum < maximum && minimum >= -10_000 && maximum <= 10_000 &&
+            value >= minimum && value <= maximum
+        }
+    }
+
+    static let controls = ["Exposure", "Contrast", "Highlights", "Shadows"]
+    private struct Operation {
+        let id: String
+        let action: String
+        var value: Double
+    }
+    private enum Request {
+        case arm, read, edit(Operation)
+    }
+    private(set) var readings = [String: Reading]()
+    private(set) var targets = [String: Double]()
+    private(set) var status = "Select one photo in Develop."
+    private(set) var active = false
+    private(set) var syncing = false
+    var ready: Bool { active && !readings.isEmpty }
+    @ObservationIgnored private var ticket: String?
+    @ObservationIgnored private var sequence = 0
+    @ObservationIgnored private var pending: (id: Int, request: Request)?
+    @ObservationIgnored private var queue = [Operation]()
+    @ObservationIgnored private var timer: Task<Void, Never>?
+    @ObservationIgnored private var send: ((LightroomRequest) -> Int?)?
+    @ObservationIgnored private var cancelled = Set<Int>()
+    @ObservationIgnored private var held: String?
+    @ObservationIgnored private var blocked: String?
+
+    func link(send: @escaping (LightroomRequest) -> Int?) {
+        guard !active else { return }
+        active = true
+        status = "Checking selection…"
+        self.send = send
+        issue(.arm)
+    }
+
+    func stop(_ message: String = "Select one photo in Develop.") {
+        timer?.cancel()
+        timer = nil
+        if let id = pending?.id {
+            if cancelled.count > 64 { cancelled.removeAll() }
+            cancelled.insert(id)
+        }
+        if let held { blocked = held }
+        pending = nil
+        queue.removeAll()
+        targets.removeAll()
+        readings.removeAll()
+        active = false
+        syncing = false
+        ticket = nil
+        send = nil
+        sequence = 0
+        status = message
+    }
+
+    func set(_ id: String, _ target: Double) {
+        guard ready, let reading = readings[id], target.isFinite else { return }
+        let value = min(reading.maximum, max(reading.minimum, target))
+        enqueue(Operation(id: id, action: "set", value: value))
+    }
+
+    func step(_ id: String, by delta: Double) {
+        guard ready, let descriptor = ParameterCatalog.descriptor(scope: .develop, id: id),
+              readings[id] != nil, delta.isFinite, delta != 0, abs(delta) <= descriptor.maximumDelta else { return }
+        enqueue(Operation(id: id, action: "step", value: delta))
+    }
+
+    func reset(_ id: String) {
+        guard ready, readings[id] != nil else { return }
+        enqueue(Operation(id: id, action: "reset", value: 0))
+    }
+
+    /// Preserve native begin/end tracking. A gesture that lost its target must
+    /// never fall through to a regular adjustment on a newly selected photo.
+    func route(_ kind: LightroomRequest.Kind) -> Bool {
+        switch kind {
+        case .gesture(.begin, let id):
+            blocked = nil
+            held = active && Self.controls.contains(id ?? "") ? id : nil
+        case .gesture(.end, _):
+            held = nil
+            blocked = nil
+        case .adjust(.develop, let id, let delta):
+            if blocked == id { return true }
+            if active && Self.controls.contains(id) { step(id, by: delta); return true }
+        case .reset(.develop, let id):
+            if blocked == id { return true }
+            if active && Self.controls.contains(id) { reset(id); return true }
+        default: break
+        }
+        return false
+    }
+
+    private func enqueue(_ op: Operation) {
+        if let last = queue.last, last.id == op.id, last.action == op.action,
+           op.action == "set" || op.action == "reset" {
+            queue.removeLast()
+        } else if let last = queue.last, last.id == op.id, last.action == "step", op.action == "step",
+                  let descriptor = ParameterCatalog.descriptor(scope: .develop, id: op.id),
+                  last.value.sign == op.value.sign, abs(last.value + op.value) <= descriptor.maximumDelta {
+            queue.removeLast()
+            var total = op
+            total.value += last.value
+            queue.append(total)
+            return
+        }
+        guard queue.count < 24 else {
+            stop("Lightroom is busy. Check the photo and relink.")
+            return
+        }
+        if op.action == "set" { targets[op.id] = op.value }
+        queue.append(op)
+        syncing = true
+        if pending == nil { flush() }
+    }
+
+    private func flush() {
+        guard active, pending == nil else { return }
+        if !queue.isEmpty { issue(.edit(queue.removeFirst())); return }
+        // Let asynchronous Lightroom writes settle before requesting readback.
+        timer?.cancel()
+        let delay = syncing ? 180 : 650
+        timer = Task { [weak self] in
+            do { try await Task.sleep(for: .milliseconds(delay)) } catch { return }
+            guard !Task.isCancelled else { return }
+            self?.refresh()
+        }
+    }
+
+    func refresh() {
+        guard active, pending == nil, ticket != nil else { return }
+        issue(.read)
+    }
+
+    private func issue(_ request: Request) {
+        timer?.cancel()
+        var payload: [String: Any] = ["op": "arm", "group": "Basic"]
+        if let ticket {
+            sequence += 1
+            payload = ["op": "read", "ticket": ticket, "seq": sequence]
+            if case .edit(let op) = request {
+                payload["op"] = "edit"
+                payload["choice"] = op.id
+                payload["action"] = op.action
+                payload["value"] = op.value
+            }
+        }
+        guard let bytes = try? JSONSerialization.data(withJSONObject: payload),
+              let command = try? LightroomRequest.command(.studio, String(decoding: bytes, as: UTF8.self)),
+              let id = send?(command) else { stop("Connect to Lightroom and relink."); return }
+        pending = (id, request)
+        timer = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(4)) } catch { return }
+            guard !Task.isCancelled, self?.pending?.id == id else { return }
+            self?.stop("No reply. Check the photo before relinking.")
+        }
+    }
+
+    /// Returns true for panel traffic. Acknowledged writes also feed the shared HUD.
+    func receive(_ ack: LightroomAck, onEdit: (LightroomAck) -> Void = { _ in }) -> Bool {
+        guard let id = ack.id else { return false }
+        if cancelled.remove(id) != nil { return true }
+        guard let current = pending, current.id == id else { return false }
+        timer?.cancel()
+        pending = nil
+        let text = ack.message ?? ""
+        guard ack.accepted else {
+            if case .arm = current.request, text.contains("Unknown control") {
+                stop("Install the Preview 10 plug-in and restart Lightroom.")
+            } else {
+                stop(text.isEmpty ? "Lightroom refused the request." : String(text.suffix(120)))
+            }
+            return true
+        }
+        switch current.request {
+        case .arm:
+            guard text.hasPrefix("HF5/"), (5...100).contains(text.utf8.count) else {
+                stop("Unexpected link reply. Check the plug-in."); return true
+            }
+            ticket = String(text.dropFirst(4))
+            issue(.read)
+            return true
+        case .read:
+            guard text.hasPrefix("HFBasic/"),
+                  let values = try? JSONDecoder().decode([String: Reading].self, from: Data(text.dropFirst(8).utf8)),
+                  Set(values.keys) == Set(Self.controls), values.values.allSatisfy(\.valid) else {
+                stop("Invalid slider data. Check the plug-in."); return true
+            }
+            readings = values
+            if queue.isEmpty {
+                targets.removeAll()
+                syncing = false
+            }
+            status = "Linked to selection"
+        case .edit(let op):
+            guard ack.parameter == op.id, ack.scope == .develop else {
+                stop("Unconfirmed edit. Check the photo and relink."); return true
+            }
+            if let value = ack.value, !queue.contains(where: { $0.id == op.id }) {
+                targets[op.id] = value
+            }
+            onEdit(ack)
+        }
+        flush()
+        return true
+    }
+}

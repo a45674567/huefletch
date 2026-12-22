@@ -41,6 +41,7 @@ struct StatusMenu: View {
 
             divider
             item(store.isKeyReferenceVisible ? "Hide Key Reference" : "Show Key Reference") { store.toggleKeyReference() }
+            item("Open Basic Panel") { FloatingPanels.shared.showBasic(store) }
             item("Open Studio") { store.studio.open(store) }
             item("Open Huefletch…") {
                 NSApp.activate()

@@ -66,6 +66,15 @@ final class Studio: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         view?.evaluateJavaScript("window.hueReply(\(wire))", completionHandler: nil)
     }
 
+    /// Switching ownership is explicit. Do not abandon an in-flight edit,
+    /// and discard unsent WebKit movement before it can replace the new link.
+    func yieldToBasic() -> Bool {
+        guard pending == nil, sampler == nil else { return false }
+        view?.evaluateJavaScript("if (typeof release === 'function') release('Basic panel selected. Relink to use Studio.')",
+                                 completionHandler: nil)
+        return true
+    }
+
     func receive(_ ack: LightroomAck) -> Bool {
         guard let id = pending, id == ack.id else { return false }
         reply(["accepted":ack.accepted,"message":ack.message ?? "No response"])

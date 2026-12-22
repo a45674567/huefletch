@@ -291,7 +291,12 @@ end
 
 local function runQueue(queue)
     for _, batch in ipairs(Bridge.coalesce(queue)) do
-        if _G.huefletchStudio and batch.name ~= "studio" and batch.kind ~= "query" and batch.kind ~= "ping" then
+        -- Dial Key tracking and panel reveal do not change a Basic value.
+        -- The actual adjustments still require the linked ticket and sequence.
+        local session = _G.huefletchStudio
+        local tracking = session and session.group == "Basic"
+            and (batch.kind == "gesture" or batch.name == "revealPanel")
+        if session and not tracking and batch.name ~= "studio" and batch.kind ~= "query" and batch.kind ~= "ping" then
             _G.huefletchStudio = nil
         end
         local ok, message, details, result = Actions.run(batch)

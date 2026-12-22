@@ -137,7 +137,7 @@ local function remember(id, photoId, current, target, now, chain)
     recentWrites[id] = { photoId = photoId, target = target, time = now, known = known }
 end
 
-local function adjustNumeric(entry, delta, photo)
+local function adjustNumeric(entry, delta, photo, validateTarget)
     local id = entry.id
     local current = LrDevelopController.getValue(id)
     if not isFinite(current) then
@@ -173,6 +173,7 @@ local function adjustNumeric(entry, delta, photo)
         return true, "at the " .. id .. " slider limit", details(entry, base, minimum, maximum)
     end
 
+    if validateTarget then validateTarget() end
     LrDevelopController.setValue(id, target)
     remember(id, photoId, current, target, now, chain)
     return true, nil, details(entry, target, minimum, maximum)
@@ -298,7 +299,7 @@ end
 --- Applies a validated change (possibly the sum of several requests). The
 --- total is limited only by the range Lightroom reports.
 --- Returns ok, message, details.
-function Develop.adjust(entry, delta)
+function Develop.adjust(entry, delta, validateTarget)
     local unavailable = missingFunctions({ "getValue", "getRange", "setValue" })
     if unavailable then
         return false, unavailable
@@ -319,10 +320,25 @@ function Develop.adjust(entry, delta)
     if entry.enumerated then
         return adjustChoice(entry, delta)
     end
-    return adjustNumeric(entry, delta, photo)
+    return adjustNumeric(entry, delta, photo, validateTarget)
 end
 
-function Develop.reset(entry)
+-- The linked Basic panel sends absolute slider positions. Recheck selection
+-- after SDK reads, immediately before committing a bounded host value.
+function Develop.setBasic(entry, target, validateTarget)
+    local id = entry.id
+    local current = LrDevelopController.getValue(id)
+    local lo, hi = LrDevelopController.getRange(id)
+    assert(isFinite(current) and isFinite(lo) and isFinite(hi) and lo < hi, "Slider unavailable")
+    assert(isFinite(target) and target >= lo and target <= hi, "Outside slider range")
+    local photo = assert(developPhoto())
+    validateTarget()
+    LrDevelopController.setValue(id, target)
+    remember(id, photo.localIdentifier, current, target, LrDate.currentTime(), nil)
+    return true, nil, details(entry, target, lo, hi)
+end
+
+function Develop.reset(entry, validateTarget)
     local unavailable = missingFunctions({ entry.id == "huefletch.cropZoom" and "resetCrop" or "resetToDefault" })
     if unavailable then
         return false, unavailable
@@ -341,6 +357,7 @@ function Develop.reset(entry)
         LrDevelopController.resetCrop()
         recentCrop = nil
     else
+        if validateTarget then validateTarget() end
         LrDevelopController.resetToDefault(entry.id)
         recentWrites[entry.id] = nil
     end
