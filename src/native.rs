@@ -1,4 +1,5 @@
 //! OS events are consumed on the UI thread. Callbacks only submit timestamped messages.
+mod wheel;
 use global_hotkey::{
     GlobalHotKeyEvent, GlobalHotKeyManager, HotKeyState,
     hotkey::{Code, HotKey, Modifiers},
@@ -8,6 +9,7 @@ use std::{
     sync::mpsc::{Receiver, sync_channel},
     time::{Duration, Instant},
 };
+pub use wheel::Wheel;
 
 #[cfg(target_os = "macos")]
 pub fn classic_frontmost() -> bool {

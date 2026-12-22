@@ -544,7 +544,7 @@ impl App {
         };
         ui.push_id(id, |ui| {
             ui.horizontal(|ui| {
-                let key = self.profile.keys.get(id).map(|s| s.as_str()).unwrap_or("·");
+                let key = self.profile.dial_key(id).unwrap_or("·");
                 if ui
                     .add_sized(
                         [32., 30.],
@@ -627,18 +627,25 @@ impl App {
                 .data_mut(|d| d.get_temp::<String>(Id::new("bind")))
                 .unwrap_or_else(|| "Exposure".into());
             let mut choice = key.clone();
+            let mut kind = ui
+                .data_mut(|d| d.get_temp::<Binding>(Id::new("kind")))
+                .unwrap_or_default();
             ui.horizontal_wrapped(|ui| {
-                ComboBox::from_label("Slider")
-                    .width(230.)
+                ComboBox::from_id_salt("binding-slider")
+                    .width(196.)
                     .selected_text(label(&choice))
                     .show_ui(ui, |ui| {
                         for v in available {
                             ui.selectable_value(&mut choice, v.clone(), label(&v));
                         }
                     });
-                if ui.button("Unassign").clicked() {
-                    self.profile.assign(&choice, "")
+                for mode in Binding::ALL {
+                    ui.selectable_value(&mut kind, mode, mode.label());
                 }
+                if ui.button("Unassign").clicked() {
+                    self.profile.bind(kind, &choice, "")
+                }
+                ui.data_mut(|d| d.insert_temp(Id::new("kind"), kind));
                 if primary(ui, "Save profile").clicked() {
                     self.save()
                 }
@@ -646,7 +653,7 @@ impl App {
             ui.data_mut(|d| d.insert_temp(Id::new("bind"), choice.clone()));
             ui.add_space(8.);
             let width = (ui.available_width() - 85.) / 10.;
-            for (i, row) in ["1234567890", "QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM"]
+            for (i, row) in ["1234567890", "QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM[]"]
                 .iter()
                 .enumerate()
             {
@@ -655,13 +662,16 @@ impl App {
                     ui.add_space([0., 12., 27., 47.][i]);
                     for c in row.chars() {
                         let key = c.to_string();
-                        let target = self
-                            .profile
-                            .keys
-                            .iter()
-                            .find(|(_, k)| **k == key)
-                            .map(|(id, _)| id.to_string());
-                        let active = target.as_ref() == Some(&choice);
+                        let target = Binding::ALL.into_iter().find_map(|mode| {
+                            self.profile
+                                .keymap(mode)
+                                .iter()
+                                .find(|(_, k)| **k == key)
+                                .map(|(id, _)| (mode, id.to_owned()))
+                        });
+                        let active = target
+                            .as_ref()
+                            .is_some_and(|(mode, id)| *mode == kind && id == &choice);
                         let fill = if active {
                             MINT
                         } else if target.is_some() {
@@ -680,26 +690,75 @@ impl App {
                                 .fill(fill)
                                 .corner_radius(7),
                         );
-                        if r.on_hover_text(target.as_deref().map(label).unwrap_or("Unassigned"))
-                            .clicked()
+                        if r.on_hover_text(target.map_or_else(
+                            || "Unassigned".to_owned(),
+                            |(m, id)| format!("{}   {}", m.label(), label(&id)),
+                        ))
+                        .clicked()
                         {
-                            self.profile.assign(&choice, &key)
+                            self.profile.bind(kind, &choice, &key)
                         }
                     }
                 });
             }
-            ui.weak("Assigning an occupied key moves it from the previous slider.");
+            ui.weak("Assigning an occupied key moves it from the previous binding.");
         });
         ui.horizontal_wrapped(|ui| {
             ui.add(Slider::new(&mut self.profile.trackpad_points,4.0..=40.0).text("Trackpad points per step"));
             ui.checkbox(&mut self.profile.paired_wheel,"Paired wheel events").on_hover_text("Use only if one wheel notch consistently produces two steps, as with some X11 drivers.");
         });
         ui.add_space(5.);
+        ui.horizontal_wrapped(|ui|{
+            ui.add(Slider::new(&mut self.profile.drag_points,1.0..=30.0).text("Drag points per step"));
+            ui.checkbox(&mut self.profile.accelerate,"Accelerate rapid scrolling").on_hover_text("Double the step after three rapid ticks and triple it after six. Shift disables acceleration.");
+        });
+        let selected = ui
+            .data_mut(|d| d.get_temp::<String>(Id::new("bind")))
+            .unwrap_or_default();
+        if let Some(p) = param(&selected) {
+            ui.horizontal_wrapped(|ui| {
+                let mut increments = self.profile.increments(p);
+                ui.label(format!("{} steps", p.label));
+                for (i, v) in increments.iter_mut().enumerate() {
+                    ui.label(["Normal", "Coarse"][i]);
+                    if ui
+                        .add(
+                            DragValue::new(v)
+                                .range(p.step_min..=p.step_max)
+                                .speed(p.step_min),
+                        )
+                        .changed()
+                    {
+                        self.profile
+                            .steps
+                            .entry(selected.clone())
+                            .or_insert([p.normal, p.coarse])[i] = *v;
+                    }
+                }
+                if ui.button("Use defaults").clicked() {
+                    self.profile.steps.remove(&selected);
+                }
+            });
+        }
+        ui.weak("Hold a key in the main editor and drag horizontally. Middle-click or double-click to reset. Mask sliders inherit their Develop keys unless reassigned.");
         caption(ui, "CURRENT ASSIGNMENTS");
         ui.horizontal_wrapped(|ui| {
-            for (id, binding) in &self.profile.keys {
-                if ui.button(format!("{binding}   {}", label(id))).clicked() {
-                    ui.data_mut(|d| d.insert_temp(Id::new("bind"), id.clone()));
+            for mode in Binding::ALL {
+                for (id, binding) in self.profile.keymap(mode) {
+                    let prefix = match mode {
+                        Binding::Dial => "",
+                        Binding::Increase => "+ ",
+                        Binding::Decrease => "− ",
+                    };
+                    if ui
+                        .button(format!("{binding}   {prefix}{}", label(id)))
+                        .clicked()
+                    {
+                        ui.data_mut(|d| {
+                            d.insert_temp(Id::new("bind"), id.clone());
+                            d.insert_temp(Id::new("kind"), mode)
+                        });
+                    }
                 }
             }
         });
@@ -729,6 +788,23 @@ impl App {
                     match native::Keys::start() {
                         Ok(keys) => self.keys = Some(keys),
                         Err(s) => self.info = s,
+                    }
+                }
+            });
+            card(ui, |ui| {
+                ui.strong("Scroll in Classic");
+                ui.label(if cfg!(windows){"Hold Control + left Alt and scroll over Lightroom to adjust the selected slider. Add Shift for the alternate step."}else{"Hold Control + Option and scroll over Lightroom to adjust the selected slider. Add Shift for the alternate step. Requires Accessibility permission."});
+                if self.wheel.is_some() {
+                    if ui.button("Turn off scroll control").clicked() {
+                        self.wheel = None
+                    }
+                } else if ui
+                    .add_enabled(self.panel.linked(), Button::new("Enable scroll control"))
+                    .clicked()
+                {
+                    match native::Wheel::start() {
+                        Ok(wheel) => self.wheel = Some(wheel),
+                        Err(e) => self.info = e,
                     }
                 }
             });
@@ -1090,9 +1166,21 @@ impl App {
             ui.horizontal_wrapped(|ui| {
                 ui.add(
                     TextEdit::singleline(&mut self.import_path)
-                        .hint_text("Path to a Rust profile JSON file")
+                        .hint_text("Path to a profile or keymap JSON file")
                         .desired_width(310.),
                 );
+                if ui.button("Import legacy keys").on_hover_text("Replace in-memory keys and steps with compatible Mac or Windows Develop bindings. Review before saving.").clicked(){
+                    match huefletch::migrate::load(std::path::Path::new(self.import_path.trim()),&self.profile){
+                        Ok(imported)=>{
+                            self.unlink();
+                            self.focus=0;
+                            self.midi_tests=[false;2];
+                            self.profile=imported.profile;
+                            self.info=format!("Loaded {} Develop bindings and skipped {}. Commands and Library keys excluded. Review Keyboard before saving.",imported.count,imported.skipped);
+                        }
+                        Err(e)=>self.info=e.to_string()
+                    }
+                }
                 if ui.button("Load profile").clicked() {
                     match storage::load_profile(std::path::Path::new(self.import_path.trim())) {
                         Ok(p) => {

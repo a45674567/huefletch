@@ -1,7 +1,11 @@
 #![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
+mod editor_input;
 #[cfg(any(windows, target_os = "macos"))]
 mod native;
 mod ui;
+#[cfg(all(test, not(any(windows, target_os = "macos"))))]
+#[path = "native/wheel.rs"]
+mod wheel_tests;
 use eframe::egui::{self, *};
 use huefletch::{
     VERSION,
@@ -75,7 +79,7 @@ struct App {
     color: usize,
     grade: usize,
     focus: usize,
-    scroll: ScrollSteps,
+    input: editor_input::EditorInput,
     client: Option<Client>,
     panel: Panel,
     profile: Profile,
@@ -96,6 +100,8 @@ struct App {
     outside: bool,
     #[cfg(any(windows, target_os = "macos"))]
     keys: Option<native::Keys>,
+    #[cfg(any(windows, target_os = "macos"))]
+    wheel: Option<native::Wheel>,
     #[cfg(any(windows, target_os = "macos"))]
     midi: Option<native::Midi>,
     #[cfg(any(windows, target_os = "macos"))]
@@ -139,7 +145,7 @@ impl App {
             color: 0,
             grade: 0,
             focus: 0,
-            scroll: ScrollSteps::default(),
+            input: editor_input::EditorInput::default(),
             client: None,
             panel: Panel::default(),
             profile,
@@ -160,6 +166,8 @@ impl App {
             outside: false,
             #[cfg(any(windows, target_os = "macos"))]
             keys: None,
+            #[cfg(any(windows, target_os = "macos"))]
+            wheel: None,
             #[cfg(any(windows, target_os = "macos"))]
             midi: None,
             #[cfg(any(windows, target_os = "macos"))]
@@ -187,12 +195,13 @@ impl App {
         #[cfg(any(windows, target_os = "macos"))]
         {
             self.keys = None;
+            self.wheel = None;
         }
         self.midi_live = false;
     }
     fn unlink(&mut self) {
         self.radial = false;
-        self.scroll.focus(None);
+        self.input.clear();
         self.stop_inputs();
         self.panel.unlink("Selection unlinked");
     }
@@ -230,7 +239,7 @@ impl App {
         }
     }
     fn disconnect(&mut self, reason: &str) {
-        self.scroll.focus(None);
+        self.input.clear();
         self.client = None;
         self.stop_inputs();
         self.panel.disconnected(reason);
@@ -344,11 +353,7 @@ impl App {
         let (Some(p), Some(r)) = (param(&id), self.reading(&id)) else {
             return;
         };
-        let step = if self.profile.coarse ^ shift {
-            p.coarse
-        } else {
-            p.normal
-        };
+        let step = self.profile.increments(p)[usize::from(self.profile.coarse ^ shift)];
         let base = r.value;
         let v = (base + step * self.profile.step * f64::from(ticks)).clamp(r.minimum, r.maximum);
         self.set(&id, Some(v));
@@ -357,82 +362,6 @@ impl App {
         let n = self.ids().len();
         if n > 0 {
             self.focus = (self.focus as isize + delta).rem_euclid(n as isize) as usize
-        }
-    }
-    fn focused_input(&mut self, ctx: &Context) {
-        if ctx.wants_keyboard_input()
-            || (self.page != Page::Edit && ctx.viewport_id() == ViewportId::ROOT)
-            || !ctx.input(|i| i.focused)
-        {
-            self.scroll.focus(None);
-            return;
-        }
-        let ids = self.ids();
-        if ctx.viewport_id() == ViewportId::ROOT
-            && ctx.input(|i| i.modifiers.is_none() && i.key_pressed(Key::Space))
-            && !self.configure
-            && self.menu_draft.is_none()
-        {
-            self.radial = !self.radial;
-        }
-        if self.radial || self.configure || self.menu_draft.is_some() {
-            self.scroll.focus(None);
-            return;
-        }
-        let (key, steps, shift) = ctx.input(|i| {
-            if i.modifiers.ctrl || i.modifiers.alt || i.modifiers.command {
-                return (None, 0, false);
-            }
-            let key = ids.iter().position(|k| {
-                self.profile
-                    .keys
-                    .get(k)
-                    .and_then(|s| Key::from_name(s))
-                    .is_some_and(|key| i.key_down(key))
-            });
-            (
-                key,
-                i32::from(i.key_pressed(Key::ArrowRight))
-                    - i32::from(i.key_pressed(Key::ArrowLeft)),
-                i.modifiers.shift,
-            )
-        });
-        if let Some(i) = key {
-            self.focus = i;
-        }
-        if ctx.input(|i| i.modifiers.is_none() && i.key_pressed(Key::ArrowUp)) {
-            self.cycle(-1)
-        }
-        if ctx.input(|i| i.modifiers.is_none() && i.key_pressed(Key::ArrowDown)) {
-            self.cycle(1)
-        }
-        self.scroll.focus(key);
-        let mut ticks = 0;
-        if key.is_some() {
-            ctx.input_mut(|input| {
-                for event in &input.events {
-                    if let egui::Event::MouseWheel { unit, delta, .. } = event {
-                        let y = if shift && delta.y == 0. {
-                            delta.x
-                        } else {
-                            delta.y
-                        };
-                        ticks += match unit {
-                            MouseWheelUnit::Line => self.scroll.line(y, self.profile.paired_wheel),
-                            MouseWheelUnit::Point => {
-                                self.scroll.point(y, self.profile.trackpad_points)
-                            }
-                            MouseWheelUnit::Page => 0,
-                        };
-                    }
-                }
-                input.smooth_scroll_delta = Vec2::ZERO;
-            });
-        }
-        let steps = steps + if self.profile.inverted { -ticks } else { ticks }.clamp(-10, 10);
-        if steps != 0 {
-            self.nudge(steps, shift);
-            self.input_count += 1
         }
     }
     #[cfg(any(windows, target_os = "macos"))]
@@ -444,6 +373,23 @@ impl App {
             && timely
             && (action.is_some() || !events.is_empty())
             && native::classic_frontmost();
+        if self.wheel.is_some() {
+            let ids = self.ids();
+            let id = ids.get(self.focus).map(String::as_str).unwrap_or("");
+            if let Some(delta) = self
+                .wheel
+                .as_mut()
+                .and_then(|wheel| wheel.poll(id, &self.profile))
+                && timely
+                && self.panel.linked()
+                && let Some(reading) = self.reading(id)
+            {
+                let next = (reading.value + delta * self.profile.step)
+                    .clamp(reading.minimum, reading.maximum);
+                self.set(id, Some(next));
+                self.input_count = self.input_count.saturating_add(1);
+            }
+        }
         if allow && let Some(a) = action {
             match a {
                 0 => self.nudge(-1, false),
@@ -532,6 +478,9 @@ impl App {
     }
 }
 impl eframe::App for App {
+    fn raw_input_hook(&mut self, ctx: &Context, raw: &mut RawInput) {
+        self.capture_buttons(ctx, raw)
+    }
     fn update(&mut self, ctx: &Context, _: &mut eframe::Frame) {
         let child_active = self.floating
             && ctx.input(|i| {

@@ -13,6 +13,10 @@ pub struct Param {
     pub scope: String,
     pub normal: f64,
     pub coarse: f64,
+    #[serde(rename = "stepMin")]
+    pub step_min: f64,
+    #[serde(rename = "stepMax")]
+    pub step_max: f64,
 }
 pub static CATALOG: LazyLock<Vec<Param>> = LazyLock::new(|| {
     #[derive(Deserialize)]
@@ -198,6 +202,12 @@ pub fn practice(key: &str) -> Reading {
 pub struct Profile {
     pub version: u32,
     pub keys: BTreeMap<String, String>,
+    #[serde(default)]
+    pub decrease: BTreeMap<String, String>,
+    #[serde(default)]
+    pub increase: BTreeMap<String, String>,
+    #[serde(default)]
+    pub steps: BTreeMap<String, [f64; 2]>,
     #[serde(default = "custom_default")]
     pub custom: Vec<String>,
     #[serde(default = "more_layouts")]
@@ -208,6 +218,10 @@ pub struct Profile {
     pub menus: BTreeMap<String, [String; 8]>,
     #[serde(default)]
     pub paired_wheel: bool,
+    #[serde(default)]
+    pub accelerate: bool,
+    #[serde(default = "default_drag")]
+    pub drag_points: f64,
     #[serde(default = "default_points")]
     pub trackpad_points: f32,
     pub inverted: bool,
@@ -236,6 +250,9 @@ pub fn custom_options() -> BTreeSet<String> {
     }
     items
 }
+fn default_drag() -> f64 {
+    6.
+}
 fn default_points() -> f32 {
     12.
 }
@@ -250,11 +267,16 @@ impl Default for Profile {
         Self {
             version: 1,
             keys,
+            decrease: BTreeMap::new(),
+            increase: BTreeMap::new(),
+            steps: BTreeMap::new(),
             custom: custom_default(),
             extra: more_layouts(),
             titles: layout_names(),
             menus: BTreeMap::new(),
             paired_wheel: false,
+            accelerate: false,
+            drag_points: default_drag(),
             trackpad_points: default_points(),
             inverted: false,
             light: false,
@@ -274,6 +296,29 @@ pub fn bindings() -> BTreeSet<String> {
         }
     }
     result
+}
+#[derive(Default, Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Binding {
+    #[default]
+    Dial,
+    Decrease,
+    Increase,
+}
+impl Binding {
+    pub const ALL: [Self; 3] = [Self::Dial, Self::Decrease, Self::Increase];
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Dial => "Hold",
+            Self::Decrease => "Step −",
+            Self::Increase => "Step +",
+        }
+    }
+}
+pub fn valid_key(key: &str) -> bool {
+    key.len() == 1
+        && key
+            .bytes()
+            .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b"[]".contains(&b))
 }
 impl Profile {
     pub fn slot(&self, i: usize) -> &[String] {
@@ -313,32 +358,66 @@ impl Profile {
                     && ids.iter().collect::<BTreeSet<_>>().len() == ids.len()
             })
             && (4.0..=40.0).contains(&self.trackpad_points)
+            && (1.0..=30.).contains(&self.drag_points)
             && self.cc < 128
             && (1..=16).contains(&self.channel)
             && self.format < 3
             && (0.1..=10.).contains(&self.step)
-            && self.keys.iter().all(|(k, v)| {
-                available.contains(k)
-                    && v.len() == 1
-                    && v.bytes()
-                        .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit())
-                    && used.insert(v)
+            && self.steps.iter().all(|(id, values)| {
+                available.contains(id)
+                    && param(id).is_some_and(|p| {
+                        values.iter().all(|s| (p.step_min..=p.step_max).contains(s))
+                    })
             })
+            && self
+                .keys
+                .iter()
+                .chain(&self.decrease)
+                .chain(&self.increase)
+                .all(|(k, v)| available.contains(k) && valid_key(v) && used.insert(v))
     }
-    pub fn assign(&mut self, id: &str, key: &str) {
-        if !bindings().contains(id) {
+    pub fn dial_key(&self, id: &str) -> Option<&str> {
+        self.assigned(Binding::Dial, id)
+    }
+    pub fn assigned(&self, kind: Binding, id: &str) -> Option<&str> {
+        let map = self.keymap(kind);
+        map.get(id)
+            .or_else(|| id.strip_prefix("local_").and_then(|global| map.get(global)))
+            .map(String::as_str)
+    }
+    pub fn keymap(&self, kind: Binding) -> &BTreeMap<String, String> {
+        match kind {
+            Binding::Dial => &self.keys,
+            Binding::Decrease => &self.decrease,
+            Binding::Increase => &self.increase,
+        }
+    }
+    pub fn increments(&self, p: &Param) -> [f64; 2] {
+        self.steps
+            .get(&p.id)
+            .copied()
+            .unwrap_or([p.normal, p.coarse])
+    }
+    pub fn bind(&mut self, kind: Binding, id: &str, key: &str) {
+        if !bindings().contains(id) || !(key.is_empty() || valid_key(key)) {
             return;
         }
-        if key.is_empty() {
-            self.keys.remove(id);
-        } else if key.len() == 1
-            && key
-                .bytes()
-                .all(|x| x.is_ascii_uppercase() || x.is_ascii_digit())
-        {
-            self.keys.retain(|_, v| v != key);
-            self.keys.insert(id.into(), key.into());
+        for m in [&mut self.keys, &mut self.decrease, &mut self.increase] {
+            m.retain(|_, v| v != key);
         }
+        let m = match kind {
+            Binding::Dial => &mut self.keys,
+            Binding::Decrease => &mut self.decrease,
+            Binding::Increase => &mut self.increase,
+        };
+        if key.is_empty() {
+            m.remove(id);
+        } else {
+            m.insert(id.into(), key.into());
+        }
+    }
+    pub fn assign(&mut self, id: &str, key: &str) {
+        self.bind(Binding::Dial, id, key)
     }
     pub fn ticks(&self, bytes: &[u8]) -> Option<i32> {
         let &[status, cc, v] = bytes else { return None };

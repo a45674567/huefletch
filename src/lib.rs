@@ -1,7 +1,9 @@
 #![forbid(unsafe_code)]
 pub mod bridge;
 pub mod controls;
+pub mod gestures;
 pub mod menus;
+pub mod migrate;
 pub mod panel;
 pub mod storage;
 
