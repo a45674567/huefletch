@@ -1,4 +1,6 @@
 //! A single serial transaction per selection. The plugin checks the actual target again.
+mod studio;
+use crate::studio::{Group, Values};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
@@ -55,7 +57,8 @@ impl Reading {
             && (self.minimum..=self.maximum).contains(&self.value)
     }
 }
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+#[serde(deny_unknown_fields)]
 pub struct Preset {
     pub id: String,
     pub group: String,
@@ -73,6 +76,12 @@ enum Kind {
     Presets,
     Tool,
     Compare,
+    LinkGroup(Group),
+    StudioEdit,
+    Capture(Vec<String>),
+    ApplyRecipe,
+    PresetApply(String),
+    Amount(String),
 }
 #[derive(Debug)]
 struct Pending {
@@ -90,6 +99,11 @@ pub struct Panel {
     pub ping_ms: Option<u128>,
     pub rejected: usize,
     pub presets: Vec<Preset>,
+    pub complete_presets: bool,
+    group: Option<Group>,
+    creating: bool,
+    pub capture: Option<Values>,
+    amount: Option<(String, Instant)>,
     edits: VecDeque<u128>,
     pub values: BTreeMap<String, Reading>,
     controls: Vec<String>,
@@ -133,6 +147,10 @@ impl Panel {
         self.pending = None;
         self.out = None;
         self.ticket = None;
+        self.group = None;
+        self.creating = false;
+        self.capture = None;
+        self.amount = None;
         self.expires = None;
         self.values.clear();
         self.sequence = 0;
@@ -147,6 +165,7 @@ impl Panel {
         self.tool.clear();
         self.plugin.clear();
         self.presets.clear();
+        self.complete_presets = false;
         self.ping_ms = None;
     }
     pub fn connected(&mut self) {
@@ -174,7 +193,11 @@ impl Panel {
         self.issue(Kind::Ping, json!({"kind":"ping"}))
     }
     pub fn query_presets(&mut self) {
-        self.issue(Kind::Presets, json!({"kind":"query","name":"presets"}))
+        if self.online && !self.busy() {
+            self.complete_presets = false;
+            self.presets.clear();
+            self.issue(Kind::Presets, json!({"kind":"query","name":"presets"}))
+        }
     }
     fn studio(&mut self, kind: Kind, fields: Value) {
         self.issue(
@@ -269,10 +292,14 @@ impl Panel {
     pub fn preset(&mut self, id: &str) {
         if self.panel_tool.as_deref() == Some("preset")
             && self.linked()
-            && self.presets.iter().any(|p| p.id == id)
+            && self.presets.iter().any(|p| p.id == id && p.valid())
+            && self
+                .amount
+                .as_ref()
+                .is_none_or(|(applied, _)| applied != id)
         {
             self.next(
-                Kind::Tool,
+                Kind::PresetApply(id.into()),
                 json!({"op":"panelTool","action":"apply","preset":id}),
             )
         }
@@ -314,8 +341,13 @@ impl Panel {
                 self.pending = None
             }
             if self.space != space || self.tool != tool {
+                let entering_mask =
+                    self.creating && self.space == Space::Develop && space == Space::Masking;
                 self.space = space;
                 self.tool = tool.into();
+                if entering_mask {
+                    return;
+                }
                 if self
                     .pending
                     .as_ref()
@@ -335,6 +367,11 @@ impl Panel {
         };
         if kind == "result" && pending.kind == Kind::Presets && msg["name"] == "presets" {
             self.presets = serde_json::from_value(msg["items"].clone()).unwrap_or_default();
+            self.complete_presets = msg["truncated"].as_bool() != Some(true)
+                && msg["items"].is_array()
+                && self.presets.len() == msg["items"].as_array().map_or(0, Vec::len)
+                && self.presets.iter().all(Preset::valid);
+            self.presets.retain(Preset::valid);
             self.note = format!("{} presets available", self.presets.len());
             return;
         }
@@ -363,7 +400,7 @@ impl Panel {
                 self.note = "Lightroom replied".into();
                 self.issue(Kind::Context, json!({"kind":"query","name":"context"}))
             }
-            Kind::Arm => {
+            Kind::Arm | Kind::LinkGroup(_) => {
                 let Some(ticket) = text
                     .strip_prefix("HF5/")
                     .filter(|x| !x.is_empty() && x.len() <= 80)
@@ -373,7 +410,16 @@ impl Panel {
                 };
                 self.ticket = Some(ticket.into());
                 self.renew();
-                self.read()
+                if let Kind::LinkGroup(group) = pending.kind {
+                    self.group = Some(group);
+                    self.note = if self.creating {
+                        "Finish and select the new mask in Classic before confirming.".into()
+                    } else {
+                        format!("{} linked", group.title())
+                    };
+                } else {
+                    self.read()
+                }
             }
             Kind::Read => {
                 let result = text
@@ -414,7 +460,33 @@ impl Panel {
                 self.renew();
                 self.read()
             }
-            Kind::Action | Kind::Compare => self.note = "Action completed".into(),
+            Kind::Action | Kind::Compare => {
+                self.note = if text.is_empty() || text.starts_with("HFView/") {
+                    "Action completed".into()
+                } else {
+                    text.into()
+                }
+            }
+            ref operation @ (Kind::PresetApply(ref id) | Kind::Amount(ref id)) => {
+                let prefix = if matches!(operation, Kind::PresetApply(_)) {
+                    "HFPreset"
+                } else {
+                    "HFAmount"
+                };
+                if text != format!("{prefix}/{id}") {
+                    self.unlink("Unverified preset response. Check Classic.");
+                    return;
+                }
+                self.amount = Some((id.clone(), pending.sent + Duration::from_secs(11)));
+                self.renew();
+                self.read();
+            }
+            Kind::StudioEdit => {
+                self.renew();
+                self.note = text.into();
+            }
+            Kind::ApplyRecipe => self.unlink(text),
+            Kind::Capture(keys) => self.finish_capture(text, keys),
             _ => self.unlink("Unexpected Lightroom response"),
         }
     }

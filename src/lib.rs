@@ -8,6 +8,7 @@ pub mod migrate;
 pub mod panel;
 pub mod setups;
 pub mod storage;
+pub mod studio;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const PLUGIN_VERSION: &str = include_str!("../VERSION").trim_ascii();

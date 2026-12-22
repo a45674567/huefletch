@@ -1,4 +1,4 @@
-# Huefletch Rust desktop 0.10.0-alpha.5
+# Huefletch Rust desktop 0.10.0-alpha.6
 
 One Cargo package builds the native editor, keyboard, controller, local presets, diagnostics, profile storage, installer and Lightroom bridge. The Rust application uses egui and eframe. It runs without Swift, .NET, Python, a browser or a web view. The original apps remain available as references while features are ported. Do not run both clients on one Lightroom bridge.
 
@@ -59,6 +59,31 @@ Import supports unmodified A–Z, number row and bracket positions (US ANSI), De
 5. With a disposable catalog, link an editor panel and return to Controllers. Turn the dial in both directions in practice. After checking the values, click **Enable live MIDI**. On Mac and Windows bring Classic to the foreground. On Linux keep the Huefletch main editor in focus with a linked Classic host. Live input is off by default and unavailable in safe mode.
 6. Select a slider with Previous or Next, toggle step size and turn the dial. Unlinking or disconnecting stops live control. Oversized turns, ambiguous multi-slider bursts and delayed input can stop a session. Use one to eight ticks per message. Check the last edit in Lightroom before enabling live input again.
 
+## Studio
+
+Use **Studio** in the header to switch out of the regular slider panel. This clears the current selection link and stops external editing. **Check support** asks the connected plug-in which SDK features it can detect. The result depends on the Lightroom version, module, tool, selected photo and catalog.
+
+- **Sliders** searches 110 Develop controls. Select one photo, close Masking and choose **Link selection**. The four buttons use the configured coarse and normal increments, bounded by the selected control’s maximum delta. Reset applies immediately. A control in the catalog can still be unavailable on a particular photo.
+- **B&W** adjusts the eight grayscale channels on a photo already converted to black and white. The host checks that conversion again on each edit.
+- **Color** links Shadows, Midtones, Highlights or Global. Drag horizontally for hue and vertically for saturation. Releasing the pointer sends one relative adjustment, limited to 20 units per axis. Scroll over the pad for luminance. Hold Shift for a larger step. The ring shows the gesture area. Use the three numbers returned by Lightroom to check hue, saturation and luminance. Switching ranges requires a fresh link.
+- **Crop** requires the Crop tool. Resize from an edge or corner, pan, zoom, adjust rotation or apply a ratio. Edges are written sequentially. External changes to the frame can require a fresh link. Use Classic for rotated rectangles and unsupported photo orientations.
+- **Filters** requires Library. Choose **Link source**, select a condition and apply it. Conditions cover flags, edit status, minimum star rating, color, master images, virtual copies and videos. Type the exact name for a saved filter preset. **Restore previous filter** requires the same catalog, source and unchanged applied filter. Clear attributes disables filtering.
+- **Actions** offers 59 commands, including white balance, views, filters and lens corrections. Choose a letter or digit to assign a shortcut. These shortcuts are local to this page and are suspended while typing. Every action requires confirmation and uses the active Lightroom selection. Check it immediately before confirming. Escape cancels.
+
+### Mask recipes
+
+Under **Studio → Masks**, start with Dodge, Burn, Soft skin, Sky detail or Custom. Add up to 18 local sliders. **Add** offsets the current values. **Replace** writes exact values. Enter a unique name to save a copy. Recipes are available offline.
+
+1. With one photo selected in Develop, open Masking and select a finished mask. Choose **Link selected mask**. Alternatively, choose a tool and confirm **Create mask in Lightroom**. Finish the mask in Classic. The plug-in must observe a new mask identifier before it can accept the selection. If the tool cannot identify it, link the finished mask manually.
+2. Review the selected mask and check the confirmation box. **Read listed values** captures only the listed controls, switches to Replace and unlinks for review. Save the capture or link again to apply it.
+3. Confirm the mask and click **Apply to mask**. Local writes are sequential. If Classic reports a partial change, inspect the mask and History before trying again.
+
+### Presets and Studio files
+
+Under **Develop → Presets**, load the catalog, search by group or preset name and choose a preset. Pin frequently used entries locally. To repair a missing pin, load a complete list, choose the old pin and a replacement, then confirm the change. Applying a preset requires a linked selection. If Lightroom reports Amount, verify the current preset in Classic, check the box and apply the adjustment within the short window shown by the app. The client allows up to 11 seconds to stay within the host’s 12-second limit. The plug-in checks the ID and prior amount.
+
+Use **Studio → Files** to export or review a schema 1 Studio profile from the Mac or Rust edition. Choose All, Recipes, Pins, Shortcuts or Preferences. Only the selected section is replaced when importing a section. Review the counts before confirming. One previous library is available in memory until a subsequent change or restart. Up to 100 saved recipes and 100 preset links are supported. Lightroom preset files, photos and credentials are excluded. Studio saves separately from the main profile in rust-studio.json. Legacy Studio preferences are retained. The color pad uses speed, right-button acceleration and reverse scroll from that profile.
+
 ## Build and verify
 
 Use a current stable Rust toolchain. Linux builds need pkg-config and ALSA development files (libasound2-dev on Debian and Ubuntu). The packaged Linux app requires libasound.so.2 and glibc 2.39 or newer. MIDI device discovery needs an accessible ALSA sequencer. Run these commands in the repository root.
@@ -67,7 +92,7 @@ Use a current stable Rust toolchain. Linux builds need pkg-config and ALSA devel
     cargo test --locked --all-targets
     cargo test --locked plugin_roundtrip -- --ignored
 
-The last test requires lua5.1 or an interpreter path in HUEFLETCH_LUA. It exercises 500 edits and readbacks with the repository's Lightroom SDK test double. The --review FOLDER option renders offline screenshots and quits. See .github/workflows/rust.yml for platform packaging.
+The last test requires lua5.1 or an interpreter path in HUEFLETCH_LUA. It exercises 500 edits and readbacks plus Studio operations with the repository's Lightroom SDK test double. The --review FOLDER option renders offline screenshots and quits. See .github/workflows/rust.yml for platform packaging.
 
 ## Port status
 
@@ -75,6 +100,6 @@ This alpha covers Light, Presence, Portrait, Landscape, Curve, Mixer, Grading, P
 
 The Rust gesture engine runs the 75 shared gesture cases. Decisions about tap replay, command combos, import keys and palette access are covered by engine tests. Dispatching these decisions inside Classic is still pending.
 
-Remaining work includes the rest of legacy keymap migration, plain letter hold-and-scroll inside Classic, all Studio actions and filters, automatic updates, platform accessibility checks, production signing and testing in real Classic sessions. The alpha uses a shared Rust interface. Native legacy settings and themes remain in the original editions.
+Remaining work includes the rest of legacy keymap migration, plain letter hold-and-scroll inside Classic, legacy Studio gesture refinements, automatic updates, platform accessibility checks, production signing and testing in real Classic sessions. The alpha uses a shared Rust interface. Native legacy settings and themes remain in the original editions.
 
 Based on Huefletch Classic and Lumerist. Distributed under GPLv3. The bundled Inter font uses the SIL Open Font License.

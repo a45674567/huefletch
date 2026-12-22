@@ -1,4 +1,5 @@
 use super::*;
+pub mod studio;
 use huefletch::{PLUGIN_VERSION, menus};
 const MINT: Color32 = Color32::from_rgb(101, 222, 183);
 const INK: Color32 = Color32::from_rgb(18, 27, 33);
@@ -177,8 +178,25 @@ impl App {
                             if self.page == Page::Setups {
                                 self.page = Page::Edit;
                             } else {
+                                if self.page == Page::Studio {
+                                    self.leave_studio();
+                                }
                                 self.open_setups();
                                 self.page = Page::Setups;
+                            }
+                        }
+                        if ui
+                            .selectable_label(self.page == Page::Studio, "Studio")
+                            .clicked()
+                        {
+                            if self.page == Page::Studio {
+                                self.leave_studio();
+                                self.page = Page::Edit;
+                            } else {
+                                self.unlink();
+                                self.info.clear();
+                                self.floating = false;
+                                self.page = Page::Studio;
                             }
                         }
                     });
@@ -242,6 +260,9 @@ impl App {
                         (Page::Settings, "Settings"),
                     ] {
                         if nav(ui, text, self.page == page) {
+                            if self.page == Page::Studio {
+                                self.leave_studio();
+                            }
                             self.page = page;
                         }
                     }
@@ -263,6 +284,7 @@ impl App {
                         Page::Health => self.health(ui),
                         Page::Export => self.export(ui),
                         Page::Settings => self.settings(ui),
+                        Page::Studio => self.studio_ui(ui),
                         Page::Setups => self.setup_browser(ui),
                     });
             });
@@ -494,29 +516,7 @@ impl App {
             }
         });
         if self.profile.view.index == 7 {
-            card(ui, |ui| {
-                if ui
-                    .add_enabled(matches && !self.panel.busy(), Button::new("Load presets"))
-                    .clicked()
-                {
-                    self.panel.query_presets()
-                }
-                let mut selected = None;
-                for p in &self.panel.presets {
-                    if ui
-                        .add_enabled(
-                            self.panel.linked() && !self.panel.busy(),
-                            Button::new(format!("Apply   /   {}   /   {}", p.group, p.name)),
-                        )
-                        .clicked()
-                    {
-                        selected = Some(p.id.clone());
-                    }
-                }
-                if let Some(id) = selected {
-                    self.panel.preset(&id)
-                }
-            });
+            self.preset_ui(ui, matches);
         }
         if self.profile.view.index == 10 {
             ui.add_enabled_ui(self.panel.linked() && !self.panel.busy(), |ui| {
@@ -533,8 +533,8 @@ impl App {
                         ("Right", "Pan", 1., 0.),
                         ("Up", "Pan", 0., -1.),
                         ("Down", "Pan", 0., 1.),
-                        ("Zoom +", "Zoom", 1., 0.),
-                        ("Zoom −", "Zoom", -1., 0.),
+                        ("Zoom +", "Zoom", 0., 1.),
+                        ("Zoom −", "Zoom", 0., -1.),
                     ] {
                         if ui.button(s).clicked() {
                             self.panel.frame(h, x, y)

@@ -42,6 +42,7 @@ enum Page {
     Health,
     Settings,
     Setups,
+    Studio,
 }
 struct DeferredEdit {
     key: String,
@@ -76,6 +77,7 @@ struct App {
     floating: bool,
     origin: ViewportId,
     setups: ui::SetupBrowser,
+    studio: ui::studio::State,
     radial: bool,
     configure: bool,
     draft: Vec<String>,
@@ -134,6 +136,9 @@ impl App {
             floating: false,
             origin: ViewportId::ROOT,
             setups: Default::default(),
+            studio: ui::studio::State::new(
+                shots.is_some() || std::env::args_os().any(|a| a == "--safe-mode"),
+            ),
             radial: false,
             configure: false,
             draft: Vec::new(),
@@ -199,6 +204,7 @@ impl App {
         }
     }
     fn unlink(&mut self) {
+        self.studio.clear();
         self.radial = false;
         self.input.clear();
         self.stop_inputs();
@@ -213,6 +219,9 @@ impl App {
         self.page = Page::Edit;
     }
     fn choose(&mut self, index: usize) {
+        if self.page == Page::Studio {
+            self.leave_studio();
+        }
         if self.profile.view.index != index || self.profile.view.custom {
             self.profile.view.custom = false;
             self.unlink();
@@ -238,6 +247,7 @@ impl App {
         }
     }
     fn disconnect(&mut self, reason: &str) {
+        self.studio.clear();
         self.input.clear();
         self.client = None;
         self.stop_inputs();
@@ -255,6 +265,9 @@ impl App {
                 BridgeEvent::Message(m) => {
                     let old = self.panel.space;
                     self.panel.receive(m);
+                    if self.panel.space != old {
+                        self.studio.clear();
+                    }
                     if self.panel.space != old && self.layout().0 != self.panel.space {
                         self.profile.view.custom = false;
                         self.radial = false;
@@ -428,6 +441,11 @@ impl App {
             "menus",
             "controllers",
             "setups",
+            "studio",
+            "recipes",
+            "filters",
+            "actions",
+            "grading",
         ];
         self.frames += 1;
         if self.frames == 5 {
@@ -487,6 +505,10 @@ impl App {
                     self.page = Page::Devices;
                 }
                 11 => self.page = Page::Setups,
+                12..=16 => {
+                    self.page = Page::Studio;
+                    self.studio.review(self.shot - 12);
+                }
                 _ => ctx.send_viewport_cmd(ViewportCommand::Close),
             }
         }

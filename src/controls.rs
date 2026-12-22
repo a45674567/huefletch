@@ -12,6 +12,10 @@ pub struct Param {
     pub section: String,
     pub scope: String,
     pub normal: f64,
+    #[serde(rename = "maxDelta")]
+    pub max_delta: f64,
+    #[serde(default)]
+    pub enumerated: bool,
     pub coarse: f64,
     #[serde(rename = "stepMin")]
     pub step_min: f64,
