@@ -71,6 +71,14 @@ enum OnboardingSnapshots {
                                        ownerID: example.id, sample: example), width: 316,
                             name: "grading-\(suffix)", to: directory, scheme: scheme)
                 }
+                for (space, tool, name) in [(PanelWorkspace.develop, "preset", "presets"), (.crop, "compose", "composition")] {
+                    if let layout = store.layouts.choices(for: space).first(where: { $0.panelTool == tool }) {
+                        var data = basic
+                        data["straightenAngle"] = .init(value: 0, minimum: -45, maximum: 45)
+                        capture(BasicPanel(store: store, preview: data, sample: layout), width: 334,
+                                name: "\(name)-\(suffix)", to: directory, scheme: scheme)
+                    }
+                }
                 let library = store.layouts.selected(for: .library)
                 capture(BasicPanel(store: store, preview: [:], sample: library), width: 334,
                         name: "culling-\(suffix)", to: directory, scheme: scheme)

@@ -27,15 +27,61 @@ final class BasicCoordinator {
         var value: Double
         var wheel = false
     }
+    private enum ToolAction {
+        case preset(String), amount(String, Double, Double), frame(String, Double, Double)
+
+        var fields: [String: Any] {
+            switch self {
+            case .preset(let id): return ["action": "apply", "preset": id]
+            case .amount(let id, let previous, let value):
+                return ["action": "amount", "preset": id, "previous": previous, "value": value, "confirmed": true]
+            case .frame(let handle, let x, let y): return ["action": "frame", "handle": handle, "x": x, "y": y]
+            }
+        }
+    }
+
     private enum Request {
-        case arm, read, reselect, edit(Operation)
+        case arm, read, reselect, edit(Operation), tool(ToolAction)
     }
     private(set) var readings = [String: Reading]()
     private(set) var targets = [String: Double]()
     private(set) var status = "Select one photo in Develop."
     private(set) var active = false
     private(set) var syncing = false
-    var ready: Bool { active && !readings.isEmpty }
+    private var loaded = false
+    private(set) var appliedPreset: String?
+    private(set) var amount: Reading?
+    private(set) var toolBusy = false
+    private(set) var frameResult: String?
+    @ObservationIgnored private var panelTool: String?
+    @ObservationIgnored private var waitingTool: ToolAction?
+    var ready: Bool { active && loaded && !toolBusy }
+    var canRunTool: Bool { ready && !syncing && held == nil }
+
+    func applyPreset(_ id: String) {
+        guard panelTool == "preset", appliedPreset != id, LightroomCommandName.applyPreset.accepts(argument: id) else { return }
+        perform(.preset(id))
+    }
+
+    func setAmount(for id: String, previous: Double, value: Double, confirmed: Bool) {
+        guard panelTool == "preset", let amount, confirmed, id == appliedPreset,
+              previous == amount.value, value.isFinite, value != previous,
+              (amount.minimum...amount.maximum).contains(value) else { return }
+        perform(.amount(id, previous, value))
+    }
+
+    func frame(_ handle: String, x: Double = 0, y: Double = 0) {
+        guard panelTool == "compose", x.isFinite, y.isFinite, abs(x) <= 10, abs(y) <= 10 else { return }
+        perform(.frame(handle, x, y))
+    }
+
+    private func perform(_ action: ToolAction) {
+        guard canRunTool else { return }
+        toolBusy = true
+        syncing = true
+        if pending == nil { issue(.tool(action)) }
+        else { waitingTool = action }
+    }
     @ObservationIgnored private var ticket: String?
     @ObservationIgnored private var sequence = 0
     @ObservationIgnored private var pending: (id: Int, request: Request)?
@@ -48,7 +94,8 @@ final class BasicCoordinator {
 
     func link(layout: PanelLayout? = nil, send: @escaping (LightroomRequest) -> Int?) {
         guard !active else { return }
-        if let layout, !layout.valid || layout.parameters.isEmpty { return }
+        if let layout, !layout.valid || !layout.needsLink { return }
+        panelTool = layout?.panelTool
         parameters = layout?.parameters ?? Self.controls
         workspace = layout?.workspace ?? .develop
         active = true
@@ -71,6 +118,12 @@ final class BasicCoordinator {
         targets.removeAll()
         readings.removeAll()
         active = false
+        loaded = false
+        waitingTool = nil
+        toolBusy = false
+        appliedPreset = nil
+        amount = nil
+        frameResult = nil
         syncing = false
         ticket = nil
         send = nil
@@ -94,6 +147,7 @@ final class BasicCoordinator {
         parameters = layout.parameters
         readings.removeAll()
         targets.removeAll()
+        loaded = false
         status = "Reading color…"
         if pending != nil { awaitingSelection = true }
         else { issue(.reselect) }
@@ -196,6 +250,7 @@ final class BasicCoordinator {
         timer?.cancel()
         var payload: [String: Any] = ["op": "arm", "group": "Panel",
                                       "workspace": workspace.rawValue, "controls": parameters]
+        if let panelTool { payload["panelTool"] = panelTool }
         if let ticket {
             sequence += 1
             payload = ["op": "read", "ticket": ticket, "seq": sequence]
@@ -203,6 +258,10 @@ final class BasicCoordinator {
                 payload["op"] = "reselect"
                 payload["workspace"] = workspace.rawValue
                 payload["controls"] = parameters
+            }
+            if case .tool(let action) = request {
+                payload["op"] = "panelTool"
+                payload.merge(action.fields) { _, new in new }
             }
             if case .edit(let op) = request {
                 payload["op"] = "edit"
@@ -232,7 +291,7 @@ final class BasicCoordinator {
         let text = ack.message ?? ""
         guard ack.accepted else {
             if text.contains("Unknown control") || text.contains("Slider outside workspace") || text.contains("Unknown operation") {
-                stop("Install the Preview 12 plug-in and restart Lightroom.")
+                stop("Install the Preview 13 plug-in and restart Lightroom.")
             } else if text.contains("Reconnect Studio") {
                 stop("Link expired or selection changed. Relink to edit.")
             } else {
@@ -255,16 +314,42 @@ final class BasicCoordinator {
                 return true
             }
             guard text.hasPrefix("HFBasic/"),
-                  let values = try? JSONDecoder().decode([String: Reading].self, from: Data(text.dropFirst(8).utf8)),
-                  Set(values.keys) == Set(parameters), values.values.allSatisfy(\.valid) else {
+                  var values = try? JSONDecoder().decode([String: Reading].self, from: Data(text.dropFirst(8).utf8)),
+                  values.values.allSatisfy(\.valid) else {
                 stop("Invalid slider data. Check the plug-in."); return true
             }
+            if panelTool == "preset", appliedPreset != nil {
+                amount = values.removeValue(forKey: "PresetAmount")
+            }
+            guard Set(values.keys) == Set(parameters) else {
+                stop("Invalid slider data. Check the plug-in."); return true
+            }
+            if let action = waitingTool {
+                waitingTool = nil
+                issue(.tool(action))
+                return true
+            }
             readings = values
+            loaded = true
+            toolBusy = false
             if queue.isEmpty {
                 targets.removeAll()
                 syncing = false
             }
             status = "Linked to selection"
+        case .tool(let action):
+            switch action {
+            case .preset(let key) where text == "HFPreset/" + key:
+                appliedPreset = key
+                amount = nil
+            case .amount(let key, _, _) where text == "HFAmount/" + key:
+                amount = nil
+            case .frame where text.hasPrefix("HFFrame/"):
+                frameResult = String(text.dropFirst(8))
+            default:
+                stop("Unconfirmed change. Check Lightroom before relinking.")
+                return true
+            }
         case .edit(let op):
             guard ack.parameter == op.id, ack.scope == .develop else {
                 stop("Unconfirmed edit. Check the photo and relink."); return true

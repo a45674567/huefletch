@@ -86,7 +86,7 @@ struct BasicPanel: View {
             Text(status).font(.callout).foregroundStyle(.secondary)
                 .lineLimit(3).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
-            if !layout.parameters.isEmpty {
+            if layout.needsLink {
                 Button(linked ? "Unlink" : "Link Selection") {
                     if linked { session.stop() } else { store.linkBasic() }
                 }.disabled(!linked && !matches).controlSize(.small)
@@ -103,7 +103,7 @@ struct BasicPanel: View {
         }
         if layout.workspace == .library { return "Actions apply to the current selection." }
         if layout.workspace == .remove { return "Choose a mode, then finish in Lightroom." }
-        if layout.parameters.isEmpty { return "Actions apply to the current photo." }
+        if !layout.needsLink { return "Actions apply to the current photo." }
         if preview != nil { return "Linked to selection" }
         if !session.active && layout.workspace == .masking && session.status == "Select one photo in Develop." {
             return "Select a finished mask before linking."
@@ -149,7 +149,11 @@ struct BasicPanel: View {
                     }.buttonStyle(.plain).help("Detach \(title)").accessibilityLabel("Detach \(title)")
                 }
             }
-            if id == "@Grade" || id == "@Mixer" {
+            if id == "@Presets" {
+                PresetPanel(store: store, layoutID: layoutID, matches: matches, sample: preview != nil)
+            } else if id == "@Composition" {
+                CompositionPanel(store: store, layoutID: layoutID, matches: matches, sample: preview != nil)
+            } else if id == "@Grade" || id == "@Mixer" {
                 ColorControls(store: store, layout: layout, grading: id == "@Grade",
                               readings: preview ?? session.readings, matches: matches)
             } else if slider {

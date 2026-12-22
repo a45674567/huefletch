@@ -81,7 +81,7 @@ struct LayoutEditor: View {
                     if id != draft.rows.first { Divider() }
                     HStack(spacing: 14) {
                         Text(PanelWorkspace.label(id))
-                        if id == "@Grade" || id == "@Mixer" {
+                        if PanelLayout.groups.contains(id) {
                             Text("3 controls").font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer()

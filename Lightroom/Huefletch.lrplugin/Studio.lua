@@ -78,7 +78,8 @@ end
 local function panelControls(s,r)
     local workspace=({masking="Masking",crop="Crop",dust="Remove"})[s.tool] or "Develop"
     assert(r.workspace==workspace and workspace~="Remove","Workspace changed")
-    assert(Json.isArray(r.controls) and #r.controls>=1 and #r.controls<=6,"Invalid layout size")
+    assert(Json.isArray(r.controls) and ((s.panelTool and #r.controls<=3)
+        or (not s.panelTool and #r.controls>=1 and #r.controls<=6)),"Invalid layout size")
     local result={}
     for _,id in ipairs(r.controls) do
         assert(type(id)=="string" and not result[id],"Invalid or duplicate slider")
@@ -113,6 +114,9 @@ local function arm(r)
         s.tool=Develop.selectedTool()
         assert(s.tool~="","Tool identification unavailable")
         if group=="Panel" then
+            assert(r.panelTool==nil or (r.panelTool=="preset" and r.workspace=="Develop")
+                or (r.panelTool=="compose" and r.workspace=="Crop"),"Tool outside workspace")
+            s.panelTool=r.panelTool
             s.controls=panelControls(s,r)
             s.mask=activeMask(s.tool)
         elseif group=="Recipe" and r.newTool then
@@ -225,8 +229,65 @@ local function recipe(s,r)
     _G.huefletchStudio=nil
     return "Applied "..#list.." local edits"
 end
--- One small, typed snapshot. Reading never arms a new selection or applies a
--- zero adjustment. Values are the host's actual readings, not predicted ones.
+local function applyPreset(s,r)
+    local preset=assert(App.developPresetByUuid(r.preset),"Missing preset. Refresh and select a replacement.")
+    local applied=false
+    s.catalog:withWriteAccessDo("Huefletch preset",function()
+        guard(s)
+        s.photo:applyDevelopPreset(preset,_PLUGIN)
+        applied=true
+    end,{timeout=3})
+    assert(applied,"Preset not confirmed")
+    s.preset=r.preset
+end
+
+-- Amount may be absent even after a successful preset application.
+local function amountReading(s)
+    if not s.amountUntil or Date.currentTime()>=s.amountUntil then return nil end
+    local ok,result=Tasks.pcall(function()
+        local value=D.getValue("PresetAmount")
+        local lo,hi=D.getRange("PresetAmount")
+        if Json.isFinite(value) and Json.isFinite(lo) and Json.isFinite(hi)
+            and lo<hi and value>=lo and value<=hi then
+            return {value=value,minimum=lo,maximum=hi}
+        end
+    end)
+    if ok then return result end
+end
+
+local function panelTool(s,r)
+    if s.panelTool=="preset" then
+        assert(type(r.preset)=="string" and #r.preset<=64 and r.preset:match("^[%w%-]+$"),"Invalid preset")
+        if r.action=="apply" then
+            assert(s.preset~=r.preset,"Preset already applied")
+            applyPreset(s,r)
+            s.written[1]="preset"
+            guard(s)
+            s.amountUntil=Date.currentTime()+12
+            return "HFPreset/"..s.preset
+        end
+        assert(r.action=="amount" and r.confirmed==true and s.preset==r.preset,"Check the active preset first")
+        local current=assert(amountReading(s),"Amount unavailable or expired")
+        assert(r.previous==current.value or (Json.isFinite(r.previous) and math.abs(r.previous-current.value)<0.000001),
+            "Amount changed in Lightroom")
+        local ok,why=Develop.setBasic(Catalog.get("develop","PresetAmount"),r.value,function()
+            guard(s)
+            assert(Date.currentTime()<s.amountUntil,"Amount expired")
+        end)
+        assert(ok,why)
+        s.amountUntil=Date.currentTime()+12
+        return "HFAmount/"..s.preset
+    end
+    assert(s.panelTool=="compose" and s.tool=="crop" and r.action=="frame","Wrong composition tool")
+    local handles={Pan=true,Zoom=true,Center=true,Original=true,Reset=true,
+        ["1:1"]=true,["4:5"]=true,["4:3"]=true,["5:7"]=true,["2:3"]=true,["16:9"]=true}
+    assert(handles[r.handle],"Unknown frame control")
+    bounded(r.x,10)
+    bounded(r.y,10)
+    return "HFFrame/"..require("Crop").apply(s,r,function() guard(s) end)
+end
+
+-- Reading never arms a new selection or applies a zero adjustment.
 local function basicSnapshot(s)
     local values={}
     for id in pairs(s.controls or basicIds) do
@@ -237,6 +298,10 @@ local function basicSnapshot(s)
         values[id]={value=value,minimum=lo,maximum=hi}
     end
     guard(s)
+    if s.panelTool=="preset" then
+        values.PresetAmount=amountReading(s)
+        guard(s)
+    end
     return "HFBasic/"..Json.encode(values)
 end
 
@@ -276,15 +341,7 @@ local function apply(s,r)
     end
     if g=="Preset" and r.preset then
         assert(not s.preset and type(r.preset)=="string" and r.preset:match("^[%w%-]+$"),"Invalid preset")
-        local preset=assert(App.developPresetByUuid(r.preset),"Missing preset. Refresh and select a replacement.")
-        local applied=false
-        s.catalog:withWriteAccessDo("Huefletch preset",function()
-            guard(s)
-            s.photo:applyDevelopPreset(preset,_PLUGIN)
-            applied=true
-        end,{timeout=3})
-        assert(applied,"Preset not confirmed")
-        s.preset=r.preset
+        applyPreset(s,r)
         s.expiry=Date.currentTime()+12
         return "Applied. Scroll for Amount if available."
     end
@@ -445,7 +502,13 @@ function Studio.run(text)
         if r.op=="read" and (s.group=="Basic" or s.group=="Panel") then
             return basicSnapshot(s)
         end
+        if r.op=="panelTool" and s.group=="Panel" then
+            local result=panelTool(s,r)
+            s.expiry=Date.currentTime()+60
+            return result
+        end
         assert(r.op=="edit","Unknown operation")
+        s.amountUntil=nil
         s.expiry=Date.currentTime()+60
         return apply(s,r)
     end)

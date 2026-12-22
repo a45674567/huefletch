@@ -43,6 +43,7 @@ struct WorkspaceButtons: View {
     var body: some View {
         let actions = buttons
         let columns = min(3, actions.count)
+        let linkedCrop = store.layouts.current.id == layoutID && store.layouts.current.panelTool == "compose"
         Grid(horizontalSpacing: 6, verticalSpacing: 6) {
             ForEach(0..<(columns == 0 ? 0 : (actions.count + columns - 1) / columns), id: \.self) { index in
                 GridRow {
@@ -50,11 +51,15 @@ struct WorkspaceButtons: View {
                         Button {
                             guard store.isConnected, store.layouts.current.id == layoutID,
                                   PanelWorkspace.resolve(store.context) == store.layouts.workspace else { return }
-                            store.performPanelAction(entry.command, argument: entry.argument)
+                            if linkedCrop, let handle = CompositionPanel.ratio(entry.command) {
+                                store.basic.frame(handle)
+                            } else {
+                                store.performPanelAction(entry.command, argument: entry.argument)
+                            }
                         } label: {
                             Text(entry.title).frame(maxWidth: .infinity)
                         }
-                        .disabled(!enabled)
+                        .disabled(!enabled || (linkedCrop && !store.basic.canRunTool))
                     }
                 }
             }

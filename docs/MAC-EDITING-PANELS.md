@@ -1,9 +1,9 @@
-# Huefletch for Mac · Preview 12
+# Huefletch for Mac · Preview 13
 
 ## Install and connect
 
 1. Quit Lightroom Classic and any running copies of Huefletch. Unzip the universal app and move it to Applications. Preview builds use an ad hoc signature and have no Apple notarization. Keep macOS security protections enabled.
-2. Open Huefletch. In General, install or reinstall the bundled Lightroom plug-in while Classic is closed. Restart Classic and check that Plug-in Manager reports Huefletch 0.10.0-preview.12. The Mac app's short version is 0.10.0.
+2. Open Huefletch. In General, install or reinstall the bundled Lightroom plug-in while Classic is closed. Restart Classic and check that Plug-in Manager reports Huefletch 0.10.0-preview.13. The Mac app's short version is 0.10.0.
 3. Use a disposable catalog with one selected photo and Auto Sync off. For global Dial Keys, enable Shortcuts and grant macOS Accessibility access. The slider controls work independently of the global keyboard monitor.
 4. Choose Lightroom → Open Editing Panel from Huefletch or press Option-Command-B while Huefletch is active. You can also use the menu bar icon or Floating panels.
 
@@ -14,6 +14,22 @@
 - In Crop, use the ratio buttons or link the angle slider. The plug-in restricts ratios for rotated crops. In Remove, choose a mode and finish the operation on Lightroom's canvas. Removal features depend on host support.
 - In Library, flag, rate and navigate the current selection. These buttons operate directly in Lightroom. Check your selection before using them.
 - The pin keeps the current workspace visible. Incompatible controls are disabled until Lightroom returns to that workspace. Unpin to resume following the current tool.
+
+## Presets and favorites
+
+In Develop, choose **Presets** and click **Link Selection**. Refresh the list after adding presets to Lightroom. Scroll the list, jump to a folder, or use the up and down buttons. Selecting a row leaves the photo alone. The star adds or removes that preset in the existing Palette favorites. The Favorites filter uses the Palette order and skips unavailable presets. If Lightroom returns a partial list, some favorites may be missing.
+
+Check the selected name, then click **Apply** once. Applying edits the linked photo. The panel prevents a second application of the same preset until you apply another or relink. Lightroom may apply a preset without exposing its Amount slider. If available, check that Lightroom still shows the same active preset and Amount, tick the confirmation box, adjust the slider and click **Set Amount**. Slider movement alone does not write to Lightroom.
+
+Amount uses Lightroom’s reported range and is available for 12 seconds after application or a successful Amount change. Other linked slider edits end that window. The SDK cannot reliably identify the active preset after outside edits. If the preset changes in Lightroom, leave Amount alone. After an interrupted operation, inspect the result before repeating it.
+
+## Composition
+
+Open Crop in Lightroom, choose **Composition** and link the photo. Start with Zoom in to make room around a full-frame crop. Use the eight arrows to move the crop rectangle. The center button recenters it without changing its size. Choose 1%, 5% or 10% for the step. Pan uses a fraction of the original frame, while zoom uses a fraction of the current crop. Movement stops at the image edges.
+
+Ratio and framing buttons in this layout use the same selection link. The angle slider can straighten the photo, but moving or resizing a rotated rectangle requires Lightroom. Some orientations cannot use ratio controls. If you change the crop directly in Lightroom, relink before moving it again. Crop edge writes are sequential and Lightroom may apply only some of them if interrupted.
+
+Both new groups can be detached. Each takes three of the six available slots. Existing layouts are preserved. At the 40-layout limit, use Edit Layouts to add a group to an existing layout with sufficient room.
 
 ## Color Mixer and Color Grading
 

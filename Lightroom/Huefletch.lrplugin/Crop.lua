@@ -66,6 +66,10 @@ function Crop.apply(session,req,guard)
             assert(math.abs(session.frame[i]-r[i])<0.0002,"Crop changed or still rendering. Reconnect Studio.")
         end
     end
+    if h=="Center" then
+        req={x=(1-r[1]-r[3])*50,y=(1-r[2]-r[4])*50}
+        h="Pan"
+    end
     local ratio
     if ratios[h] then
         local dims=session.photo:getRawMetadata("dimensions")

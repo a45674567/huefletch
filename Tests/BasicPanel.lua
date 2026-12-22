@@ -162,6 +162,74 @@ time=time+2
 assert(not reselect(grades[3]))
 assert(writes==before+2)
 print("32 color combinations, read-only switching, stale axes, mid-wheel selection and expiry passed")
+local function linkTool(space,feature)
+    local ok,msg=Studio.run(Json.encode({op="arm",group="Panel",workspace=space,panelTool=feature,
+                                       controls=Json.array({})}))
+    if ok then ticket=msg:sub(5);seq=0 end
+    return ok
+end
+local function action(fields)
+    seq=seq+1
+    fields.op="panelTool";fields.ticket=ticket;fields.seq=seq
+    return Studio.run(Json.encode(fields))
+end
+local applications=0
+local changeDuringLock=false
+sdk.LrApplication.developPresetByUuid=function(id) if id=="preset-1" then return {} end end
+photo.applyDevelopPreset=function() applications=applications+1 end
+catalog.withWriteAccessDo=function(_,_,callback)
+    if changeDuringLock then selected=2 end
+    callback()
+end
+local apply={action="apply",preset="preset-1"}
+assert(not linkTool("Develop","compose"))
+assert(linkTool("Develop","preset"))
+for i=1,100 do assert(next(read())==nil) end
+assert(applications==0)
+assert(action(apply))
+assert(read().PresetAmount==nil)
+assert(not action(apply) and applications==1)
+assert(linkTool("Develop","preset"))
+assert(not action({action="apply",preset="missing"}))
+assert(linkTool("Develop","preset"))
+changeDuringLock=true
+assert(not action(apply) and applications==1)
+changeDuringLock=false
+selected=1
+values.PresetAmount=50
+local amount={action="amount",preset="preset-1",previous=50,value=60,confirmed=true}
+for _,bad in ipairs({"unconfirmed","changed","expired","wrong","range"}) do
+    assert(linkTool("Develop","preset") and action(apply))
+    assert(read().PresetAmount.value==50)
+    local copy=Json.decode(Json.encode(amount))
+    if bad=="unconfirmed" then copy.confirmed=false end
+    if bad=="changed" then copy.previous=49 end
+    if bad=="expired" then time=time+13 end
+    if bad=="wrong" then copy.preset="preset-2" end
+    if bad=="range" then copy.value=101 end
+    assert(not action(copy) and values.PresetAmount==50)
+end
+assert(linkTool("Develop","preset") and action(apply))
+assert(action(amount) and values.PresetAmount==60)
+tool="crop"
+values.straightenAngle=0
+values.CropLeft,values.CropTop,values.CropRight,values.CropBottom=0,0,1,1
+assert(linkTool("Crop","compose"))
+local function frame(h,x,y) return action({action="frame",handle=h,x=x,y=y}) end
+assert(frame("Zoom",0,10))
+assert(frame("Pan",5,5))
+assert(math.abs(values.CropLeft-.1)<1e-8)
+assert(frame("Center",0,0))
+assert(math.abs(values.CropLeft-.05)<1e-8 and math.abs(values.CropTop-.05)<1e-8)
+assert(not frame("Pan",11,0))
+assert(linkTool("Crop","compose"))
+values.straightenAngle=1
+assert(not frame("Zoom",0,5))
+values.straightenAngle=0
+assert(linkTool("Crop","compose"))
+tool="loupe"
+assert(not frame("Zoom",0,5))
+print("Preset application, Amount checks, crop scale, pan, centering and tool changes passed")
 local rating=Json.encode({op="panelAction",workspace="Library",command="rating",argument="4"})
 assert(not Studio.run(rating) and stars==0)
 module="library"

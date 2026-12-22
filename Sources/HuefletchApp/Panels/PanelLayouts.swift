@@ -19,9 +19,9 @@ enum PanelWorkspace: String, CaseIterable, Codable {
     var options: [String] {
         let tone = ["Exposure","Contrast","Highlights","Shadows","Whites","Blacks","Texture","Clarity","Dehaze","Saturation"]
         switch self {
-        case .develop: return ["@Mixer", "@Grade", "ColorGradeBlending", "SplitToningBalance"] + tone + ["Vibrance","Tint","ParametricHighlights","ParametricLights","ParametricDarks","ParametricShadows"]
+        case .develop: return ["@Presets", "@Mixer", "@Grade", "ColorGradeBlending", "SplitToningBalance"] + tone + ["Vibrance","Tint","ParametricHighlights","ParametricLights","ParametricDarks","ParametricShadows"]
         case .masking: return tone.map { "local_" + $0 }
-        case .crop: return ["straightenAngle","@Ratios","@Framing"] + tone
+        case .crop: return ["@Composition","straightenAngle","@Ratios","@Framing"] + tone
         case .library: return ["@Navigation","@Flags","@Rating","@Labels","@Views"]
         case .remove: return ["@Modes","@Assisted","@Zoom"]
         }
@@ -65,7 +65,14 @@ struct PanelLayout: Codable, Identifiable, Equatable {
         }
     }
 
-    var slots: Int { rows.count + rows.filter { $0 == "@Mixer" || $0 == "@Grade" }.count * 2 }
+    static let groups: Set<String> = ["@Mixer", "@Grade", "@Presets", "@Composition"]
+    var slots: Int { rows.count + rows.filter { Self.groups.contains($0) }.count * 2 }
+    var panelTool: String? {
+        if rows.contains("@Presets") { return "preset" }
+        if rows.contains("@Composition") { return "compose" }
+        return nil
+    }
+    var needsLink: Bool { panelTool != nil || !parameters.isEmpty }
 
     func canAdd(_ id: String) -> Bool {
         var proposed = self
@@ -102,6 +109,25 @@ final class PanelLayouts {
         var selection: [PanelWorkspace: UUID]
         var pinned: PanelWorkspace?
         var colorInstalled: Bool?
+        var toolsInstalled: Bool?
+
+        mutating func installTools() {
+            guard toolsInstalled != true else { return }
+            toolsInstalled = true
+            for template in [
+                PanelLayout(name: "Presets", workspace: .develop, rows: ["@Presets", "Exposure", "Contrast"]),
+                PanelLayout(name: "Composition", workspace: .crop, rows: ["@Composition", "straightenAngle", "@Ratios", "@Framing"])
+            ] where layouts.count < 40 {
+                var layout = template
+                var suffix = 2
+                while layouts.contains(where: { $0.workspace == layout.workspace &&
+                    $0.name.localizedCaseInsensitiveCompare(layout.name) == .orderedSame }) {
+                    layout.name = template.name + " " + String(suffix)
+                    suffix += 1
+                }
+                layouts.append(layout)
+            }
+        }
 
         mutating func installColor() {
             guard colorInstalled != true else { return }
@@ -151,6 +177,7 @@ final class PanelLayouts {
             state = .initial()
         }
         state.installColor()
+        state.installTools()
     }
 
     var follows: Bool { state.pinned == nil }

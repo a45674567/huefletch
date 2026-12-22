@@ -162,6 +162,7 @@ final class CommandStore {
     let studio = Studio()
     let basic = BasicCoordinator()
     let layouts = PanelLayouts()
+    let presetBrowser = PanelPresetBrowser()
     @ObservationIgnored private var lastPanelAction: Int?
     private(set) var presetsTruncated = false
     private(set) var responses: [LightroomAck] = []
@@ -256,6 +257,9 @@ final class CommandStore {
                         DebugLog.write("Bridge lost: \(error)")
                         self.basic.stop("Connection lost. Relink the photo.")
                         self.isConnected = false
+                        self.presets = []
+                        self.presetsTruncated = false
+                        self.presetBrowser.clearSelection()
                         self.dispatcher?.cancelPending()
                     }
                 }
@@ -323,7 +327,7 @@ final class CommandStore {
 
     func linkBasic() {
         guard isConnected, !basic.active, PanelWorkspace.resolve(context) == layouts.workspace,
-              !layouts.current.parameters.isEmpty else { return }
+              layouts.current.needsLink else { return }
         guard studio.yieldToBasic() else {
             basic.stop("Wait for Studio to finish, then link again.")
             return

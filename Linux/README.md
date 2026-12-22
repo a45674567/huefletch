@@ -4,7 +4,7 @@ Create XMP presets offline on Linux, including GNOME and KDE desktops. The GTK 4
 
 ## Install
 
-On Ubuntu 24.04 or Debian 13, install the downloaded package with `sudo apt install ./Huefletch-0.10.0-preview.12-linux-all.deb`. Start Huefletch Studio from the applications menu or run `huefletch`.
+On Ubuntu 24.04 or Debian 13, install the downloaded package with `sudo apt install ./Huefletch-0.10.0-preview.13-linux-all.deb`. Start Huefletch Studio from the applications menu or run `huefletch`.
 
 For the portable archive, install Python 3.10 or newer, PyGObject, GTK 4.12 or newer, Libadwaita 1.5 or newer, and GTK 3 with WebKitGTK 4.1 (WebKit 2.40 or newer) for the connected window. On Debian or Ubuntu use `sudo apt install python3-gi gir1.2-gtk-4.0 gir1.2-adw-1 gir1.2-webkit2-4.1 adwaita-icon-theme librsvg2-common`. Extract the archive and run `./Huefletch/huefletch`. The shell launcher uses /usr/bin/python3. On another distribution, launch huefletch.py with the system Python that has these modules. Both packages contain architecture-independent code.
 
