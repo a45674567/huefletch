@@ -170,7 +170,7 @@ public struct KeyGestureEngine<Event> {
     }
 
     public private(set) var keymap: Keymap
-    private(set) var isPaused = false
+    public private(set) var isPaused = false
     private var phase: Phase = .idle
     private var comboKeyHold: ComboKeyHold?
     private var palettePinned = false

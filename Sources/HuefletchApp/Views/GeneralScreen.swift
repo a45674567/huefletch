@@ -163,6 +163,9 @@ struct GeneralScreen: View {
     private var diagnosticsSection: some View {
         SettingsSection(title: "Diagnostics", systemImage: "stethoscope",
                         footer: "The log notes link changes, the commands sent and Lightroom's answers. Never photos or catalog contents.") {
+            SettingRow(title: "System health", detail: "Check the loaded plug-in, response times and input. Save a local report without log contents.") {
+                Button("Diagnostics…") { FloatingPanels.shared.showDiagnostics(store) }
+            }
             SettingRow(title: "Debug log", detail: DebugLog.fileURL.path(percentEncoded: false)) {
                 HStack(spacing: Synth.Space.m) {
                     Button("Show in Finder") {

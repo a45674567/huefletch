@@ -54,7 +54,8 @@ struct StatusMenu: View {
                 NSApp.activate()
                 openWindow(id: MainWindow.id)
             }
-            item("Check Connection") { store.sendConnectionCheck() }
+            item("Diagnostics…") { FloatingPanels.shared.showDiagnostics(store) }
+            if store.isConnected { item("Check Connection") { store.sendConnectionCheck() } }
             item("Setup Guide…") {
                 NSApp.activate()
                 openWindow(id: Onboarding.windowID)

@@ -108,6 +108,7 @@ final class PluginInstaller {
     /// quits, keeping the old copy in the backup folder. Only an older copy of
     /// Huefletch's own plug-in (`updatesAutomatically`).
     func updateIfOutdated() {
+        guard !StartupRecovery.shared.active else { return }
         guard !isBusy, !LightroomLifecycle.isRestartingLightroom else { return }
         refresh()
         guard status?.updatesAutomatically == true, !isLightroomRunning else { return }

@@ -20,7 +20,7 @@ Build Windows packages from a clean checkout with .NET 10 and Inno Setup 6. Run 
 
 ## First launch on macOS 14 or later
 
-See the [Mac editing panel guide](docs/MAC-EDITING-PANELS.md) for Preview 18 MIDI controller support, Focus Dial, panel profiles, radial menus, workspace shortcuts, accelerated Dial Keys and precision editing.
+See the [Mac editing panel guide](docs/MAC-EDITING-PANELS.md) for Preview 19 diagnostics, safe startup, MIDI controller support, Focus Dial, panel profiles, radial menus, workspace shortcuts, accelerated Dial Keys and precision editing.
 
 1. Quit Lightroom Classic and other shortcut utilities for Lightroom. Install only one Huefletch edition. Move the extracted Huefletch.app to Applications. macOS may block an ad hoc build. Review the source and signature before deciding whether to open it. Keep Gatekeeper enabled.
 2. Open Huefletch and install the bundled Lightroom plug-in through the first-run guide or **General → Lightroom plug-in**. Restart Lightroom Classic. Confirm the plug-in is enabled in **File → Plug-in Manager**.

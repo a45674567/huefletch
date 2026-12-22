@@ -146,6 +146,7 @@ final class FloatingPanels {
     private var radial: PanelHost?
     private var radialEditor: NSWindow?
     private var profiles: NSWindow?
+    private var diagnostics: NSWindow?
     private var midiWindow: MIDISetupWindow?
     private var radialFocus: MainObservation?
     private var radialTimeout: Task<Void, Never>?
@@ -233,6 +234,26 @@ final class FloatingPanels {
         let host = NSHostingView(rootView: MIDISetupView(dial: owner.midi, map: owner.keymap.keymap) {
             [weak window] in window?.close()
         })
+        window.contentView = host
+        window.setContentSize(host.fittingSize)
+        window.center()
+        NSApp.activate()
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    func showDiagnostics(_ owner: CommandStore) {
+        if let diagnostics, diagnostics.isVisible {
+            NSApp.activate()
+            diagnostics.makeKeyAndOrderFront(nil)
+            return
+        }
+        let window = DiagnosticsWindow(contentRect: .zero, styleMask: [.titled, .closable, .miniaturizable],
+                                       backing: .buffered, defer: false)
+        diagnostics = window
+        window.title = "Huefletch Diagnostics"
+        window.isReleasedWhenClosed = false
+        let view = DiagnosticsView(store: owner) { [weak window] in window?.close() }
+        let host = NSHostingView(rootView: view)
         window.contentView = host
         window.setContentSize(host.fittingSize)
         window.center()

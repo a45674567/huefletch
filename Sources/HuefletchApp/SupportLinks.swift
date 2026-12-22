@@ -66,7 +66,8 @@ enum SupportLinks {
 
     /// The running app's version (from Info.plist, stamped from VERSION at build time).
     static var appVersion: String {
-        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "development build"
+        Bundle.main.object(forInfoDictionaryKey: "HuefletchVersion") as? String ??
+            Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "development build"
     }
 
     // MARK: Report a problem

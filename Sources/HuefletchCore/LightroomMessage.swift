@@ -17,6 +17,7 @@ public struct LightroomAck: Sendable, Hashable {
     public let maximum: Double?
     /// "EV", "K", "deg", "px", "%", "pt" or "choice".
     public let unit: String?
+    public let pluginVersion: String?
 
     public init(
         id: Int?,
@@ -27,7 +28,8 @@ public struct LightroomAck: Sendable, Hashable {
         value: Double? = nil,
         minimum: Double? = nil,
         maximum: Double? = nil,
-        unit: String? = nil
+        unit: String? = nil,
+        pluginVersion: String? = nil
     ) throws {
         self.id = id
         self.accepted = accepted
@@ -38,6 +40,7 @@ public struct LightroomAck: Sendable, Hashable {
         self.minimum = minimum
         self.maximum = maximum
         self.unit = unit
+        self.pluginVersion = pluginVersion
         try validate()
     }
 
@@ -176,6 +179,7 @@ enum MessageCodec {
         var minimum: Double?
         var maximum: Double?
         var unit: String?
+        var pluginVersion: String?
         var name: String?
         var module: String?
         var tool: String?
@@ -212,7 +216,8 @@ enum MessageCodec {
                 value: wire.value,
                 minimum: wire.minimum,
                 maximum: wire.maximum,
-                unit: wire.unit
+                unit: wire.unit,
+                pluginVersion: wire.pluginVersion
             ))
         case "event":
             guard wire.name == "context" else { return nil }
@@ -248,6 +253,7 @@ enum MessageCodec {
             wire.minimum = ack.minimum
             wire.maximum = ack.maximum
             wire.unit = ack.unit
+            wire.pluginVersion = ack.pluginVersion
         case .context(let context):
             wire.kind = "event"
             wire.name = "context"

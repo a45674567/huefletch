@@ -1,11 +1,21 @@
-# Huefletch for Mac · Preview 18
+# Huefletch for Mac · Preview 19
 
 ## Install and connect
 
 1. Quit Lightroom Classic and any running copies of Huefletch. Unzip the universal app and move it to Applications. Preview builds use an ad hoc signature and have no Apple notarization. Keep macOS security protections enabled.
-2. Open Huefletch. In General, install or reinstall the bundled Lightroom plug-in while Classic is closed. Restart Classic and check that Plug-in Manager reports Huefletch 0.10.0-preview.18. The Mac app's short version is 0.10.0.
+2. Open Huefletch. In General, install or reinstall the bundled Lightroom plug-in while Classic is closed. Restart Classic and check that Plug-in Manager reports Huefletch 0.10.0-preview.19. The Mac app's short version is 0.10.0.
 3. Use a disposable catalog with one selected photo and Auto Sync off. For global Dial Keys, enable Shortcuts and grant macOS Accessibility access. The slider controls work independently of the global keyboard monitor.
 4. Choose Lightroom → Open Editing Panel from Huefletch or press Option-Command-B while Huefletch is active. You can also use the menu bar icon or Floating panels.
+
+## Diagnostics and Safe Mode
+
+Open Lightroom → Diagnostics in Huefletch, or choose Diagnostics from the menu bar icon.
+
+- **Overview** compares the plug-in installed on disk with the app and separately checks the version running inside Classic. With a connection, the overview sends a read-only ping every ten seconds. Check Now refreshes the installed status and requests a ping. Wait three seconds before retrying an unanswered check. Older protocol 5 builds may respond without a version. To update, quit Classic, install the bundled plug-in in General, reopen Classic and check again.
+- **Timing** measures the interval from sending a request through receiving a matched reply in Huefletch. Median and 95th percentile cover the last 256 accepted replies with a parameter. Lightroom can merge adjustments. These numbers exclude time before dispatch and do not measure image rendering. Reset Statistics clears measurements, pending checks and test counts.
+- **Input Test** works offline. Click the test area, tap and hold keys, then scroll inside it. Escape leaves the test. Only counts are kept. Global shortcuts need Accessibility permission and separate testing in Classic. For a MIDI dial, open Practice and select an input. Keep Live off while testing.
+- **Report** freezes the JSON shown on screen until you refresh it or leave the tab. Export Report saves it to the file you choose. No upload occurs. The report includes app, system and plug-in versions, connectivity, permissions and counts. It omits paths, key contents, device names, logs and photo details.
+- **Safe Mode** opens after an unfinished session, including force quit or power loss. Hold Shift when opening a fully quit Huefletch to request it manually, or use the --safe-mode launch argument. It leaves the bridge, global shortcuts, live MIDI and automatic plug-in updates off. Review diagnostics, then click Resume Normally to start the usual services. Quitting normally clears the recovery flag. Saved mappings are preserved.
 
 ## Use a layout
 

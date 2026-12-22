@@ -43,7 +43,7 @@ final class MIDIDial {
     }
 
     var tested: Bool { directions.contains(.increase) && directions.contains(.decrease) }
-    var canEnable: Bool { selected != nil && tested && learning == nil && map.valid && map.bindings[.encoder] != nil }
+    var canEnable: Bool { store?.safeMode != true && selected != nil && tested && learning == nil && map.valid && map.bindings[.encoder] != nil }
     private func key(_ source: MIDISource) -> String { "org.huefletch.midi.v1.\(source.uid)" }
 
     func open(_ owner: CommandStore) {

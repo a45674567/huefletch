@@ -152,6 +152,9 @@ function Bridge.encodeAck(id, accepted, message, details)
         message = text,
     }
     if type(details) == "table" then
+        if type(details.pluginVersion) == "string" and #details.pluginVersion <= 48 then
+            object.pluginVersion = details.pluginVersion
+        end
         if type(details.parameter) == "string" then object.parameter = details.parameter end
         if details.scope == "develop" or details.scope == "library" then object.scope = details.scope end
         for _, key in ipairs(DETAIL_NUMBERS) do

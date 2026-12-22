@@ -11,6 +11,12 @@ local Actions = {}
 
 Actions.protocolVersion = 5
 
+-- Cache this at load time. A plug-in on disk can differ from the worker
+-- running in Classic until it restarts. Older clients ignore the extra field.
+local infoLoaded, info = pcall(require, "Info")
+local display = infoLoaded and type(info) == "table" and type(info.VERSION) == "table" and info.VERSION.display
+local loadedVersion = type(display) == "string" and display:match("^([%d%.%-a-zA-Z]+) ") or nil
+
 local SCOPES = { develop = true, library = true }
 local KINDS = { ping = true, adjust = true, reset = true, gesture = true, command = true, query = true }
 
@@ -97,7 +103,7 @@ function Actions.run(batch)
     local called, ok, message, details, result = LrTasks.pcall(function()
         local kind = batch.kind
         if kind == "ping" then
-            return true, pingMessage()
+            return true, pingMessage(), { pluginVersion = loadedVersion }
         elseif kind == "adjust" then
             local entry = Catalog.get(batch.scope, batch.parameter)
             if batch.scope == "library" then

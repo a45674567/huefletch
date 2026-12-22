@@ -67,6 +67,12 @@ final class KeyEngineMonitor {
         runLoopSource = source
     }
 
+    var paused: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return engine.isPaused
+    }
+
     func stop() {
         if let source = runLoopSource {
             CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes)

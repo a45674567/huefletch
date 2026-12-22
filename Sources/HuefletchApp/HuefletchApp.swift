@@ -19,15 +19,16 @@ struct HuefletchApp: App {
             OnboardingSnapshots.render(to: URL(fileURLWithPath: folder))
             exit(0)
         }
-        // Connect at launch, whether or not the window is ever shown.
+        let recovery = StartupRecovery.shared
+        recovery.begin(requested: CommandLine.arguments.contains("--safe-mode") || NSEvent.modifierFlags.contains(.shift))
         store = CommandStore()
-        store.start()
+        store.launch(safe: recovery.active)
     }
 
     var body: some Scene {
         Window("Huefletch", id: MainWindow.id) {
             ContentView(store: store)
-                .background(MainWindowOpenerRegistration(startHidden: store.preferences.startHidden))
+                .background(MainWindowOpenerRegistration(startHidden: store.preferences.startHidden, store: store))
         }
         .defaultSize(width: 960, height: 760)
         .commands {
@@ -49,7 +50,8 @@ struct HuefletchApp: App {
                        store.shortcutsAreEnabled ? "Turn Off Shortcuts" : "Turn On Shortcuts") {
                     store.toggleShortcuts()
                 }
-                Button("Check Connection") { store.sendConnectionCheck() }
+                Button("Check Connection") { store.sendConnectionCheck() }.disabled(!store.isConnected)
+                Button("Diagnostics…") { FloatingPanels.shared.showDiagnostics(store) }
             }
         }
 
@@ -108,6 +110,7 @@ enum MainWindow {
 
 private struct MainWindowOpenerRegistration: View {
     let startHidden: Bool
+    let store: CommandStore
     @Environment(\.openWindow) private var openWindow
     @Environment(\.dismissWindow) private var dismissWindow
 
@@ -117,6 +120,11 @@ private struct MainWindowOpenerRegistration: View {
             .onAppear {
                 let openWindow = openWindow
                 MainWindow.open = { openWindow(id: MainWindow.id) }
+                if store.safeMode && !MainWindow.didApplyStartHidden {
+                    MainWindow.didApplyStartHidden = true
+                    FloatingPanels.shared.showDiagnostics(store)
+                    return
+                }
                 // "Start with the window hidden": close it once, at launch only.
                 let hidden = startHidden || MainWindow.launchedWithLightroom
                 if hidden && !MainWindow.didApplyStartHidden && !MainWindow.launchedToShow {
@@ -142,6 +150,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.terminate(nil)
     }
 
+    func applicationWillTerminate(_ notification: Notification) {
+        StartupRecovery.shared.finish()
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Download folders an interrupted update left in the temporary folder.
         Task.detached(priority: .utility) {
@@ -165,6 +177,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 @Observable
 final class CommandStore {
     let studio = Studio()
+    let health = BridgeDiagnostics(version: SupportLinks.appVersion)
+    private(set) var safeMode = false
+
+    func launch(safe: Bool) {
+        safeMode = safe
+        if !safe { start() }
+    }
+
+    func resumeFromSafeMode() {
+        guard safeMode else { return }
+        StartupRecovery.shared.resume()
+        safeMode = false
+        start()
+    }
+
+    var shortcutState: HealthReport.Shortcuts {
+        if let monitor { return monitor.paused ? .paused : .on }
+        return isWaitingForPermission ? .pending : .off
+    }
     let basic = BasicCoordinator()
     let layouts = PanelLayouts()
     let radial = RadialSettings()
@@ -222,7 +253,7 @@ final class CommandStore {
     var isWaitingForPermission: Bool { permissionWait != nil }
 
     func start() {
-        guard client == nil else { return }
+        guard !safeMode, client == nil else { return }
         basic.focusBoundary = { [weak self] in self?.refreshLayer() }
         radial.changed = { [weak self] in self?.refreshLayer() }
         layouts.changed = { [weak self] reset in
@@ -279,6 +310,7 @@ final class CommandStore {
                     case .ready:
                         let wasConnected = self.isConnected
                         self.isConnected = true
+                        self.health.connected()
                         DebugLog.write("Bridge connected")
                         if !wasConnected {
                             self.send(.query(.context))
@@ -288,6 +320,7 @@ final class CommandStore {
                         DebugLog.write("Bridge lost: \(error)")
                         self.basic.stop("Connection lost. Relink the photo.")
                         self.isConnected = false
+                        self.health.disconnect()
                         self.refreshLayer()
                         self.presets = []
                         self.presetsTruncated = false
@@ -333,6 +366,7 @@ final class CommandStore {
     }
 
     func sendConnectionCheck() {
+        guard isConnected, health.canCheck(at: ProcessInfo.processInfo.systemUptime) else { return }
         send(.ping)
     }
 
@@ -415,6 +449,8 @@ final class CommandStore {
     }
 
     func reconnect() {
+        guard !safeMode else { return }
+        health.disconnect()
         basic.stop()
         isConnected = false
         refreshLayer()
@@ -423,6 +459,7 @@ final class CommandStore {
     }
 
     func toggleShortcuts() {
+        guard !safeMode else { FloatingPanels.shared.showDiagnostics(self); return }
         if let monitor {
             monitorSession = nil
             monitor.stop()
@@ -604,13 +641,16 @@ final class CommandStore {
             recordError("The local command client is not available.")
             return nil
         }
+        let timestamp = ProcessInfo.processInfo.systemUptime
         let id = client.send(request) { [weak self] result in
             if case .failure(let error) = result {
                 Task { @MainActor in
+                    self?.health.writeFailed()
                     self?.recordError(error.localizedDescription)
                 }
             }
         }
+        if let id { health.sent(id: id, isPing: request.kind == .ping, at: timestamp) }
         return id
     }
 
@@ -621,6 +661,7 @@ final class CommandStore {
     private func receive(_ message: LightroomMessage) {
         switch message {
         case .ack(let ack):
+            health.received(ack, at: ProcessInfo.processInfo.systemUptime)
             if let id = lastPanelAction, id == ack.id {
                 lastPanelAction = nil
                 if !ack.accepted { showNotice(ack.message ?? "Lightroom refused the action.") }

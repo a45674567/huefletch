@@ -83,6 +83,7 @@ set_plist_string() {
 }
 set_plist_string CFBundleShortVersionString "${version%%-*}"
 set_plist_string CFBundleVersion "$build_number"
+set_plist_string HuefletchVersion "$version"
 
 python3 MacStudio/build.py --render "$app/Contents/Resources/Studio.html"
 cp "$binary" "$app/Contents/MacOS/HuefletchApp"

@@ -94,6 +94,14 @@ enum OnboardingSnapshots {
                         name: "precision-\(suffix)", to: directory, scheme: scheme)
                 capture(PanelProfilesView(store: store, close: {}), width: 778,
                         name: "panelProfiles-\(suffix)", to: directory, scheme: scheme)
+                let recovery = CommandStore()
+                recovery.launch(safe: true)
+                capture(DiagnosticsView(store: store, close: {}), width: 696,
+                        name: "diagnostics-\(suffix)", to: directory, scheme: scheme)
+                capture(DiagnosticsView(store: store, page: .input, close: {}), width: 696,
+                        name: "inputTest-\(suffix)", to: directory, scheme: scheme)
+                capture(DiagnosticsView(store: recovery, close: {}), width: 696,
+                        name: "recovery-\(suffix)", to: directory, scheme: scheme)
                 capture(MIDISetupView(dial: MIDIDial.preview(), map: store.keymap.keymap, close: {}),
                         width: 814, name: "midi-\(suffix)", to: directory, scheme: scheme)
                 var dial = FocusDial()
