@@ -222,6 +222,7 @@ final class CommandStore {
 
     func start() {
         guard client == nil else { return }
+        basic.focusBoundary = { [weak self] in self?.refreshLayer() }
         radial.changed = { [weak self] in self?.refreshLayer() }
         layouts.changed = { [weak self] reset in
             guard let self else { return }
@@ -253,7 +254,17 @@ final class CommandStore {
                 guard let self, self.layerRevision == revision, self.shortcutsAreEnabled,
                       NSWorkspace.shared.frontmostApplication?.bundleIdentifier == LightroomLifecycle.bundleIdentifier else { return }
                 if slot == RadialLayer.opener { self.toggleRadial() }
-                else { self.runRadial(slot, revision: revision) }
+                else if let key = FocusKey(rawValue: slot) {
+                    guard let space = self.radialWorkspace, space == self.layouts.workspace,
+                          FocusKey.supports(space), self.basic.canFocus else {
+                        self.showNotice("Link a layout with sliders and wait for Lightroom.")
+                        return
+                    }
+                    FloatingPanels.shared.closeRadial()
+                    if !self.basic.turn(key, map: self.keymap.keymap, revision: self.basic.revision) {
+                        self.showNotice("Choose Next slider or Previous slider first.")
+                    }
+                } else { self.runRadial(slot, revision: revision) }
             }
         ))
 
@@ -559,7 +570,7 @@ final class CommandStore {
                 else { FloatingPanels.shared.showBasic(self); linkBasic() }
                 return nil
             case .editPanelValue:
-                if basic.canRunTool && !basic.readings.isEmpty { FloatingPanels.shared.editNumber(self) }
+                if basic.canRunTool && !basic.readings.isEmpty { FloatingPanels.shared.editNumber(self, parameter: basic.focus.parameter) }
                 else { showNotice("Link a layout with sliders first.") }
                 return nil
             case .nextPanelLayout, .previousPanelLayout:

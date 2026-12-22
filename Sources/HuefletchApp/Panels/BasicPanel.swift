@@ -8,6 +8,8 @@ struct BasicPanel: View {
     var detachedRow: String?
     var ownerID: UUID?
     var sample: PanelLayout?
+    var sampleFocus: FocusDial?
+    private var focus: FocusDial { sampleFocus ?? store.basic.focus }
     private var session: BasicCoordinator { store.basic }
     private var layout: PanelLayout { sample ?? store.layouts.current }
     private var matches: Bool {
@@ -33,6 +35,15 @@ struct BasicPanel: View {
                 VStack(spacing: 6) {
                     layoutPicker
                     linkRow
+                    if let id = focus.parameter, layout.parameters.contains(id) {
+                        let revision = session.revision
+                        FocusDialBar(dial: focus, map: store.keymap.keymap,
+                                     value: session.targets[id] ?? (preview ?? session.readings)[id]?.value) { key in
+                            if matches && preview == nil {
+                                session.turn(key, map: store.keymap.keymap, revision: revision)
+                            }
+                        }.disabled(preview == nil && (!matches || !session.canFocus))
+                    }
                     Divider()
                     ForEach(layout.rows.filter { !layout.detached.contains($0) }, id: \.self) { id in
                         control(id)
@@ -90,6 +101,21 @@ struct BasicPanel: View {
             Text(status).font(.callout).foregroundStyle(.secondary)
                 .lineLimit(3).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
+            if linked && !layout.parameters.isEmpty {
+                let enabled = focus.parameter != nil
+                let revision = session.revision
+                Button {
+                    guard revision == session.revision, preview == nil else { return }
+                    if enabled { session.clearFocus() }
+                    else { session.turn(.next, map: store.keymap.keymap, revision: revision) }
+                } label: {
+                    Image(systemName: "dial.medium").frame(width: 22, height: 22)
+                        .foregroundStyle(enabled ? Color.accentColor : Color.secondary)
+                }
+                .buttonStyle(.plain).disabled(preview == nil && (!matches || !session.canFocus))
+                .help(enabled ? "Close Focus Dial" : "Open Focus Dial")
+                .accessibilityLabel(enabled ? "Close Focus Dial" : "Open Focus Dial")
+            }
             if layout.needsLink {
                 Button(linked ? "Unlink" : "Link Selection") {
                     if linked { session.stop() } else { store.linkBasic() }
@@ -180,7 +206,7 @@ struct BasicPanel: View {
             }
         }
         .padding(.horizontal, 9).padding(.vertical, 5)
-        .background(Color.accentColor.opacity(hovered == id && reading != nil ? 0.10 : 0),
+        .background(Color.accentColor.opacity(focus.parameter == id || (hovered == id && reading != nil) ? 0.10 : 0),
                     in: RoundedRectangle(cornerRadius: 9))
         .onHover { inside in
             if inside { hovered = id } else if hovered == id { hovered = nil }

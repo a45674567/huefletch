@@ -27,8 +27,11 @@ struct FloatingPanelsScreen: View {
                     })).labelsHidden().toggleStyle(.switch)
                 }
             }
-            SettingsSection(title: "Radial menu", systemImage: "circle.grid.2x2") {
-                SettingRow(title: "Workspace shortcuts", detail: "Choose eight actions and optional keys for each Lightroom tool. Open the menu with ⌥⌘R in Huefletch.") {
+            SettingsSection(title: "Workspace controls", systemImage: "circle.grid.2x2") {
+                SettingRow(title: "Focus Dial", detail: "Use a keyboard or programmable dial to step through linked sliders and adjust the selected value.") {
+                    Button("Assign Keys…") { FloatingPanels.shared.editRadial(store, dial: true) }
+                }
+                SettingRow(title: "Radial menu", detail: "Choose eight actions and optional keys for each Lightroom tool. Open the menu with ⌥⌘R in Huefletch.") {
                     Button("Customize…") { FloatingPanels.shared.editRadial(store) }
                     Button("Open Menu") { store.toggleRadial() }.disabled(store.radialWorkspace == nil)
                 }

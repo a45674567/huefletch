@@ -236,7 +236,7 @@ final class FloatingPanels {
         window.makeKeyAndOrderFront(nil)
     }
 
-    func editRadial(_ owner: CommandStore) {
+    func editRadial(_ owner: CommandStore, dial: Bool = false) {
         closeRadial()
         if let radialEditor, radialEditor.isVisible {
             NSApp.activate()
@@ -248,7 +248,8 @@ final class FloatingPanels {
         radialEditor = window
         window.title = "Workspace Shortcuts"
         window.isReleasedWhenClosed = false
-        let view = RadialEditor(store: owner, space: owner.radialWorkspace ?? owner.layouts.workspace) {
+        let space = owner.radialWorkspace ?? owner.layouts.workspace
+        let view = RadialEditor(store: owner, space: dial && !FocusKey.supports(space) ? .develop : space, dial: dial) {
             [weak window] in window?.close()
         }
         let host = NSHostingView(rootView: view)

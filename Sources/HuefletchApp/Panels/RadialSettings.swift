@@ -72,7 +72,8 @@ struct RadialLayer: Codable, Equatable {
     var valid: Bool {
         let allowed = Set(RadialAction.choices(space).map(\.id))
         return actions.count == 8 && actions.allSatisfy(allowed.contains) &&
-            keys.allSatisfy { (0...Self.opener).contains($0.key) && (0...127).contains($0.value.keyCode)
+            keys.allSatisfy { ((0...Self.opener).contains($0.key) ||
+                (FocusKey.supports(space) && FocusKey(rawValue: $0.key) != nil)) && (0...127).contains($0.value.keyCode)
                 && (0...15).contains($0.value.modifiers.rawValue) }
     }
 
@@ -96,7 +97,7 @@ struct RadialLayer: Codable, Equatable {
             probe.commandKeys.append(CommandKey(scope: scope == .library ? .library : .develop,
                 chord: chord, title: "Radial menu", action: .command(name: "showEditingPanel", argument: nil)))
             if keys.values.filter({ $0 == chord }).count > 1 {
-                result.errors[slot] = "Already assigned in this radial menu."
+                result.errors[slot] = "Already assigned in this workspace."
             }
             for (id, target) in map.slots(for: scope) {
                 let shifted = chord.modifiers == .shift ? KeyChord(chord.keyCode) : chord

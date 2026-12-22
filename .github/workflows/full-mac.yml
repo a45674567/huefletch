@@ -31,7 +31,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Check the Mac callbacks and bridge under Thread Sanitizer
-        run: swift test --sanitize=thread --filter 'PanelProfileTests|RadialTests|PrecisionTests|PanelToolTests|PanelColorTests|PanelLayoutTests|BasicCoordinatorTests|ConcurrencyTests|ClientTests|PluginLaunchTests|InputSafetyTests|toolsRunWithATimeout'
+        run: swift test --sanitize=thread --filter 'FocusDialTests|PanelProfileTests|RadialTests|PrecisionTests|PanelToolTests|PanelColorTests|PanelLayoutTests|BasicCoordinatorTests|ConcurrencyTests|ClientTests|PluginLaunchTests|InputSafetyTests|toolsRunWithATimeout'
       - name: Repeat sanitized socket replacement and retry checks
         run: |
           for attempt in 1 2 3; do
@@ -69,7 +69,7 @@ jobs:
           export HUEFLETCH_RENDER_SETUP="$PWD/build/setup"
           export HUEFLETCH_SETUP_ONLY=1
           build/full-mac/Huefletch.app/Contents/MacOS/HuefletchApp
-          for screen in {basic,layouts,culling,detached,color,grading,presets,composition,curve,precision,radial,layers,panelProfiles,setup,develop,library,importWindow,mouseTrackpad,floatingPanels,general,keyboard,commands,panels,step,settings,profile,status-menu}-{light,dark} ruler-exposure compact-exposure; do
+          for screen in {basic,layouts,culling,detached,color,grading,presets,composition,curve,precision,radial,layers,controller,focusDial,panelProfiles,setup,develop,library,importWindow,mouseTrackpad,floatingPanels,general,keyboard,commands,panels,step,settings,profile,status-menu}-{light,dark} ruler-exposure compact-exposure; do
             test -s "build/setup/$screen.png"
             sips -g pixelWidth -g pixelHeight "build/setup/$screen.png"
           done

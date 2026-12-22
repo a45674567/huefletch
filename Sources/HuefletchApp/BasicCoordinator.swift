@@ -51,7 +51,31 @@ final class BasicCoordinator {
     private(set) var status = "Select one photo in Develop."
     private(set) var active = false
     private(set) var syncing = false
-    private var loaded = false
+    private(set) var focus = FocusDial()
+    @ObservationIgnored var focusBoundary: (() -> Void)?
+    private var loaded = false {
+        didSet {
+            guard loaded != oldValue else { return }
+            focus = FocusDial()
+            focusBoundary?()
+        }
+    }
+    var canFocus: Bool { ready && held == nil && !parameters.isEmpty && FocusKey.supports(workspace) }
+
+    func clearFocus() {
+        focus = FocusDial()
+        focusBoundary?()
+    }
+
+    @discardableResult
+    func turn(_ key: FocusKey, map: Keymap, revision: UUID) -> Bool {
+        guard revision == self.revision, canFocus,
+              parameters.allSatisfy({ readings[$0] != nil }) else { return false }
+        if let (id, delta) = focus.handle(key, controls: parameters, map: map) {
+            step(id, by: delta)
+        }
+        return focus.parameter != nil
+    }
     private(set) var revision = UUID()
     static let comparisonViews: [LightroomCommandName] = [.viewDevelopBefore, .viewDevelopLoupe,
         .viewDevelopBeforeAfterHoriz, .viewDevelopBeforeAfterVert]
@@ -317,7 +341,7 @@ final class BasicCoordinator {
         let text = ack.message ?? ""
         guard ack.accepted else {
             if text.contains("Unknown control") || text.contains("Slider outside workspace") || text.contains("Unknown operation") {
-                stop("Install the Preview 15 plug-in and restart Lightroom.")
+                stop("Install the bundled plug-in and restart Lightroom.")
             } else if text.contains("Reconnect Studio") {
                 stop("Link expired or selection changed. Relink to edit.")
             } else {

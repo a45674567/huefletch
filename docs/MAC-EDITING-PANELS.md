@@ -1,9 +1,9 @@
-# Huefletch for Mac · Preview 16
+# Huefletch for Mac · Preview 17
 
 ## Install and connect
 
 1. Quit Lightroom Classic and any running copies of Huefletch. Unzip the universal app and move it to Applications. Preview builds use an ad hoc signature and have no Apple notarization. Keep macOS security protections enabled.
-2. Open Huefletch. In General, install or reinstall the bundled Lightroom plug-in while Classic is closed. Restart Classic and check that Plug-in Manager reports Huefletch 0.10.0-preview.16. The Mac app's short version is 0.10.0.
+2. Open Huefletch. In General, install or reinstall the bundled Lightroom plug-in while Classic is closed. Restart Classic and check that Plug-in Manager reports Huefletch 0.10.0-preview.17. The Mac app's short version is 0.10.0.
 3. Use a disposable catalog with one selected photo and Auto Sync off. For global Dial Keys, enable Shortcuts and grant macOS Accessibility access. The slider controls work independently of the global keyboard monitor.
 4. Choose Lightroom → Open Editing Panel from Huefletch or press Option-Command-B while Huefletch is active. You can also use the menu bar icon or Floating panels.
 
@@ -15,15 +15,28 @@
 - In Library, flag, rate and navigate the current selection. These buttons operate directly in Lightroom. Check your selection before using them.
 - The pin keeps the current workspace visible. Incompatible controls are disabled until Lightroom returns to that workspace. Unpin to resume following the current tool.
 
+## Focus Dial
+
+Use **Floating panels → Focus Dial → Assign Keys**. In Develop, Masking or Crop, assign Decrease and Increase to the two directions of a programmable dial, then assign Previous slider, Next slider and Switch step size as needed. You can use a keyboard alone. Nothing is assigned by default. The practice panel uses simulated Basic values. Click its buttons to try changing the target and the step without a connection.
+
+For an external controller, use its own software to send one distinct key press and release per tick. Disable repeated keys, acceleration and any simultaneous scroll or Lightroom command for those directions in the controller software. Huefletch reads keyboard events through its existing monitor. It does not connect to the device directly. Enable Shortcuts and grant macOS Accessibility permission for keyboard control. The on-screen buttons work independently.
+
+1. In Lightroom Classic, select a single photo and return to Develop. Open a layout with sliders and choose **Link Selection**. Wait for values to appear.
+2. Click the dial symbol beside Unlink or use Next slider to select the first slider. Previous slider starts at the last. The arrows cycle through the layout in order, including the individual axes in color groups and detached rows. Navigation alone sends no edit.
+3. Turn the dial or click **−** or **+**. Each tick uses that parameter’s configured step. Click the step size or use Switch step size to alternate between the two configured amounts. The swap setting is respected. Wheel acceleration does not multiply these ticks. Use Enter value for precision on the selected parameter.
+4. Click the dial symbol again to clear the target. Unlinking, a layout switch or selecting another color channel also clears it. Wait for edits to settle before switching. After a selection change, relink and select a target again.
+
+Focus Dial keys are shared with the workspace shortcut conflict checker and saved in panel profiles. They do not use radial menu positions. Choose **Clear Dial Keys** to clear just the five Focus Dial assignments in that workspace. Save each workspace before changing to another. Use Preview 17 or later to import profiles containing these keys.
+
 ## Panel profiles
 
 Open **Panel Profiles** from the Huefletch menu bar or choose **Floating panels → Manage Profiles**. Select **Current setup → Save As** to keep a named copy. For example, save a Library setup for culling, then arrange your Color and Tone Curve panels for retouching and save a second copy. Each profile is a snapshot. Later changes do not overwrite saved copies. Keep up to 12 profiles on this Mac.
 
 Choose a profile and expand a workspace to review its layouts, detached controls (↗), eight radial actions, menu key and individual shortcuts. The summary also shows which layout is selected per workspace, whether a workspace is pinned and the acceleration settings for panel scrolling and Dial Keys. A warning triangle indicates a shortcut to review. Conflicting assignments stay suspended while a main keymap binding takes priority.
 
-Close the layout, radial menu and precision editors before choosing **Apply Profile**. Applying replaces these settings, closes the wheel and unlinks the current selection. Wait for any pending Lightroom edits to finish first. To undo, select **Previous setup → Apply Profile**. This backup survives restarting the app and is replaced on each switch. Deleting a saved profile leaves the live setup unchanged.
+Close the layout, radial menu and precision editors before choosing **Apply Profile**. Applying replaces these settings including Focus Dial keys, closes the wheel and unlinks the current selection. Wait for any pending Lightroom edits to finish first. To undo, select **Previous setup → Apply Profile**. This backup survives restarting the app and is replaced on each switch. Deleting a saved profile leaves the live setup unchanged.
 
-**Export** writes a panel JSON file. **Import** opens one for review without applying it. Imported shortcuts start unchecked. Check the box to include them when saving, exporting or applying. Leaving it unchecked clears all radial shortcuts in the resulting setup. Main keymaps, macros, preset favorites, display coordinates, photos, live connections and macOS permissions are separate. Use General for the main keymap.
+**Export** writes a panel JSON file. **Import** opens one for review without applying it. Imported shortcuts start unchecked. Check the box to include them when saving, exporting or applying. Leaving it unchecked clears all radial and Focus Dial shortcuts in the resulting setup. Main keymaps, macros, preset favorites, display coordinates, photos, live connections and macOS permissions are separate. Use General for the main keymap.
 
 ## Radial menu and workspace keys
 

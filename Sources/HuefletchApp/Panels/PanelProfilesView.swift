@@ -57,7 +57,7 @@ struct PanelProfilesView: View {
                 if library.unreadable {
                     Text(ProfileIssue.unreadable.localizedDescription).foregroundStyle(.red)
                 } else {
-                    Text(message.isEmpty ? "Applying a profile unlinks the photo and replaces panel settings and radial keys. The main keymap stays the same." : message)
+                    Text(message.isEmpty ? "Applying a profile unlinks the photo and replaces panel settings and workspace keys. The main keymap stays the same." : message)
                         .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
                 HStack {
@@ -155,9 +155,9 @@ struct PanelProfilesView: View {
                             .joined(separator: " · ")).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                     Divider()
-                    ForEach([8] + Array(0..<8), id: \.self) { slot in
+                    ForEach([8] + Array(0..<8) + layer.keys.keys.filter { $0 > 8 }.sorted(), id: \.self) { slot in
                         HStack {
-                            Text(layer.action(at: slot)?.title ?? "Open or close menu")
+                            Text(FocusKey(rawValue: slot).map { "Focus Dial · " + $0.title } ?? layer.action(at: slot)?.title ?? "Open or close menu")
                             Spacer()
                             Text(layer.keys[slot]?.displayText ?? "—").monospaced()
                         }
