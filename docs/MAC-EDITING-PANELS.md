@@ -1,9 +1,9 @@
-# Huefletch for Mac · Preview 15
+# Huefletch for Mac · Preview 16
 
 ## Install and connect
 
 1. Quit Lightroom Classic and any running copies of Huefletch. Unzip the universal app and move it to Applications. Preview builds use an ad hoc signature and have no Apple notarization. Keep macOS security protections enabled.
-2. Open Huefletch. In General, install or reinstall the bundled Lightroom plug-in while Classic is closed. Restart Classic and check that Plug-in Manager reports Huefletch 0.10.0-preview.15. The Mac app's short version is 0.10.0.
+2. Open Huefletch. In General, install or reinstall the bundled Lightroom plug-in while Classic is closed. Restart Classic and check that Plug-in Manager reports Huefletch 0.10.0-preview.16. The Mac app's short version is 0.10.0.
 3. Use a disposable catalog with one selected photo and Auto Sync off. For global Dial Keys, enable Shortcuts and grant macOS Accessibility access. The slider controls work independently of the global keyboard monitor.
 4. Choose Lightroom → Open Editing Panel from Huefletch or press Option-Command-B while Huefletch is active. You can also use the menu bar icon or Floating panels.
 
@@ -14,6 +14,16 @@
 - In Crop, use the ratio buttons or link the angle slider. The plug-in restricts ratios for rotated crops. In Remove, choose a mode and finish the operation on Lightroom's canvas. Removal features depend on host support.
 - In Library, flag, rate and navigate the current selection. These buttons operate directly in Lightroom. Check your selection before using them.
 - The pin keeps the current workspace visible. Incompatible controls are disabled until Lightroom returns to that workspace. Unpin to resume following the current tool.
+
+## Panel profiles
+
+Open **Panel Profiles** from the Huefletch menu bar or choose **Floating panels → Manage Profiles**. Select **Current setup → Save As** to keep a named copy. For example, save a Library setup for culling, then arrange your Color and Tone Curve panels for retouching and save a second copy. Each profile is a snapshot. Later changes do not overwrite saved copies. Keep up to 12 profiles on this Mac.
+
+Choose a profile and expand a workspace to review its layouts, detached controls (↗), eight radial actions, menu key and individual shortcuts. The summary also shows which layout is selected per workspace, whether a workspace is pinned and the acceleration settings for panel scrolling and Dial Keys. A warning triangle indicates a shortcut to review. Conflicting assignments stay suspended while a main keymap binding takes priority.
+
+Close the layout, radial menu and precision editors before choosing **Apply Profile**. Applying replaces these settings, closes the wheel and unlinks the current selection. Wait for any pending Lightroom edits to finish first. To undo, select **Previous setup → Apply Profile**. This backup survives restarting the app and is replaced on each switch. Deleting a saved profile leaves the live setup unchanged.
+
+**Export** writes a panel JSON file. **Import** opens one for review without applying it. Imported shortcuts start unchecked. Check the box to include them when saving, exporting or applying. Leaving it unchecked clears all radial shortcuts in the resulting setup. Main keymaps, macros, preset favorites, display coordinates, photos, live connections and macOS permissions are separate. Use General for the main keymap.
 
 ## Radial menu and workspace keys
 

@@ -145,6 +145,7 @@ final class FloatingPanels {
     private var precision: PrecisionWindow?
     private var radial: PanelHost?
     private var radialEditor: NSWindow?
+    private var profiles: NSWindow?
     private var radialFocus: MainObservation?
     private var radialTimeout: Task<Void, Never>?
     private var focusObserver: MainObservation?
@@ -209,6 +210,30 @@ final class FloatingPanels {
             do { try await Task.sleep(for: .seconds(15)) } catch { return }
             if !Task.isCancelled { self?.closeRadial() }
         }
+    }
+
+    var hasPanelEditor: Bool {
+        editor?.isVisible == true || radialEditor?.isVisible == true || precision?.isVisible == true
+    }
+
+    func showProfiles(_ owner: CommandStore) {
+        closeRadial()
+        if let profiles, profiles.isVisible {
+            NSApp.activate()
+            profiles.makeKeyAndOrderFront(nil)
+            return
+        }
+        let window = NSWindow(contentRect: .zero, styleMask: [.titled, .closable],
+                              backing: .buffered, defer: false)
+        profiles = window
+        window.title = "Panel Profiles"
+        window.isReleasedWhenClosed = false
+        let host = NSHostingView(rootView: PanelProfilesView(store: owner) { [weak window] in window?.close() })
+        window.contentView = host
+        window.setContentSize(host.fittingSize)
+        window.center()
+        NSApp.activate()
+        window.makeKeyAndOrderFront(nil)
     }
 
     func editRadial(_ owner: CommandStore) {

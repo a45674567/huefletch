@@ -43,6 +43,7 @@ struct StatusMenu: View {
             item(store.isKeyReferenceVisible ? "Hide Key Reference" : "Show Key Reference") { store.toggleKeyReference() }
             item("Radial Menu") { store.toggleRadial() }
             item("Open Editing Panel") { FloatingPanels.shared.showBasic(store) }
+            item("Panel Profiles…") { FloatingPanels.shared.showProfiles(store) }
             item("Open Studio") { store.studio.open(store) }
             item("Open Huefletch…") {
                 NSApp.activate()

@@ -108,7 +108,7 @@ struct PanelLayout: Codable, Identifiable, Equatable {
 /// identities never survive a switch or relaunch.
 @MainActor @Observable
 final class PanelLayouts {
-    private struct State: Codable {
+    struct State: Codable, Equatable {
         var layouts: [PanelLayout]
         var selection: [PanelWorkspace: UUID]
         var pinned: PanelWorkspace?
@@ -194,6 +194,14 @@ final class PanelLayouts {
         state.installColor()
         state.installTools()
         state.installCurve()
+    }
+
+    var snapshot: State { state }
+
+    func restore(_ snapshot: State) {
+        guard snapshot.valid else { return }
+        state = snapshot
+        persist(reset: true)
     }
 
     var follows: Bool { state.pinned == nil }

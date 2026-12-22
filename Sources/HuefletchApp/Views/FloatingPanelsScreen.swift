@@ -15,6 +15,9 @@ struct FloatingPanelsScreen: View {
                     Button("Edit Layouts…") { FloatingPanels.shared.editLayouts(store) }
                     Button("Open Editing Panel") { FloatingPanels.shared.showBasic(store) }
                 }
+                SettingRow(title: "Panel profiles", detail: "Save or share layouts, radial menus and scroll speeds for all five workspaces.") {
+                    Button("Manage Profiles…") { FloatingPanels.shared.showProfiles(store) }
+                }
                 SettingRow(title: "Accelerate scrolling", detail: "Quick turns on a panel slider increase its step. Reverse direction or hold Shift for fixed steps.") {
                     Toggle("Accelerate scrolling", isOn: $fasterScroll).labelsHidden().toggleStyle(.switch)
                 }

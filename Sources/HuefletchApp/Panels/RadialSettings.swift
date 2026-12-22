@@ -143,6 +143,15 @@ final class RadialSettings {
         changed?()
     }
 
+    func restore(_ values: [RadialLayer], accelerated: Bool) {
+        guard values.count == PanelWorkspace.allCases.count, values.allSatisfy(\.valid),
+              Set(values.map(\.space)).count == values.count,
+              let data = try? JSONEncoder().encode(values) else { return }
+        layers = Dictionary(uniqueKeysWithValues: values.map { ($0.space, $0) })
+        defaults.set(data, forKey: Self.storageKey)
+        setAcceleration(accelerated)
+    }
+
     func setAcceleration(_ value: Bool) {
         accelerated = value
         defaults.set(value, forKey: Self.storageKey + ".speed")

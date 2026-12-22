@@ -31,7 +31,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Check the Mac callbacks and bridge under Thread Sanitizer
-        run: swift test --sanitize=thread --filter 'RadialTests|PrecisionTests|PanelToolTests|PanelColorTests|PanelLayoutTests|BasicCoordinatorTests|ConcurrencyTests|ClientTests|PluginLaunchTests|InputSafetyTests|toolsRunWithATimeout'
+        run: swift test --sanitize=thread --filter 'PanelProfileTests|RadialTests|PrecisionTests|PanelToolTests|PanelColorTests|PanelLayoutTests|BasicCoordinatorTests|ConcurrencyTests|ClientTests|PluginLaunchTests|InputSafetyTests|toolsRunWithATimeout'
       - name: Check standalone Studio callbacks against the macOS SDK
         run: xcrun clang -fsyntax-only -fobjc-arc -fblocks MacStudio/main.m
 
@@ -64,7 +64,7 @@ jobs:
           export HUEFLETCH_RENDER_SETUP="$PWD/build/setup"
           export HUEFLETCH_SETUP_ONLY=1
           build/full-mac/Huefletch.app/Contents/MacOS/HuefletchApp
-          for screen in {basic,layouts,culling,detached,color,grading,presets,composition,curve,precision,radial,layers,setup,develop,library,importWindow,mouseTrackpad,floatingPanels,general,keyboard,commands,panels,step,settings,profile,status-menu}-{light,dark} ruler-exposure compact-exposure; do
+          for screen in {basic,layouts,culling,detached,color,grading,presets,composition,curve,precision,radial,layers,panelProfiles,setup,develop,library,importWindow,mouseTrackpad,floatingPanels,general,keyboard,commands,panels,step,settings,profile,status-menu}-{light,dark} ruler-exposure compact-exposure; do
             test -s "build/setup/$screen.png"
             sips -g pixelWidth -g pixelHeight "build/setup/$screen.png"
           done

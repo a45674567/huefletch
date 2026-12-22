@@ -168,6 +168,7 @@ final class CommandStore {
     let basic = BasicCoordinator()
     let layouts = PanelLayouts()
     let radial = RadialSettings()
+    let panelProfiles = PanelProfiles()
     private(set) var layerRevision: UInt64 = 0
     private var importing = false
     var radialWorkspace: PanelWorkspace? {
