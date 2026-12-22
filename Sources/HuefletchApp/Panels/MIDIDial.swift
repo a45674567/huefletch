@@ -12,8 +12,7 @@ final class MIDIDial {
     private(set) var message = "Select an input to start practicing."
     private(set) var lastEvent = "Waiting for input"
     private(set) var directions = Set<FocusKey>()
-    private(set) var practice = FocusDial()
-    private(set) var values = [0.25, -8, 12, 26]
+    private(set) var practice = FocusPractice(map: Keymap())
     @ObservationIgnored private var interpreter = MIDIInterpreter()
     @ObservationIgnored private let input = MIDIInput()
     @ObservationIgnored private var poll: Task<Void, Never>?
@@ -120,7 +119,7 @@ final class MIDIDial {
     }
 
     func invalidate() {
-        input.inbox.clear()
+        input.inbox.clear(before: ProcessInfo.processInfo.systemUptime)
         interpreter = MIDIInterpreter()
         frontmost = NSWorkspace.shared.frontmostApplication?.bundleIdentifier == LightroomLifecycle.bundleIdentifier
     }

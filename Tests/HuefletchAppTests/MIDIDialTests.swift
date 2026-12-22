@@ -81,7 +81,8 @@ struct MIDIDialTests {
         try withEvents([cc]) { inbox.receive($0, now: 1.1) }
         #expect(inbox.take(now: 1.5) == nil)
         try withEvents([cc]) { inbox.receive($0, now: 2) }
-        inbox.clear()
+        inbox.clear(before: 2.01)
+        try withEvents([cc]) { inbox.receive($0, now: 2.005) }
         #expect(inbox.take(now: 2.01) == [])
         try withEvents(Array(repeating: cc, count: 33)) { inbox.receive($0, now: 3) }
         #expect(inbox.take(now: 3.01) == nil)

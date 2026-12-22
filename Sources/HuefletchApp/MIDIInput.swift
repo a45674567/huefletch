@@ -11,21 +11,25 @@ final class MIDIInbox: Sendable {
         var count = 0
         var first: TimeInterval = 0
         var overflow = false
+        var cutoff: TimeInterval = 0
     }
     private let buffer = OSAllocatedUnfairLock(initialState: Buffer())
 
     // Called on CoreMIDI's high-priority thread. Never wait for the UI or
     // retain the event list outside the callback.
     func receive(_ events: UnsafePointer<MIDIEventList>, now: TimeInterval) {
+        var packet = SIMD32<UInt32>(repeating: 0)
+        let count = withUnsafeMutableBytes(of: &packet) { bytes in
+            HFCopyMIDIWords(events, bytes.bindMemory(to: UInt32.self).baseAddress, 32)
+        }
+        guard count > 0 else { return }
+        let copy = packet
         _ = buffer.withLockIfAvailable { state in
-            guard !state.overflow else { return }
-            let offset = state.count
-            let added = state.words.withUnsafeMutableBufferPointer { words in
-                HFCopyMIDIWords(events, words.baseAddress?.advanced(by: offset), words.count - offset)
-            }
-            if added > state.words.count - offset { state.overflow = true; return }
-            if offset == 0 && added > 0 { state.first = now }
-            state.count += added
+            guard !state.overflow, now >= state.cutoff else { return }
+            if count > state.words.count - state.count { state.overflow = true; return }
+            if state.count == 0 { state.first = now }
+            for i in 0..<count { state.words[state.count + i] = copy[i] }
+            state.count += count
         }
     }
 
@@ -38,7 +42,9 @@ final class MIDIInbox: Sendable {
         }
     }
 
-    func clear() { buffer.withLock { $0.count = 0; $0.overflow = false } }
+    func clear(before cutoff: TimeInterval) {
+        buffer.withLock { $0.count = 0; $0.overflow = false; $0.cutoff = cutoff }
+    }
 }
 
 struct MIDISource: Identifiable, Equatable {
