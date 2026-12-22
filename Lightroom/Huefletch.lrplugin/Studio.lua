@@ -383,12 +383,37 @@ local function diagnostics()
     return table.concat(text," / ")
 end
 
+-- Recheck button scope on the serial worker. A click can have been in
+-- transit while Lightroom left the tool shown by the companion.
+local panelActions={
+    Library={previousPhoto=true,nextPhoto=true,flagPick=true,flagRemove=true,flagReject=true,
+        rating=true,colorLabel=true,viewGrid=true,viewLoupe=true,viewCompare=true},
+    Crop={cropOriginal=true,cropReset=true,crop1by1=true,crop4by5=true,crop4by3=true,
+        crop5by7=true,crop2by3=true,crop16by9=true},
+    Remove={removeModeHeal=true,removeModeClone=true,removeModeRemove=true,
+        removeModeObjects=true,removeModeGenerative=true,viewZoomIn=true,viewZoomOut=true,viewZoomToOneToOne=true}
+}
+
+local function panelAction(r)
+    local module=View.getCurrentModuleName()
+    local area=module=="library" and "Library" or module=="develop"
+        and ({dust="Remove",crop="Crop"})[Develop.selectedTool()]
+    assert(area and area==r.workspace and panelActions[area][r.command],"Workspace changed or action unavailable")
+    local commands=require "Commands"
+    assert(commands.validate(r.command,r.argument))
+    _G.huefletchStudio=nil
+    local ok,message=commands.run(r.command,r.argument)
+    assert(ok,message)
+    return message or "Done"
+end
+
 function Studio.run(text)
     local r=Json.decode(text)
     local s=_G.huefletchStudio
     if s then s.written={} end
     local ok,result,details=Tasks.pcall(function()
         assert(type(r)=="table","Invalid studio message")
+        if r.op=="panelAction" then return panelAction(r) end
         if r.op=="dial" then return dial(r) end
         if r.op=="arm" and r.group=="Diagnostics" then
             _G.huefletchStudio=nil

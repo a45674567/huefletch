@@ -19,6 +19,9 @@ struct PanelLayoutTests {
             custom.remove("Texture")
             layouts.save(custom)
             layouts.detach("Whites", in: custom.id, enabled: true)
+            // Saving a draft must not undo a detach made while editing.
+            custom.name = "Portrait finish"
+            layouts.save(custom)
             let restored = PanelLayouts(defaults: defaults)
             #expect(restored.current.rows == ["Exposure", "Whites"])
             #expect(restored.current.detached == ["Whites"])

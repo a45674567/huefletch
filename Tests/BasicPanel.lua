@@ -1,5 +1,6 @@
 -- Run from the repository root with Lua 5.1 or later. No Adobe installation required.
 package.path="Lightroom/Huefletch.lrplugin/?.lua;"..package.path
+local module,stars="develop",0
 local time,tool,selected,writes=1,"loupe",1,0
 local photo={localIdentifier=1}
 local catalog={getTargetPhoto=function() return photo end,getTargetPhotos=function()
@@ -10,7 +11,8 @@ local changeDuringRead=false
 local mask="mask-1"
 local sdk={
     LrApplication={activeCatalog=function() return catalog end},
-    LrApplicationView={getCurrentModuleName=function() return "develop" end},
+    LrApplicationView={getCurrentModuleName=function() return module end},
+    LrLocalization={},LrUndo={},LrSelection={setRating=function(n) stars=n end},
     LrDate={currentTime=function() return time end},LrTasks={pcall=pcall},
     LrDevelopController={
         getSelectedMask=function() return mask end,
@@ -114,5 +116,12 @@ assert(not panel("Masking",{"local_Exposure"}))
 tool="dust"
 assert(not panel("Remove",{"Exposure"}))
 tool="loupe"
+local rating=Json.encode({op="panelAction",workspace="Library",command="rating",argument="4"})
+assert(not Studio.run(rating) and stars==0)
+module="library"
+assert(not Studio.run(Json.encode({op="panelAction",workspace="Library",command="resetAll"})))
+assert(not Studio.run(Json.encode({op="panelAction",workspace="Library",command="rating",argument="12"})))
+assert(Studio.run(rating) and stars==4)
+module="develop"
 print("Workspace, custom layout and selected-mask guards passed.")
 print("Basic panel snapshots, edits, stale sequences, ranges and selection guards passed.")

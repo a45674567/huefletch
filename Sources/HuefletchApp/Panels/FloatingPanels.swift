@@ -88,8 +88,13 @@ private final class PanelHost {
         let frame = panel.frame
         guard size.width > 0, size.height > 0,
               abs(size.height - frame.height) > 0.5 || abs(size.width - frame.width) > 0.5 else { return }
-        panel.setFrame(NSRect(x: frame.minX, y: frame.maxY - size.height, width: size.width, height: size.height),
-                       display: true)
+        var next = NSRect(x: frame.minX, y: frame.maxY - size.height, width: size.width, height: size.height)
+        // A taller layout may otherwise grow below the dock on a tool switch.
+        if let visible = panel.screen?.visibleFrame {
+            next.origin.y = max(visible.minY, min(next.minY, visible.maxY - size.height))
+            next.origin.x = max(visible.minX, min(next.minX, visible.maxX - size.width))
+        }
+        panel.setFrame(next, display: true)
     }
 
     private var savedOrigin: NSPoint? {
@@ -168,7 +173,6 @@ final class FloatingPanels {
                                   backing: .buffered, defer: false)
             window.title = "Huefletch Layouts"
             window.isReleasedWhenClosed = false
-            window.center()
             editor = window
         }
         guard let editor else { return }

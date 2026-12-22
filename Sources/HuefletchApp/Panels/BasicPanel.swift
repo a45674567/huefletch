@@ -97,7 +97,9 @@ struct BasicPanel: View {
 
     private var status: String {
         if !matches {
-            return store.isConnected ? "Switch to \(layout.workspace.rawValue) or unpin this panel." : "Waiting for Lightroom Classic"
+            if !store.isConnected { return "Waiting for Lightroom Classic" }
+            if store.layouts.follows { return "Open Library or Develop in Lightroom." }
+            return "Switch to \(layout.workspace.rawValue) or unpin this panel."
         }
         if layout.workspace == .library { return "Actions apply to the current selection." }
         if layout.workspace == .remove { return "Choose a mode, then finish in Lightroom." }
@@ -115,13 +117,15 @@ struct BasicPanel: View {
         let reading = (preview ?? session.readings)[id]
         let title = PanelWorkspace.label(id)
         let slider = !id.hasPrefix("@")
+        let inherited = id.hasPrefix("local_") && map.input.followSelectedMask
+            ? map.slot(for: ParameterKey(scope: .develop, id: String(id.dropFirst(6))))?.dial : nil
         let value = session.targets[id] ?? reading?.value ?? 0
         let format = id.hasSuffix("Exposure") ? "%+.2f EV" : id == "straightenAngle" ? "%+.2f°" : "%+.0f"
         let shown = reading == nil ? "—" : String(format: format, value)
         let layoutID = layout.id
         return VStack(spacing: 4) {
             HStack(spacing: 8) {
-                if slider, let chord = map.slot(for: key)?.dial {
+                if slider, let chord = map.slot(for: key)?.dial ?? inherited {
                     Text(map.displayText(for: chord)).font(.caption.monospaced().weight(.medium))
                         .padding(.horizontal, 5).padding(.vertical, 2)
                         .background(.quaternary, in: RoundedRectangle(cornerRadius: 4))

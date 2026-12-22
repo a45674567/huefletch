@@ -160,6 +160,8 @@ final class PanelLayouts {
         layout.name = draft.name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard allowed(layout) else { return }
         if let i = state.layouts.firstIndex(where: { $0.id == layout.id }) {
+            // Detaching and docking can happen while the editor is open.
+            layout.detached = state.layouts[i].detached.intersection(layout.rows)
             state.layouts[i] = layout
         } else { state.layouts.append(layout) }
         state.selection[layout.workspace] = layout.id

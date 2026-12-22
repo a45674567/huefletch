@@ -49,9 +49,8 @@ struct WorkspaceButtons: View {
                     ForEach(Array(actions.dropFirst(index * columns).prefix(columns))) { entry in
                         Button {
                             guard store.isConnected, store.layouts.current.id == layoutID,
-                                  PanelWorkspace.resolve(store.context) == store.layouts.workspace,
-                                  let command = try? LightroomRequest.command(entry.command, entry.argument) else { return }
-                            store.send(command)
+                                  PanelWorkspace.resolve(store.context) == store.layouts.workspace else { return }
+                            store.performPanelAction(entry.command, argument: entry.argument)
                         } label: {
                             Text(entry.title).frame(maxWidth: .infinity)
                         }

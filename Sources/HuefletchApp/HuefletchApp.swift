@@ -162,6 +162,7 @@ final class CommandStore {
     let studio = Studio()
     let basic = BasicCoordinator()
     let layouts = PanelLayouts()
+    @ObservationIgnored private var lastPanelAction: Int?
     private(set) var presetsTruncated = false
     private(set) var responses: [LightroomAck] = []
     private(set) var acceptedAdjustments = 0
@@ -305,6 +306,18 @@ final class CommandStore {
 
     func refreshPresets() {
         send(.query(.presets))
+    }
+
+    func performPanelAction(_ command: LightroomCommandName, argument: String?) {
+        guard isConnected, PanelWorkspace.resolve(context) == layouts.workspace,
+              command.accepts(argument: argument) else { return }
+        var fields = ["op": "panelAction", "workspace": layouts.workspace.rawValue, "command": command.rawValue]
+        fields["argument"] = argument
+        guard let bytes = try? JSONEncoder().encode(fields),
+              let request = try? LightroomRequest.command(.studio, String(decoding: bytes, as: UTF8.self)) else { return }
+        guard studio.yieldToBasic() else { showNotice("Wait for Studio to finish."); return }
+        lastPanelAction = send(request)
+        if lastPanelAction == nil { showNotice("Check the connection to Lightroom.") }
     }
 
     func linkBasic() {
@@ -495,6 +508,10 @@ final class CommandStore {
     private func receive(_ message: LightroomMessage) {
         switch message {
         case .ack(let ack):
+            if let id = lastPanelAction, id == ack.id {
+                lastPanelAction = nil
+                if !ack.accepted { showNotice(ack.message ?? "Lightroom refused the action.") }
+            }
             if basic.receive(ack, onEdit: { record($0) }) { return }
             if !studio.receive(ack) { record(ack) }
         case .context(let newContext):

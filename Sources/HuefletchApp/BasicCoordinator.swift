@@ -191,6 +191,8 @@ final class BasicCoordinator {
         guard ack.accepted else {
             if case .arm = current.request, text.contains("Unknown control") {
                 stop("Install the Preview 11 plug-in and restart Lightroom.")
+            } else if text.contains("Reconnect Studio") {
+                stop("Link expired or selection changed. Relink to edit.")
             } else {
                 stop(text.isEmpty ? "Lightroom refused the request." : String(text.suffix(120)))
             }
