@@ -32,6 +32,11 @@ jobs:
           persist-credentials: false
       - name: Check the Mac callbacks and bridge under Thread Sanitizer
         run: swift test --sanitize=thread --filter 'PanelProfileTests|RadialTests|PrecisionTests|PanelToolTests|PanelColorTests|PanelLayoutTests|BasicCoordinatorTests|ConcurrencyTests|ClientTests|PluginLaunchTests|InputSafetyTests|toolsRunWithATimeout'
+      - name: Repeat sanitized socket replacement and retry checks
+        run: |
+          for attempt in 1 2 3; do
+            swift test --sanitize=thread --skip-build --filter 'aReconnectDuringARetryKeepsTheNewConnection|replacingAReadyPairEmitsOneReadyPerReconnect|waitingSocketCannotReconnectBeforeTheScheduledRetry'
+          done
       - name: Check standalone Studio callbacks against the macOS SDK
         run: xcrun clang -fsyntax-only -fobjc-arc -fblocks MacStudio/main.m
 
@@ -52,7 +57,7 @@ jobs:
       - name: Repeat reconnect checks with the compiled test bundle
         run: |
           for attempt in 1 2 3; do
-            swift test --skip-build --filter 'aReconnectDuringARetryKeepsTheNewConnection|replacingAReadyPairEmitsOneReadyPerReconnect'
+            swift test --skip-build --filter 'aReconnectDuringARetryKeepsTheNewConnection|replacingAReadyPairEmitsOneReadyPerReconnect|waitingSocketCannotReconnectBeforeTheScheduledRetry'
           done
       - name: Build the SwiftUI app with keyboard monitoring
         env:

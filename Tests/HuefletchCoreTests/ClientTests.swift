@@ -282,6 +282,40 @@ extension ClientTests {
         try await Task.sleep(for: .milliseconds(2_500))
         #expect(connections.value == 1)
         #expect(log.count == statesWhenReady, "Observed states: \(log.all)")
+        #expect(log.all.filter { $0 == .ready }.count == 1)
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func waitingSocketCannotReconnectBeforeTheScheduledRetry() async throws {
+        let command = try LoopbackReceiver()
+        let commandPort = try await command.start()
+        defer { command.stop() }
+        let port = try await reserveFreePort()
+        let states = StateLog()
+        let client = LightroomCommandClient(port: commandPort, responsePort: port, token: testToken,
+                                            initialRetryDelay: 30, maximumRetryDelay: 30,
+                                            onState: { states.append($0) })
+        defer { client.stop() }
+        client.start()
+        try await states.waitFor { if case .waiting(let reason) = $0 { reason.hasPrefix("response channel") } else { false } }
+
+        let peers = ConnectionCounter()
+        defer { peers.cancelAll() }
+        let listener = try NWListener(using: loopbackParameters(), on: NWEndpoint.Port(rawValue: port)!)
+        listener.newConnectionHandler = { connection in
+            peers.retainConnection(connection)
+            connection.start(queue: .global(qos: .userInitiated))
+        }
+        _ = try await startListener(listener)
+        defer { listener.cancel() }
+        try await Task.sleep(for: .milliseconds(750))
+        #expect(peers.value == 0)
+        #expect(states.count == 1, "Observed states: \(states.all)")
+        client.reconnect()
+        try await states.waitFor { $0 == .ready }
+        try await Task.sleep(for: .milliseconds(150))
+        #expect(peers.value == 1)
+        #expect(states.count == 2, "Observed states: \(states.all)")
     }
 
     @Test(.timeLimit(.minutes(1)))

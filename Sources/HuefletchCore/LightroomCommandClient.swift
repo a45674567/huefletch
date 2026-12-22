@@ -219,9 +219,8 @@ public final class LightroomCommandClient: @unchecked Sendable {
 
         switch state {
         case .ready:
-            // Network.framework can recover from .waiting without a new
-            // connection. Retire that wait's retry, including its generation.
-            if retryScheduled.remove(channel) != nil { generations[channel, default: 0] += 1 }
+            // A queued ready event cannot revive a retired attempt.
+            guard !retryScheduled.contains(channel) else { return }
             let wasReady = commandIsReady && responseIsReady
             switch channel {
             case .command: commandIsReady = true
@@ -286,10 +285,14 @@ public final class LightroomCommandClient: @unchecked Sendable {
     /// in one lock section, so the retry belongs to this connection's
     /// generation: a Reconnect that happens meanwhile is never torn down by it.
     private func channelDownLocked(_ connection: NWConnection, _ channel: Channel, reason: String) {
+        guard !isStopped, retryScheduled.insert(channel).inserted else { return }
         markNotReady(channel)
+        // Network.framework can reconnect a waiting socket as soon as a
+        // listener appears. Retire it before notifying the UI so only the
+        // generation-checked timer or an explicit reconnect can open a peer.
+        // Its receive completion and cancelled callback share the guard above.
+        connection.cancel()
         deliverLocked(.state(.waiting(reason)), from: connection, channel)
-        guard !isStopped, !retryScheduled.contains(channel) else { return }
-        retryScheduled.insert(channel)
         let delay = retryDelay
         retryDelay = min(retryDelay * 2, maximumRetryDelay)
         let scheduledGeneration = generations[channel, default: 0]
