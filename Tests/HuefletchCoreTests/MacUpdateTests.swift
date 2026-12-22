@@ -18,12 +18,13 @@ struct MacUpdateTests {
     }
 
     /// A fake Huefletch.app: Info.plist and an executable whose Mach-O header names `architectures`.
-    private func fakeApp(at url: URL, version: String = "0.9.2", identifier: String = MacUpdate.bundleIdentifier,
+    private func fakeApp(at url: URL, version: String = "0.9.2", identifier: String = MacUpdate.bundleIdentifier, full: String? = nil,
                          minimumSystem: String = "14.0", architectures: [Int32] = [MacUpdate.arm64, MacUpdate.x86_64]) throws {
-        let info: [String: Any] = [
+        var info: [String: Any] = [
             "CFBundleIdentifier": identifier, "CFBundleShortVersionString": version,
             "CFBundleExecutable": "HuefletchApp", "LSMinimumSystemVersion": minimumSystem,
         ]
+        info["HuefletchVersion"] = full
         let plist = try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
         try FileManager.default.createDirectory(at: url.appending(path: "Contents/MacOS"), withIntermediateDirectories: true)
         try plist.write(to: url.appending(path: "Contents/Info.plist"))
@@ -34,6 +35,18 @@ struct MacUpdateTests {
             be32(UInt32(bitPattern: cpu)); be32(0); be32(4096); be32(16); be32(12)
         }
         try header.write(to: url.appending(path: "Contents/MacOS/HuefletchApp"))
+    }
+
+    @Test func fullVersionMustMatchBothReleaseTagAndShortVersion() throws {
+        let folder = try scratch()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let app = folder.appending(path: "Huefletch.app")
+        try fakeApp(at: app, version: "0.10.0", full: "0.10.0-rc.1")
+        try MacUpdate.checkBundle(app, version: "0.10.0-rc.1")
+        #expect(throws: MacUpdateError.self) { try MacUpdate.checkBundle(app, version: "0.10.0") }
+        #expect(throws: MacUpdateError.self) { try MacUpdate.checkBundle(app, version: "0.10.0-rc.2") }
+        try fakeApp(at: app, version: "0.9.0", full: "0.10.0-rc.1")
+        #expect(throws: MacUpdateError.self) { try MacUpdate.checkBundle(app, version: "0.10.0-rc.1") }
     }
 
     @Test func swapExchangesTwoAppsAndSwappingAgainUndoesIt() throws {

@@ -65,16 +65,24 @@ public struct SemanticVersion: Comparable, Hashable, Sendable, CustomStringConve
     /// The version in a Lightroom plug-in's `Info.lua`, read from its
     /// `VERSION = { major = …, minor = …, revision = … }` table (key order free).
     static func fromPluginInfo(_ infoLua: String) -> SemanticVersion? {
-        guard let start = infoLua.range(of: "VERSION"),
-              let open = infoLua[start.upperBound...].firstIndex(of: "{"),
-              let close = infoLua[open...].firstIndex(of: "}") else { return nil }
-        let table = String(infoLua[infoLua.index(after: open)..<close])
+        guard let start = infoLua.range(of: #"\bVERSION\s*=\s*\{"#, options: .regularExpression),
+              let close = infoLua[start.upperBound...].firstIndex(of: "}") else { return nil }
+        let table = String(infoLua[start.upperBound..<close])
         func number(_ key: String) -> Int? {
             guard let keyRange = table.range(of: "\\b\(key)\\s*=\\s*[0-9]+", options: .regularExpression) else { return nil }
             let digits = table[keyRange].drop { !$0.isNumber }
             return Int(digits)
         }
         guard let major = number("major"), let minor = number("minor") else { return nil }
-        return SemanticVersion(major: major, minor: minor, patch: number("revision") ?? 0)
+        let base = SemanticVersion(major: major, minor: minor, patch: number("revision") ?? 0)
+        // Lightroom's numeric fields omit prerelease identifiers. Verify the
+        // human-readable build against them before deciding upgrade order.
+        guard table.range(of: #"\bdisplay\s*="#, options: .regularExpression) != nil else { return base }
+        guard let prefix = table.range(of: #"\bdisplay\s*=\s*["']"#, options: .regularExpression),
+              let end = table[prefix.upperBound...].firstIndex(where: { $0 == "\"" || $0 == "'" }),
+              let text = table[prefix.upperBound..<end].split(separator: " ").first,
+              let full = UpdateChoice.version(fromCurrent: String(text)),
+              full.major == major, full.minor == minor, full.patch == base.patch else { return nil }
+        return full
     }
 }

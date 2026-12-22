@@ -31,7 +31,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Check the Mac callbacks and bridge under Thread Sanitizer
-        run: swift test --sanitize=thread --filter 'DiagnosticsTests|MIDIDialTests|FocusDialTests|PanelProfileTests|RadialTests|PrecisionTests|PanelToolTests|PanelColorTests|PanelLayoutTests|BasicCoordinatorTests|ConcurrencyTests|ClientTests|PluginLaunchTests|InputSafetyTests|toolsRunWithATimeout'
+        run: swift test --sanitize=thread --filter 'PluginInstallOperationTests|DiagnosticsTests|MIDIDialTests|FocusDialTests|PanelProfileTests|RadialTests|PrecisionTests|PanelToolTests|PanelColorTests|PanelLayoutTests|BasicCoordinatorTests|ConcurrencyTests|ClientTests|PluginLaunchTests|InputSafetyTests|toolsRunWithATimeout'
       - name: Repeat sanitized socket replacement and retry checks
         run: |
           for attempt in 1 2 3; do
@@ -46,6 +46,13 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
+          persist-credentials: false
+      - name: Fetch the Preview 19 plug-in for an upgrade test
+        uses: actions/checkout@v6
+        with:
+          ref: 34c3b7565978611235bf71bd1250b14770895415
+          sparse-checkout: Lightroom/Huefletch.lrplugin
+          path: build/preview19
           persist-credentials: false
       - name: Record Apple tools
         run: |
@@ -69,7 +76,7 @@ jobs:
           export HUEFLETCH_RENDER_SETUP="$PWD/build/setup"
           export HUEFLETCH_SETUP_ONLY=1
           build/full-mac/Huefletch.app/Contents/MacOS/HuefletchApp
-          for screen in {basic,layouts,culling,detached,color,grading,presets,composition,curve,precision,radial,layers,controller,midi,diagnostics,inputTest,recovery,focusDial,panelProfiles,setup,develop,library,importWindow,mouseTrackpad,floatingPanels,general,keyboard,commands,panels,step,settings,profile,status-menu}-{light,dark} ruler-exposure compact-exposure; do
+          for screen in {basic,layouts,culling,detached,color,grading,presets,composition,curve,precision,radial,layers,controller,midi,installer,backups,diagnostics,inputTest,recovery,focusDial,panelProfiles,setup,develop,library,importWindow,mouseTrackpad,floatingPanels,general,keyboard,commands,panels,step,settings,profile,status-menu}-{light,dark} ruler-exposure compact-exposure; do
             test -s "build/setup/$screen.png"
             sips -g pixelWidth -g pixelHeight "build/setup/$screen.png"
           done
@@ -81,12 +88,20 @@ jobs:
       - name: Verify, package and recheck the full application
         shell: bash
         run: bash Scripts/package-full-mac.sh
+      - name: Upgrade Preview 19 and roll back with the packaged app
+        run: |
+          export HUEFLETCH_PACKAGE_VERSION="$(cat VERSION)"
+          export HUEFLETCH_PACKAGE_TEST="$PWD/build/full-mac/Huefletch.app"
+          export HUEFLETCH_PREVIOUS_PLUGIN="$PWD/build/preview19/Lightroom/Huefletch.lrplugin"
+          swift test --skip-build --filter packagedUpgradeAndRollback
       - uses: actions/upload-artifact@v6
         with:
           name: Huefletch-Full-Mac-Universal
           path: |
             build/download/Huefletch-Full-Mac-Universal.zip
             build/download/SHA256SUMS.txt
+            build/download/*.dmg
+            build/download/*.dmg.sha256
           if-no-files-found: error
           compression-level: 0
           retention-days: 14

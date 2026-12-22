@@ -1,11 +1,18 @@
-# Huefletch for Mac · Preview 19
+# Huefletch for Mac · Release Candidate 1
 
 ## Install and connect
 
-1. Quit Lightroom Classic and any running copies of Huefletch. Unzip the universal app and move it to Applications. Preview builds use an ad hoc signature and have no Apple notarization. Keep macOS security protections enabled.
-2. Open Huefletch. In General, install or reinstall the bundled Lightroom plug-in while Classic is closed. Restart Classic and check that Plug-in Manager reports Huefletch 0.10.0-preview.19. The Mac app's short version is 0.10.0.
+1. Quit Lightroom Classic and any running copies of Huefletch. Open the DMG and drag Huefletch to Applications, then eject the disk image. If using the ZIP, extract it and move the app to Applications. Keep the previous app somewhere separate until you finish testing. RC1 is ad hoc signed and lacks Apple notarization. Keep macOS security protections enabled.
+2. Open Huefletch. In General, install or reinstall the bundled Lightroom plug-in while Classic is closed. Restart Classic and check that Plug-in Manager reports Huefletch 0.10.0-rc.1. The Mac app's short version is 0.10.0.
 3. Use a disposable catalog with one selected photo and Auto Sync off. For global Dial Keys, enable Shortcuts and grant macOS Accessibility access. The slider controls work independently of the global keyboard monitor.
 4. Choose Lightroom → Open Editing Panel from Huefletch or press Option-Command-B while Huefletch is active. You can also use the menu bar icon or Floating panels.
+
+## Upgrade and restore the Lightroom plug-in
+
+- With Classic closed, open **General → Lightroom plug-in**. Automatic plug-in updates are on by default. Huefletch upgrades recognized older builds, including unmodified Preview 19. Custom files, symlinks and unknown versions require a manual install. In Safe Mode automatic updates are suspended.
+- Huefletch checks the replacement before exchanging it with the installed copy. The previous copy goes to `~/Library/Application Support/Huefletch/plugin-backups` outside Lightroom’s Modules folder. Replacement requires a volume supporting atomic file exchange, such as APFS, with the backup and plug-in on the same volume.
+- To roll back, close Classic. Choose **Manage Backups**, check the version and date, then choose **Restore**. A restore saves the current plug-in and switches off automatic plug-in updates. Reopen Classic and check the loaded version in Diagnostics. An older restored plug-in may show a version difference. If needed, quit both apps and use the corresponding earlier app.
+- Only verified builds appear in the restore list. Show in Finder lets you inspect all backups, including custom versions. To return to RC1, quit Classic and click Update in General. Turn automatic plug-in updates back on when ready. Restoring a plug-in does not change your photos, catalog or keyboard profiles.
 
 ## Diagnostics and Safe Mode
 

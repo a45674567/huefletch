@@ -1,10 +1,11 @@
 import CryptoKit
+import Darwin
 import Foundation
 
 /// Where the Lightroom Classic plug-in lives and where replaced copies go.
 public enum PluginInstallLayout {
     public static let bundleName = "Huefletch.lrplugin"
-    private static let backupPrefix = "Huefletch.lrplugin.backup-"
+    static let backupPrefix = "Huefletch.lrplugin.backup-"
 
     /// Lightroom Classic's per-user plug-in folder (same for every version and language).
     public static func modulesDirectory(home: URL) -> URL {
@@ -50,7 +51,7 @@ public enum PluginInstallStatus: Equatable, Sendable {
     /// installed by the user (first-run guide), and a copy changed by hand or
     /// newer is never touched.
     public var updatesAutomatically: Bool {
-        if case .outdated = self { true } else { false }
+        if case .outdated(.some, _) = self { true } else { false }
     }
 
     static func compare(
@@ -64,6 +65,18 @@ public enum PluginInstallStatus: Equatable, Sendable {
         if installed < bundled { return .outdated(installed: installed, bundled: bundled) }
         if bundled < installed { return .newerInstalled(installed: installed, bundled: bundled) }
         return sameContents ? .upToDate(bundled) : .modified(bundled)
+    }
+}
+
+public struct PluginBackup: Sendable, Equatable, Identifiable {
+    public let id: String
+    public let version: SemanticVersion
+    fileprivate let digest: String
+    public var savedAt: Date? {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyyMMdd-HHmmss"
+        return formatter.date(from: String(id.dropFirst(PluginInstallLayout.backupPrefix.count).prefix(15)))
     }
 }
 
@@ -99,44 +112,85 @@ public struct PluginInstallOperation: Sendable {
     var installedVersion: SemanticVersion? { Self.version(ofPlugin: destination) }
 
     public func status() throws -> PluginInstallStatus {
-        guard let bundled = bundledVersion else { throw PluginInstallError.bundledPluginUnreadable(source) }
-        let installed = isInstalled
+        guard let bundled = bundledVersion, let digest = Self.fingerprint(ofPlugin: source) else {
+            throw PluginInstallError.bundledPluginUnreadable(source)
+        }
+        guard isInstalled else { return .notInstalled }
+        let installed = Self.fingerprint(ofPlugin: destination)
         return PluginInstallStatus.compare(
-            installed: installed ? installedVersion : nil,
-            installedExists: installed,
-            bundled: bundled,
-            sameContents: installed && Self.fingerprint(ofPlugin: destination) == Self.fingerprint(ofPlugin: source)
+            installed: installed == nil ? nil : installedVersion,
+            installedExists: true, bundled: bundled, sameContents: installed == digest
         )
     }
 
-    /// Copies the bundled plug-in into Modules. An existing copy is moved to
-    /// the backup folder first; its new location is returned.
+    /// Never replace a custom build, a developer symlink or an unknown older
+    /// version automatically. Explicit installs still preserve the old copy.
+    public var canUpdateAutomatically: Bool {
+        guard (try? status())?.updatesAutomatically == true,
+              let digest = Self.fingerprint(ofPlugin: destination) else { return false }
+        return Self.previousBuilds.contains(digest)
+    }
+
+    /// Ignore unrecognized code in the backup folder. Keep it available in Finder.
+    public func backups() throws -> [PluginBackup] {
+        guard Self.exists(backupDirectory) else { return [] }
+        let files = try FileManager.default.contentsOfDirectory(at: backupDirectory, includingPropertiesForKeys: nil)
+        let current = Self.fingerprint(ofPlugin: source)
+        return files.compactMap { item -> PluginBackup? in
+            let name = item.lastPathComponent
+            guard name.hasPrefix(PluginInstallLayout.backupPrefix),
+                  let version = Self.version(ofPlugin: item),
+                  let digest = Self.fingerprint(ofPlugin: item),
+                  digest == current || Self.previousBuilds.contains(digest) else { return nil }
+            return PluginBackup(id: name, version: version, digest: digest)
+        }.sorted { $0.id.compare($1.id, options: .numeric) == .orderedDescending }
+    }
+
+    @discardableResult
+    public func restore(_ backup: PluginBackup, now: Date = Date()) throws -> URL? {
+        let item = backupDirectory.appending(path: backup.id, directoryHint: .isDirectory)
+        guard backup.id == item.lastPathComponent, backup.id.hasPrefix(PluginInstallLayout.backupPrefix),
+              Self.previousBuilds.contains(backup.digest) || Self.fingerprint(ofPlugin: source) == backup.digest
+        else { throw PluginInstallError.invalidBackup }
+        return try replace(with: item, digest: backup.digest, now: now)
+    }
+
     @discardableResult
     public func install(now: Date = Date()) throws -> URL? {
-        guard bundledVersion != nil else { throw PluginInstallError.bundledPluginUnreadable(source) }
+        guard bundledVersion != nil, let digest = Self.fingerprint(ofPlugin: source) else {
+            throw PluginInstallError.bundledPluginUnreadable(source)
+        }
+        return try replace(with: source, digest: digest, now: now)
+    }
+
+    /// Stage and verify the complete replacement before touching the current copy.
+    /// On APFS the exchange puts the original straight into its backup slot.
+    private func replace(with item: URL, digest: String, now: Date) throws -> URL? {
         let manager = FileManager.default
+        guard Self.fingerprint(ofPlugin: item) == digest else { throw PluginInstallError.invalidBackup }
         try manager.createDirectory(at: modulesDirectory, withIntermediateDirectories: true)
-        let backup = try moveExistingToBackup(now: now)
-        // Copy to a temporary sibling first, then move into place, so Lightroom
-        // never sees a half-copied plug-in.
-        let staging = modulesDirectory.appending(path: ".Huefletch.lrplugin.installing-\(UUID().uuidString)", directoryHint: .isDirectory)
+        let existing = isInstalled
+        let staged = existing ? try backupSlot(now: now) :
+            modulesDirectory.appending(path: ".Huefletch.installing-\(UUID().uuidString)", directoryHint: .isDirectory)
+        try manager.copyItem(at: item, to: staged)
         do {
-            try manager.copyItem(at: source, to: staging)
-            Self.removeFinderMetadata(in: staging)
-            try manager.moveItem(at: staging, to: destination)
-        } catch {
-            try? manager.removeItem(at: staging)
-            if let backup, !Self.exists(destination) {
-                do {
-                    try manager.moveItem(at: backup, to: destination) // put the old copy back
-                } catch {
-                    // Never leave the user guessing where their plug-in went.
-                    throw PluginInstallError.restoreFailed(backup: backup)
-                }
+            Self.removeFinderMetadata(in: staged)
+            guard Self.fingerprint(ofPlugin: staged) == digest else { throw PluginInstallError.invalidBackup }
+            if !existing {
+                try manager.moveItem(at: staged, to: destination)
+                return nil
             }
+            // Never fall back to removing the working plug-in if the volume
+            // cannot perform an atomic exchange.
+            guard renamex_np(staged.path, destination.path, UInt32(RENAME_SWAP)) == 0 else {
+                let code = errno
+                throw NSError(domain: NSPOSIXErrorDomain, code: Int(code))
+            }
+            return staged
+        } catch {
+            try? manager.removeItem(at: staged)
             throw error
         }
-        return backup
     }
 
     /// Moves the installed plug-in to the backup folder; returns where it went.
@@ -148,44 +202,58 @@ public struct PluginInstallOperation: Sendable {
     private func moveExistingToBackup(now: Date) throws -> URL? {
         let manager = FileManager.default
         guard Self.exists(destination) else { return nil }
-        try manager.createDirectory(at: backupDirectory, withIntermediateDirectories: true)
+        let target = try backupSlot(now: now)
+        try manager.moveItem(at: destination, to: target)
+        return target
+    }
+
+    private func backupSlot(now: Date) throws -> URL {
+        try FileManager.default.createDirectory(at: backupDirectory, withIntermediateDirectories: true)
         var target = backupDirectory.appending(path: PluginInstallLayout.backupName(for: now), directoryHint: .isDirectory)
         var suffix = 2
         while Self.exists(target) {
             target = backupDirectory.appending(path: PluginInstallLayout.backupName(for: now) + "-\(suffix)", directoryHint: .isDirectory)
             suffix += 1
         }
-        try manager.moveItem(at: destination, to: target)
         return target
     }
 
     static func version(ofPlugin plugin: URL) -> SemanticVersion? {
         let info = plugin.appending(path: "Info.lua")
+        guard (try? plugin.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) == false,
+              let values = try? info.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey]),
+              values.isRegularFile == true, values.isSymbolicLink == false, (values.fileSize ?? .max) < 262144 else { return nil }
         guard let text = try? String(contentsOf: info, encoding: .utf8) else { return nil }
         return SemanticVersion.fromPluginInfo(text)
     }
 
     /// A digest of the plug-in's files (names and contents, Finder metadata
     /// ignored), to tell two builds with the same version apart.
-    private static func fingerprint(ofPlugin plugin: URL) -> String? {
+    static func fingerprint(ofPlugin plugin: URL) -> String? {
         let manager = FileManager.default
-        guard let enumerator = manager.enumerator(at: plugin, includingPropertiesForKeys: [.isRegularFileKey]) else { return nil }
-        // Resolve symlinks on both sides (/var vs /private/var) so the relative
-        // names match whatever folder the copy lives in.
-        let base = plugin.resolvingSymlinksInPath().path
+        let keys: Set<URLResourceKey> = [.isDirectoryKey, .isSymbolicLinkKey, .isRegularFileKey, .fileSizeKey]
+        var complete = true
+        guard let root = try? plugin.resourceValues(forKeys: keys), root.isDirectory == true,
+              root.isSymbolicLink == false,
+              let enumerator = manager.enumerator(at: plugin, includingPropertiesForKeys: Array(keys),
+                    errorHandler: { _, _ in complete = false; return false }) else { return nil }
+        let base = plugin.resolvingSymlinksInPath().path + "/"
         var files: [(String, URL)] = []
+        var remaining = 16 * 1024 * 1024
         for case let url as URL in enumerator {
-            guard (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true,
-                  url.lastPathComponent != ".DS_Store" else { continue }
+            guard let entry = try? url.resourceValues(forKeys: keys), entry.isSymbolicLink == false else { return nil }
+            if entry.isDirectory == true || url.lastPathComponent == ".DS_Store" { continue }
             let full = url.resolvingSymlinksInPath().path
-            let relative = full.hasPrefix(base) ? String(full.dropFirst(base.count)) : url.lastPathComponent
-            files.append((relative, url))
+            guard entry.isRegularFile == true, full.hasPrefix(base), files.count < 1024,
+                  let size = entry.fileSize, size >= 0, size <= remaining else { return nil }
+            remaining -= size
+            files.append((String(full.dropFirst(base.count)), url))
         }
-        guard !files.isEmpty else { return nil }
+        guard complete, !files.isEmpty else { return nil }
         var hasher = SHA256()
         for (relative, url) in files.sorted(by: { $0.0 < $1.0 }) {
-            hasher.update(data: Data(relative.utf8))
             guard let data = try? Data(contentsOf: url) else { return nil }
+            hasher.update(data: Data("\(relative)\0\(data.count)\0".utf8))
             hasher.update(data: data)
         }
         return hasher.finalize().map { String(format: "%02x", $0) }.joined()
@@ -203,8 +271,7 @@ public struct PluginInstallOperation: Sendable {
 public enum PluginInstallError: Error, Equatable, LocalizedError, Sendable {
     case bundledPluginUnreadable(URL)
     case lightroomIsRunning
-    /// Installing failed and the previous copy could not be put back.
-    case restoreFailed(backup: URL)
+    case invalidBackup
 
     public var errorDescription: String? {
         switch self {
@@ -212,8 +279,8 @@ public enum PluginInstallError: Error, Equatable, LocalizedError, Sendable {
             "This copy of Huefletch does not contain a readable Lightroom plug-in. Download Huefletch again from GitHub."
         case .lightroomIsRunning:
             "Quit Lightroom Classic first: it keeps plug-in code in memory."
-        case .restoreFailed(let backup):
-            "Installing failed and the previous plug-in could not be put back. Your copy is safe in \(backup.path); move it back to Lightroom's Modules folder or install again."
+        case .invalidBackup:
+            "The plug-in files changed or could not be verified. The installed copy was left in place."
         }
     }
 }

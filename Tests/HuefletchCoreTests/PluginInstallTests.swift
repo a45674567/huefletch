@@ -55,7 +55,7 @@ struct PluginInstallStatusTests {
         #expect(PluginInstallStatus.notInstalled.needsAction)
         #expect(!PluginInstallStatus.upToDate(v09).needsAction)
         #expect(PluginInstallStatus.outdated(installed: v03, bundled: v09).updatesAutomatically)
-        #expect(PluginInstallStatus.outdated(installed: nil, bundled: v09).updatesAutomatically)
+        #expect(!PluginInstallStatus.outdated(installed: nil, bundled: v09).updatesAutomatically)
         #expect(!PluginInstallStatus.notInstalled.updatesAutomatically)
         #expect(!PluginInstallStatus.modified(v09).updatesAutomatically)
         #expect(!PluginInstallStatus.upToDate(v09).updatesAutomatically)
@@ -96,6 +96,87 @@ struct PluginInstallOperationTests {
         let info = "return { VERSION = { major = \(version.0), minor = \(version.1), revision = \(version.2) } }\n"
         try info.write(to: url.appending(path: "Info.lua"), atomically: true, encoding: .utf8)
         try body.write(to: url.appending(path: "Init.lua"), atomically: true, encoding: .utf8)
+    }
+
+    @Test func releaseCandidateSortsBetweenPreviewAndStable() throws {
+        let prefix = "return { VERSION = { major = 0, minor = 10, revision = 0, display = "
+        func version(_ text: String) -> SemanticVersion? {
+            SemanticVersion.fromPluginInfo(prefix + "\"\(text) (protocol 5)\" } }")
+        }
+        let previous = try #require(version("0.10.0-preview.19"))
+        let candidate = try #require(version("0.10.0-rc.1"))
+        #expect(previous < candidate)
+        #expect(candidate < SemanticVersion("0.10.0")!)
+        #expect(version("0.11.0-rc.1") == nil)
+        #expect(version("bad") == nil)
+    }
+
+    @Test func unknownOlderBuildAndUnreadableCopyRequireExplicitInstall() throws {
+        let (root, op) = try makeSandbox()
+        defer { try? FileManager.default.removeItem(at: root) }
+        try writePlugin(at: op.destination, version: (0, 7, 0), body: "-- local customization")
+        #expect(!op.canUpdateAutomatically)
+        try FileManager.default.removeItem(at: op.destination.appending(path: "Info.lua"))
+        #expect(!op.canUpdateAutomatically)
+        try op.install()
+        #expect(try op.backups().isEmpty)
+    }
+
+    @Test func verifiedRestoreIsReversibleAndRejectsChangedFiles() throws {
+        let (root, op) = try makeSandbox()
+        defer { try? FileManager.default.removeItem(at: root) }
+        try op.install()
+        let url = try #require(try op.remove())
+        let backup = try #require(try op.backups().first)
+        #expect(backup.savedAt != nil)
+        try writePlugin(at: op.destination, version: (0, 8, 0), body: "-- user version")
+        let old = try #require(try op.restore(backup))
+        #expect(PluginInstallOperation.version(ofPlugin: old) == SemanticVersion("0.8.0"))
+        #expect(op.installedVersion == backup.version)
+        let original = PluginInstallOperation.fingerprint(ofPlugin: op.destination)
+        try Data("changed".utf8).write(to: url.appending(path: "Init.lua"))
+        #expect(throws: PluginInstallError.invalidBackup) { try op.restore(backup) }
+        #expect(try op.backups().isEmpty)
+        #expect(PluginInstallOperation.fingerprint(ofPlugin: op.destination) == original)
+    }
+
+    @Test func invalidSourceAndUnavailableBackupFolderPreserveInstalledCopy() throws {
+        let (root, op) = try makeSandbox()
+        defer { try? FileManager.default.removeItem(at: root) }
+        try writePlugin(at: op.destination, version: (0, 8, 0), body: "-- user version")
+        let original = PluginInstallOperation.fingerprint(ofPlugin: op.destination)
+        try Data("occupied".utf8).write(to: op.backupDirectory)
+        #expect(throws: (any Error).self) { try op.install() }
+        #expect(PluginInstallOperation.fingerprint(ofPlugin: op.destination) == original)
+        try FileManager.default.createSymbolicLink(at: op.source.appending(path: "linked.lua"),
+                                                   withDestinationURL: op.destination.appending(path: "Init.lua"))
+        #expect(throws: PluginInstallError.bundledPluginUnreadable(op.source)) { try op.install() }
+        #expect(PluginInstallOperation.fingerprint(ofPlugin: op.destination) == original)
+    }
+
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["HUEFLETCH_PACKAGE_TEST"] != nil))
+    func packagedUpgradeAndRollback() throws {
+        let environment = ProcessInfo.processInfo.environment
+        let app = URL(fileURLWithPath: try #require(environment["HUEFLETCH_PACKAGE_TEST"]))
+        let previous = URL(fileURLWithPath: try #require(environment["HUEFLETCH_PREVIOUS_PLUGIN"]))
+        let version = try #require(environment["HUEFLETCH_PACKAGE_VERSION"])
+        try MacUpdate.checkBundle(app, version: version)
+        let (root, sandbox) = try makeSandbox()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let op = PluginInstallOperation(source: app.appending(path: "Contents/Resources/Huefletch.lrplugin"),
+                                        modulesDirectory: sandbox.modulesDirectory, backupDirectory: sandbox.backupDirectory)
+        try FileManager.default.createDirectory(at: op.modulesDirectory, withIntermediateDirectories: true)
+        try FileManager.default.copyItem(at: previous, to: op.destination)
+        #expect(op.installedVersion == SemanticVersion("0.10.0-preview.19"))
+        #expect(op.canUpdateAutomatically)
+        try op.install()
+        #expect(try op.status() == .upToDate(SemanticVersion(version)!))
+        let backup = try #require(try op.backups().first)
+        try op.restore(backup)
+        #expect(op.installedVersion == SemanticVersion("0.10.0-preview.19"))
+        #expect(try op.backups().count == 2)
+        try Data("custom".utf8).write(to: op.destination.appending(path: "Init.lua"))
+        #expect(!op.canUpdateAutomatically)
     }
 
     @Test func installsIntoAnEmptyModulesFolder() throws {

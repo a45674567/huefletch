@@ -96,6 +96,8 @@ enum OnboardingSnapshots {
                         name: "panelProfiles-\(suffix)", to: directory, scheme: scheme)
                 let recovery = CommandStore()
                 recovery.launch(safe: true)
+                capture(PluginBackupsView(), width: 530, name: "backups-\(suffix)", to: directory, scheme: scheme)
+                capture(PluginSection().padding().frame(width: 740), width: 740, name: "installer-\(suffix)", to: directory, scheme: scheme)
                 capture(DiagnosticsView(store: store, close: {}), width: 696,
                         name: "diagnostics-\(suffix)", to: directory, scheme: scheme)
                 capture(DiagnosticsView(store: store, page: .input, close: {}), width: 696,

@@ -6,11 +6,12 @@ import HuefletchCore
 struct PluginSection: View {
     @State private var installer = PluginInstaller.shared
     @State private var confirmsRemove = false
+    @State private var showBackups = false
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         SettingsSection(title: "Lightroom plug-in", systemImage: "puzzlepiece.extension",
-                        footer: "The plug-in ships inside Huefletch. Replaced or removed copies are kept in ~/Library/Application Support/Huefletch/plugin-backups.") {
+                        footer: "Huefletch keeps the previous plug-in whenever you replace or remove it.") {
             SettingRow(title: "Status", detail: statusDetail) {
                 HStack(spacing: Synth.Space.s) {
                     statusPill
@@ -23,6 +24,14 @@ struct PluginSection: View {
                     openWindow(id: Onboarding.windowID)
                 }
                 .buttonStyle(.bordered)
+            }
+            SettingRow(title: "Automatic plug-in updates", detail: "Update recognized, unchanged versions when Lightroom Classic is closed.") {
+                Toggle("Automatic plug-in updates", isOn: $installer.automaticUpdates)
+                    .labelsHidden().toggleStyle(.switch).disabled(installer.isWorking)
+            }
+            SettingRow(title: "Backups", detail: "Review and restore a verified copy. Restoring pauses automatic updates.") {
+                Button("Manage Backups…") { showBackups = true }
+                    .disabled(installer.isWorking || installer.bundleProblem != nil)
             }
             SettingRow(title: "Plug-in files", detail: installer.installedLocation?.path(percentEncoded: false)) {
                 HStack(spacing: Synth.Space.s) {
@@ -43,6 +52,7 @@ struct PluginSection: View {
             }
         }
         .onAppear { installer.refresh() }
+        .sheet(isPresented: $showBackups) { PluginBackupsView() }
         .confirmationDialog("Remove the plug-in from Lightroom?", isPresented: $confirmsRemove) {
             Button("Remove plug-in", role: .destructive) { installer.remove() }
         } message: {
@@ -56,7 +66,8 @@ struct PluginSection: View {
         switch installer.status {
         case .notInstalled?: return "Not installed." + lightroom
         case .outdated(let installed, let bundled)?:
-            return "Installed \(installed?.description ?? "unknown"); this app brings \(bundled)." + lightroom
+            guard let installed else { return "Unable to verify the installed copy. Reinstall manually to keep a backup." + lightroom }
+            return "Installed \(installed). This app includes \(bundled)." + lightroom
         case .modified(let version)?: return "Version \(version), but the files differ from this app's copy." + lightroom
         case .upToDate(let version)?: return "Version \(version) installed."
         case .newerInstalled(let installed, let bundled)?:

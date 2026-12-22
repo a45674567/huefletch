@@ -181,8 +181,12 @@ public enum MacUpdate {
         guard info["CFBundleIdentifier"] as? String == bundleIdentifier else {
             throw MacUpdateError.wrongBundle("The new app is not Huefletch (bundle identifier).")
         }
-        guard let found = info["CFBundleShortVersionString"] as? String, found == version else {
-            throw MacUpdateError.wrongBundle("The new app is version \(info["CFBundleShortVersionString"] as? String ?? "unknown"), not \(version).")
+        let short = info["CFBundleShortVersionString"] as? String
+        let full = info["HuefletchVersion"] as? String
+        let found = full ?? short
+        guard found == version, UpdateChoice.version(fromCurrent: version) != nil,
+              info["HuefletchVersion"] == nil || (full != nil && short == String(version.prefix { $0 != "-" })) else {
+            throw MacUpdateError.wrongBundle("The new app is version \(found ?? "unknown"), not \(version).")
         }
         if let minimum = info["LSMinimumSystemVersion"] as? String, !isAtLeast(system, minimum) {
             throw MacUpdateError.needsNewerMacOS(minimum)

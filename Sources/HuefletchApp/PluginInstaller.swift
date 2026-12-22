@@ -22,6 +22,11 @@ final class PluginInstaller {
         case failed(String)
     }
 
+    private static let pauseKey = "org.huefletch.plugin.pauseAutomatic"
+    var automaticUpdates = !UserDefaults.standard.bool(forKey: PluginInstaller.pauseKey) {
+        didSet { UserDefaults.standard.set(!automaticUpdates, forKey: Self.pauseKey) }
+    }
+
     private(set) var status: PluginInstallStatus?
     /// Set when this build has no readable bundled plug-in (e.g. `swift run`).
     private(set) var bundleProblem: String?
@@ -93,6 +98,7 @@ final class PluginInstaller {
         }
         do {
             status = try operation.status()
+            bundleProblem = nil
         } catch {
             status = nil
             bundleProblem = error.localizedDescription
@@ -108,10 +114,10 @@ final class PluginInstaller {
     /// quits, keeping the old copy in the backup folder. Only an older copy of
     /// Huefletch's own plug-in (`updatesAutomatically`).
     func updateIfOutdated() {
-        guard !StartupRecovery.shared.active else { return }
+        guard automaticUpdates, !StartupRecovery.shared.active else { return }
         guard !isBusy, !LightroomLifecycle.isRestartingLightroom else { return }
         refresh()
-        guard status?.updatesAutomatically == true, !isLightroomRunning else { return }
+        guard status?.updatesAutomatically == true, !isLightroomRunning, operation?.canUpdateAutomatically == true else { return }
         DebugLog.write("Updating the plug-in by itself")
         performInstall()
     }
@@ -128,7 +134,7 @@ final class PluginInstaller {
             let backup = try operation.install()
             return backup == nil
                 ? "Plug-in installed. Open Lightroom Classic: Huefletch connects by itself."
-                : "Plug-in updated; the previous copy was kept in Huefletch's backup folder."
+                : "Plug-in updated. The previous copy is in Backups."
         }
     }
 
@@ -184,6 +190,34 @@ final class PluginInstaller {
         isBusy = true
         defer { isBusy = false }
         await openLightroom(at: url)
+    }
+
+    func verifiedBackups() async throws -> [PluginBackup] {
+        guard let operation else { return [] }
+        return try await Task.detached(priority: .userInitiated) { try operation.backups() }.value
+    }
+
+    func restore(_ backup: PluginBackup) {
+        guard let operation, !isBusy, lightroomIsClosed() else { return }
+        perform("Restoring the plug-in…") {
+            try operation.restore(backup)
+            automaticUpdates = false
+            return "Restored \(backup.version). Automatic plug-in updates are off. Reopen Lightroom Classic to load this version."
+        }
+    }
+
+    var hasBackupFolder: Bool {
+        guard let operation else { return false }
+        return FileManager.default.fileExists(atPath: operation.backupDirectory.path)
+    }
+
+    func showBackups() {
+        guard let operation else { return }
+        if FileManager.default.fileExists(atPath: operation.backupDirectory.path) {
+            NSWorkspace.shared.open(operation.backupDirectory)
+        } else {
+            phase = .finished("Backups appear here after the first update or removal.")
+        }
     }
 
     func revealInFinder() {

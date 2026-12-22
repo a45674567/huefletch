@@ -31,3 +31,25 @@ ditto -x -k "$out/$archive" "$check/unpacked"
 verify_app "$check/unpacked/Huefletch.app"
 cmp "$app/Contents/MacOS/HuefletchApp" "$check/unpacked/Huefletch.app/Contents/MacOS/HuefletchApp"
 (cd "$out" && shasum -a 256 "$archive" > SHA256SUMS.txt && shasum -a 256 -c SHA256SUMS.txt)
+
+# Keep the ZIP for existing downloads and offer a Finder disk image as well.
+version="$(cat VERSION)"
+image="Huefletch-$version.dmg"
+test "$(plutil -extract HuefletchVersion raw "$app/Contents/Info.plist")" = "$version"
+test "$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")" = "${version%%-*}"
+diff -qr Lightroom/Huefletch.lrplugin "$app/Contents/Resources/Huefletch.lrplugin"
+mkdir -p "$check/disk" "$check/mounted"
+ditto "$app" "$check/disk/Huefletch.app"
+ln -s /Applications "$check/disk/Applications"
+hdiutil create -ov -fs HFS+ -format UDZO -volname "Huefletch $version" \
+    -srcfolder "$check/disk" "$out/$image"
+hdiutil verify "$out/$image"
+hdiutil attach -readonly -nobrowse -mountpoint "$check/mounted" "$out/$image"
+trap 'hdiutil detach "$check/mounted"' EXIT
+verify_app "$check/mounted/Huefletch.app"
+test "$(readlink "$check/mounted/Applications")" = /Applications
+cmp "$app/Contents/MacOS/HuefletchApp" "$check/mounted/Huefletch.app/Contents/MacOS/HuefletchApp"
+diff -qr Lightroom/Huefletch.lrplugin "$check/mounted/Huefletch.app/Contents/Resources/Huefletch.lrplugin"
+hdiutil detach "$check/mounted"
+trap - EXIT
+(cd "$out" && shasum -a 256 "$image" > "$image.sha256" && shasum -a 256 -c "$image.sha256")
