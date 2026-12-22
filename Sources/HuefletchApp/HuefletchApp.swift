@@ -34,6 +34,9 @@ struct HuefletchApp: App {
             CommandMenu("Lightroom") {
                 Button("Open Editing Panel") { FloatingPanels.shared.showBasic(store) }
                     .keyboardShortcut("b", modifiers: [.command, .option])
+                Button("Enter Precise Value…") { FloatingPanels.shared.editNumber(store) }
+                    .keyboardShortcut("e", modifiers: [.command, .option])
+                    .disabled(!store.basic.canRunTool || store.basic.readings.isEmpty)
                 Button("Open Studio") { store.studio.open(store) }
                     .keyboardShortcut("s", modifiers: [.command, .option])
                 Button(store.isKeyReferenceVisible ? "Hide Key Reference" : "Show Key Reference") {
@@ -479,7 +482,30 @@ final class CommandStore {
 
     @discardableResult
     func send(_ request: LightroomRequest) -> Int? {
-        if case .command(.showStudio, _) = request.kind { studio.open(self); return nil }
+        if case .command(let name, _) = request.kind {
+            switch name {
+            case .showStudio: studio.open(self); return nil
+            case .showEditingPanel: FloatingPanels.shared.showBasic(self); return nil
+            case .togglePanelLink:
+                if basic.active { basic.stop() }
+                else { FloatingPanels.shared.showBasic(self); linkBasic() }
+                return nil
+            case .editPanelValue:
+                if basic.canRunTool && !basic.readings.isEmpty { FloatingPanels.shared.editNumber(self) }
+                else { showNotice("Link a layout with sliders first.") }
+                return nil
+            case .nextPanelLayout, .previousPanelLayout:
+                layouts.cycle(by: name == .nextPanelLayout ? 1 : -1)
+                FloatingPanels.shared.showBasic(self)
+                return nil
+            default:
+                if basic.active, layouts.workspace == .develop, BasicCoordinator.comparisonViews.contains(name) {
+                    if basic.canRunTool { basic.compare(name) }
+                    else { showNotice("Wait for the linked edit to finish.") }
+                    return nil
+                }
+            }
+        }
         if basic.route(request.kind) { return nil }
         if basic.active {
             switch request.kind {

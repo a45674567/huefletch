@@ -325,12 +325,15 @@ end
 
 -- The linked Basic panel sends absolute slider positions. Recheck selection
 -- after SDK reads, immediately before committing a bounded host value.
-function Develop.setBasic(entry, target, validateTarget)
+function Develop.setBasic(entry, target, validateTarget, expected)
     local id = entry.id
     local current = LrDevelopController.getValue(id)
     local lo, hi = LrDevelopController.getRange(id)
     assert(isFinite(current) and isFinite(lo) and isFinite(hi) and lo < hi, "Slider unavailable")
     assert(isFinite(target) and target >= lo and target <= hi, "Outside slider range")
+    if expected~=nil then
+        assert(isFinite(expected) and math.abs(expected-current)<0.000001,"Value changed in Lightroom. Check the photo and relink.")
+    end
     local photo = assert(developPhoto())
     validateTarget()
     LrDevelopController.setValue(id, target)

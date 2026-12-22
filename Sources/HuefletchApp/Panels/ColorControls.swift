@@ -97,7 +97,8 @@ struct ColorControls: View {
             HStack(spacing: 6) {
                 Text(label).frame(width: 66, alignment: .leading)
                 if !grading { slider } else { Spacer(minLength: 0) }
-                Text(text).monospacedDigit().frame(width: 38, alignment: .trailing)
+                PrecisionButton(store: store, id: id, text: text, enabled: reading != nil)
+                    .frame(width: 38, alignment: .trailing)
                 Button { if current { model.reset(id) } } label: {
                     Image(systemName: "arrow.counterclockwise").frame(width: 22, height: 22)
                 }.buttonStyle(.plain).disabled(reading == nil).accessibilityLabel("Reset \(full)")

@@ -407,6 +407,11 @@ extension LightroomCommandName {
         case .toggleCA: "Toggle chromatic aberration correction"
         case .virtualCopy: "Create one virtual copy"
     // End generated
+        case .showEditingPanel: "Open Editing Panel"
+        case .togglePanelLink: "Link or unlink selection"
+        case .editPanelValue: "Enter precise value…"
+        case .nextPanelLayout: "Next editing layout"
+        case .previousPanelLayout: "Previous editing layout"
         case .studio, .showStudio: "Open Huefletch Studio"
         case .applyPreset: "Apply preset"
         case .copySettings: "Copy settings"
@@ -481,6 +486,7 @@ extension LightroomCommandName {
         case .toggleCA: "Develop"
         case .virtualCopy: "Photos"
     // End generated
+        case .showEditingPanel, .togglePanelLink, .editPanelValue, .nextPanelLayout, .previousPanelLayout: "Develop"
         case .studio, .showStudio: "Develop"
         case .applyPreset: "Presets"
         }

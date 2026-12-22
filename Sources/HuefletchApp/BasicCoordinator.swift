@@ -26,12 +26,15 @@ final class BasicCoordinator {
         let action: String
         var value: Double
         var wheel = false
+        var previous: Double?
     }
     private enum ToolAction {
+        case compare(LightroomCommandName)
         case preset(String), amount(String, Double, Double), frame(String, Double, Double)
 
         var fields: [String: Any] {
             switch self {
+            case .compare(let name): return ["command": name.rawValue]
             case .preset(let id): return ["action": "apply", "preset": id]
             case .amount(let id, let previous, let value):
                 return ["action": "amount", "preset": id, "previous": previous, "value": value, "confirmed": true]
@@ -49,6 +52,25 @@ final class BasicCoordinator {
     private(set) var active = false
     private(set) var syncing = false
     private var loaded = false
+    private(set) var revision = UUID()
+    static let comparisonViews: [LightroomCommandName] = [.viewDevelopBefore, .viewDevelopLoupe,
+        .viewDevelopBeforeAfterHoriz, .viewDevelopBeforeAfterVert]
+
+    func compare(_ view: LightroomCommandName) {
+        guard workspace == .develop, Self.comparisonViews.contains(view) else { return }
+        perform(.compare(view))
+    }
+
+    /// Reject a stale draft both here and at the SDK write.
+    @discardableResult
+    func submit(_ id: String, value: Double, original: Reading, revision: UUID) -> Bool {
+        guard canRunTool, revision == self.revision, readings[id] == original,
+              value.isFinite, value != original.value,
+              (original.minimum...original.maximum).contains(value) else { return false }
+        toolBusy = true
+        enqueue(Operation(id: id, action: "exact", value: value, previous: original.value))
+        return active
+    }
     private(set) var appliedPreset: String?
     private(set) var amount: Reading?
     private(set) var toolBusy = false
@@ -118,6 +140,7 @@ final class BasicCoordinator {
         targets.removeAll()
         readings.removeAll()
         active = false
+        revision = UUID()
         loaded = false
         waitingTool = nil
         toolBusy = false
@@ -145,6 +168,7 @@ final class BasicCoordinator {
             return
         }
         parameters = layout.parameters
+        revision = UUID()
         readings.removeAll()
         targets.removeAll()
         loaded = false
@@ -260,7 +284,8 @@ final class BasicCoordinator {
                 payload["controls"] = parameters
             }
             if case .tool(let action) = request {
-                payload["op"] = "panelTool"
+                if case .compare = action { payload["op"] = "panelView" }
+                else { payload["op"] = "panelTool" }
                 payload.merge(action.fields) { _, new in new }
             }
             if case .edit(let op) = request {
@@ -268,6 +293,7 @@ final class BasicCoordinator {
                 payload["choice"] = op.id
                 payload["action"] = op.action
                 payload["value"] = op.value
+                if let previous = op.previous { payload["previous"] = previous }
             }
         }
         guard let bytes = try? JSONSerialization.data(withJSONObject: payload),
@@ -291,7 +317,7 @@ final class BasicCoordinator {
         let text = ack.message ?? ""
         guard ack.accepted else {
             if text.contains("Unknown control") || text.contains("Slider outside workspace") || text.contains("Unknown operation") {
-                stop("Install the Preview 13 plug-in and restart Lightroom.")
+                stop("Install the Preview 14 plug-in and restart Lightroom.")
             } else if text.contains("Reconnect Studio") {
                 stop("Link expired or selection changed. Relink to edit.")
             } else {
@@ -339,6 +365,8 @@ final class BasicCoordinator {
             status = "Linked to selection"
         case .tool(let action):
             switch action {
+            case .compare(let view) where text == "HFView/" + view.rawValue:
+                break
             case .preset(let key) where text == "HFPreset/" + key:
                 appliedPreset = key
                 amount = nil

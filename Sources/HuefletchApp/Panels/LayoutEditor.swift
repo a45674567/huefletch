@@ -81,8 +81,8 @@ struct LayoutEditor: View {
                     if id != draft.rows.first { Divider() }
                     HStack(spacing: 14) {
                         Text(PanelWorkspace.label(id))
-                        if PanelLayout.groups.contains(id) {
-                            Text("3 controls").font(.caption).foregroundStyle(.secondary)
+                        if PanelLayout.cost(id) > 1 {
+                            Text("\(PanelLayout.cost(id)) controls").font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer()
                         Button { draft.move(id, by: -1) } label: { Image(systemName: "chevron.up") }

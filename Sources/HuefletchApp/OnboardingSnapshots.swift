@@ -79,6 +79,19 @@ enum OnboardingSnapshots {
                                 name: "\(name)-\(suffix)", to: directory, scheme: scheme)
                     }
                 }
+                if let curve = store.layouts.choices(for: .develop).first(where: { $0.rows == ["@Curve"] }) {
+                    var data = [String: BasicCoordinator.Reading]()
+                    for (id, value) in zip(curve.parameters, [-24.0, -53.0, 42.0, 19.0]) {
+                        data[id] = .init(value: value, minimum: -100, maximum: 100)
+                    }
+                    capture(BasicPanel(store: store, preview: data, sample: curve), width: 334,
+                            name: "curve-\(suffix)", to: directory, scheme: scheme)
+                }
+                let precision = PrecisionDraft(id: "Exposure", controls: BasicCoordinator.controls,
+                                               reading: .init(value: 0.25, minimum: -5, maximum: 5), revision: UUID())
+                precision.text = "0.35"
+                capture(PrecisionEditor(store: store, draft: precision, sample: true, close: {}), width: 396,
+                        name: "precision-\(suffix)", to: directory, scheme: scheme)
                 let library = store.layouts.selected(for: .library)
                 capture(BasicPanel(store: store, preview: [:], sample: library), width: 334,
                         name: "culling-\(suffix)", to: directory, scheme: scheme)

@@ -85,6 +85,8 @@ public enum LightroomCommandName: String, Codable, Sendable, Hashable, CaseItera
     case toggleCA
     case virtualCopy
     // End generated
+    // Local command keys. CommandStore handles these before bridge dispatch.
+    case showEditingPanel, togglePanelLink, editPanelValue, nextPanelLayout, previousPanelLayout
     case studio, showStudio, applyPreset, copySettings, pasteSettings
 
     public static let colorLabels: Set<String> = ["red", "yellow", "green", "blue", "purple", "none"]

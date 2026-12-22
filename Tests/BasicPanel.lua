@@ -230,6 +230,52 @@ assert(linkTool("Crop","compose"))
 tool="loupe"
 assert(not frame("Zoom",0,5))
 print("Preset application, Amount checks, crop scale, pan, centering and tool changes passed")
+-- View operations never edit settings, and they retain the same guarded link.
+local shown={}
+sdk.LrApplicationView.showView=function(name) shown[#shown+1]=name end
+local function compare(name)
+    seq=seq+1
+    return Studio.run(Json.encode({op="panelView",ticket=ticket,seq=seq,command=name}))
+end
+local curve={"ParametricShadows","ParametricDarks","ParametricLights","ParametricHighlights"}
+for _,id in ipairs(curve) do values[id]=0 end
+local start=writes
+assert(panel("Develop",curve))
+for _,command in ipairs({"viewDevelopBefore","viewDevelopLoupe","viewDevelopBeforeAfterHoriz","viewDevelopBeforeAfterVert"}) do
+    local accepted,reply=compare(command)
+    assert(accepted and reply=="HFView/"..command)
+end
+assert(table.concat(shown,",")=="develop_before,develop_loupe,develop_before_after_horiz,develop_before_after_vert")
+assert(writes==start)
+local function exact(id,previous,value)
+    seq=seq+1
+    return Studio.run(Json.encode({op="edit",action="exact",choice=id,ticket=ticket,seq=seq,previous=previous,value=value}))
+end
+for i,id in ipairs(curve) do
+    assert(exact(id,0,10*i))
+    assert(read()[id].value==10*i)
+end
+assert(writes==start+4)
+assert(not compare("resetAll"))
+assert(panel("Develop",curve))
+assert(not exact(curve[1],0,20))
+assert(panel("Develop",curve))
+assert(not exact(curve[2],20,101))
+assert(panel("Develop",curve))
+assert(not exact("Exposure",values.Exposure,0))
+assert(panel("Develop",curve))
+assert(not exact(curve[1],nil,10))
+assert(panel("Develop",curve))
+photo={localIdentifier=6}
+assert(not exact(curve[1],10,20))
+assert(panel("Develop",curve))
+tool="crop"
+assert(not compare("viewDevelopBefore"))
+assert(panel("Crop",{"straightenAngle"}))
+assert(not compare("viewDevelopLoupe"))
+tool="loupe"
+assert(writes==start+4 and #shown==4)
+print("Four comparison views, guarded curve writes and stale numeric drafts passed")
 local rating=Json.encode({op="panelAction",workspace="Library",command="rating",argument="4"})
 assert(not Studio.run(rating) and stars==0)
 module="library"

@@ -19,7 +19,7 @@ enum PanelWorkspace: String, CaseIterable, Codable {
     var options: [String] {
         let tone = ["Exposure","Contrast","Highlights","Shadows","Whites","Blacks","Texture","Clarity","Dehaze","Saturation"]
         switch self {
-        case .develop: return ["@Presets", "@Mixer", "@Grade", "ColorGradeBlending", "SplitToningBalance"] + tone + ["Vibrance","Tint","ParametricHighlights","ParametricLights","ParametricDarks","ParametricShadows"]
+        case .develop: return ["@Curve", "@Presets", "@Mixer", "@Grade", "ColorGradeBlending", "SplitToningBalance"] + tone + ["Vibrance","Tint","ParametricHighlights","ParametricLights","ParametricDarks","ParametricShadows"]
         case .masking: return tone.map { "local_" + $0 }
         case .crop: return ["@Composition","straightenAngle","@Ratios","@Framing"] + tone
         case .library: return ["@Navigation","@Flags","@Rating","@Labels","@Views"]
@@ -38,6 +38,7 @@ enum PanelWorkspace: String, CaseIterable, Codable {
     }
 
     static func label(_ id: String) -> String {
+        if id == "@Curve" { return "Tone Curve" }
         if id == "@Mixer" { return "Color Mixer" }
         if id == "@Grade" { return "Color Grading" }
         if id.hasPrefix("@") { return String(id.dropFirst()) }
@@ -59,6 +60,7 @@ struct PanelLayout: Codable, Identifiable, Equatable {
 
     var parameters: [String] {
         rows.flatMap { id -> [String] in
+            if id == "@Curve" { return ToneRegion.allCases.map(\.parameter) }
             if id == "@Mixer" { return mixer.controls }
             if id == "@Grade" { return grade.controls }
             return id.hasPrefix("@") ? [] : [id]
@@ -66,7 +68,8 @@ struct PanelLayout: Codable, Identifiable, Equatable {
     }
 
     static let groups: Set<String> = ["@Mixer", "@Grade", "@Presets", "@Composition"]
-    var slots: Int { rows.count + rows.filter { Self.groups.contains($0) }.count * 2 }
+    static func cost(_ id: String) -> Int { id == "@Curve" ? 4 : (groups.contains(id) ? 3 : 1) }
+    var slots: Int { rows.reduce(0) { $0 + Self.cost($1) } }
     var panelTool: String? {
         if rows.contains("@Presets") { return "preset" }
         if rows.contains("@Composition") { return "compose" }
@@ -77,14 +80,15 @@ struct PanelLayout: Codable, Identifiable, Equatable {
     func canAdd(_ id: String) -> Bool {
         var proposed = self
         proposed.rows.append(id)
-        return proposed.slots <= 6 && workspace.options.contains(id) && !rows.contains(id)
+        return proposed.slots <= 6 && workspace.options.contains(id) && !rows.contains(id) &&
+            Set(proposed.parameters).count == proposed.parameters.count
     }
 
     var valid: Bool {
         let controls = Set(rows)
         return !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && name.count <= 32 &&
             !name.contains(where: \.isNewline) && (1...6).contains(slots) &&
-            rows.count == controls.count && controls.isSubset(of: workspace.options) &&
+            Set(parameters).count == parameters.count && rows.count == controls.count && controls.isSubset(of: workspace.options) &&
             detached.isSubset(of: controls)
     }
 
@@ -110,14 +114,25 @@ final class PanelLayouts {
         var pinned: PanelWorkspace?
         var colorInstalled: Bool?
         var toolsInstalled: Bool?
+        var curveInstalled: Bool?
+
+        mutating func installCurve() {
+            guard curveInstalled != true else { return }
+            curveInstalled = true
+            install([PanelLayout(name: "Tone Curve", workspace: .develop, rows: ["@Curve"])])
+        }
 
         mutating func installTools() {
             guard toolsInstalled != true else { return }
             toolsInstalled = true
-            for template in [
+            install([
                 PanelLayout(name: "Presets", workspace: .develop, rows: ["@Presets", "Exposure", "Contrast"]),
                 PanelLayout(name: "Composition", workspace: .crop, rows: ["@Composition", "straightenAngle", "@Ratios", "@Framing"])
-            ] where layouts.count < 40 {
+            ])
+        }
+
+        private mutating func install(_ templates: [PanelLayout]) {
+            for template in templates where layouts.count < 40 {
                 var layout = template
                 var suffix = 2
                 while layouts.contains(where: { $0.workspace == layout.workspace &&
@@ -178,6 +193,7 @@ final class PanelLayouts {
         }
         state.installColor()
         state.installTools()
+        state.installCurve()
     }
 
     var follows: Bool { state.pinned == nil }
@@ -200,6 +216,12 @@ final class PanelLayouts {
         let old = current
         state.pinned = space
         persist(reset: current.id != old.id)
+    }
+
+    func cycle(by offset: Int) {
+        let choices = choices(for: workspace)
+        guard choices.count > 1, let i = choices.firstIndex(where: { $0.id == current.id }) else { return }
+        select(choices[(i + offset.signum() + choices.count) % choices.count].id)
     }
 
     func select(_ id: UUID) {

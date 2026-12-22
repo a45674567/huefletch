@@ -141,6 +141,7 @@ final class FloatingPanels {
     private var basic: PanelHost?
     private var detached = [String: PanelHost]()
     private var editor: NSWindow?
+    private var precision: PrecisionWindow?
     private var focusObserver: MainObservation?
     private var palette: PanelHost?
     private var keyReference: PanelHost?
@@ -165,6 +166,37 @@ final class FloatingPanels {
         for host in detached.values { host.rebuild() }
         palette?.rebuild()
         keyReference?.rebuild()
+    }
+
+    func editNumber(_ owner: CommandStore, parameter: String? = nil) {
+        let session = owner.basic
+        let controls = owner.layouts.current.parameters
+        guard session.canRunTool, let id = parameter ?? controls.first, controls.contains(id),
+              let reading = session.readings[id] else { return }
+        if let precision, precision.isVisible, precision.draft?.revision == session.revision {
+            NSApp.activate()
+            precision.makeKeyAndOrderFront(nil)
+            precision.draft?.select(id, in: session)
+            return
+        }
+        precision?.close()
+        let window = PrecisionWindow(contentRect: .zero, styleMask: [.titled, .closable],
+                                     backing: .buffered, defer: false)
+        precision = window
+        window.title = "Enter Precise Value"
+        window.isReleasedWhenClosed = false
+        window.level = .floating
+        let draft = PrecisionDraft(id: id, controls: controls, reading: reading, revision: session.revision)
+        window.draft = draft
+        window.owner = owner
+        let host = NSHostingView(rootView: PrecisionEditor(store: owner, draft: draft, sample: false) {
+            [weak window] in window?.close()
+        })
+        window.contentView = host
+        window.setContentSize(host.fittingSize)
+        window.center()
+        NSApp.activate()
+        window.makeKeyAndOrderFront(nil)
     }
 
     func editLayouts(_ owner: CommandStore) {
@@ -231,6 +263,7 @@ final class FloatingPanels {
     }
 
     func closeBasic() {
+        precision?.close()
         store?.basic.stop()
         basic?.hide()
         for host in detached.values { host.hide() }

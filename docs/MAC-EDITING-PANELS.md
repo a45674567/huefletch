@@ -1,9 +1,9 @@
-# Huefletch for Mac · Preview 13
+# Huefletch for Mac · Preview 14
 
 ## Install and connect
 
 1. Quit Lightroom Classic and any running copies of Huefletch. Unzip the universal app and move it to Applications. Preview builds use an ad hoc signature and have no Apple notarization. Keep macOS security protections enabled.
-2. Open Huefletch. In General, install or reinstall the bundled Lightroom plug-in while Classic is closed. Restart Classic and check that Plug-in Manager reports Huefletch 0.10.0-preview.13. The Mac app's short version is 0.10.0.
+2. Open Huefletch. In General, install or reinstall the bundled Lightroom plug-in while Classic is closed. Restart Classic and check that Plug-in Manager reports Huefletch 0.10.0-preview.14. The Mac app's short version is 0.10.0.
 3. Use a disposable catalog with one selected photo and Auto Sync off. For global Dial Keys, enable Shortcuts and grant macOS Accessibility access. The slider controls work independently of the global keyboard monitor.
 4. Choose Lightroom → Open Editing Panel from Huefletch or press Option-Command-B while Huefletch is active. You can also use the menu bar icon or Floating panels.
 
@@ -14,6 +14,18 @@
 - In Crop, use the ratio buttons or link the angle slider. The plug-in restricts ratios for rotated crops. In Remove, choose a mode and finish the operation on Lightroom's canvas. Removal features depend on host support.
 - In Library, flag, rate and navigate the current selection. These buttons operate directly in Lightroom. Check your selection before using them.
 - The pin keeps the current workspace visible. Incompatible controls are disabled until Lightroom returns to that workspace. Unpin to resume following the current tool.
+
+## Tone Curve and comparison
+
+In Develop, choose **Tone Curve** and link one photo. Drag up or down inside a region or use the sliders for Shadows, Darks, Lights and Highlights. The region under the start of a drag stays active. Click a reset arrow to reset just that region. The graph illustrates the four parametric values. Use Lightroom to judge the image and to edit individual RGB points or region boundaries. The curve takes four control slots and can be detached or added to a custom Develop layout. Remove individual Curve sliders before adding the group.
+
+On any linked Develop layout, **Before**, **After** and the two split buttons switch [Lightroom’s native view](https://archive.stecman.co.nz/files/docs/lightroom-sdk/API-Reference/modules/LrApplicationView.html). After returns to the edited loupe view. Before uses the comparison state stored by Lightroom. These controls neither undo edits nor save a snapshot at link time.
+
+## Precise values and keyboard control
+
+Click a numeric readout on a linked slider, color axis or curve region. You can also press **Option-Command-E** with Huefletch active. A separate window takes focus for typing. Enter a number within the displayed range. Up and Down nudge the draft using your configured steps. Hold Shift for the alternate step. Command-[ and Command-] move to the previous or next control when the draft is unchanged. Revert discards the draft. Return applies the value once. Escape cancels. The plug-in checks the original value and photo link before writing. If either changes, reopen the editor. Lightroom can round a value to the nearest supported increment.
+
+In Develop → Commands you can assign **Open Editing Panel**, **Link or unlink selection**, **Enter precise value**, **Next editing layout** and **Previous editing layout**. These Mac actions have no default global bindings. The two layout commands cycle within the current workspace and clear the old link. Existing Before and After view commands use the guarded link when a Develop panel is active. Global Command Keys require Shortcuts and macOS Accessibility permission. Typing in the value window uses local controls.
 
 ## Presets and favorites
 

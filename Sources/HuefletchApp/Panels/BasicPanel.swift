@@ -41,6 +41,10 @@ struct BasicPanel: View {
                         Button("Dock All (\(layout.detached.count))") { store.layouts.dockAll() }
                             .buttonStyle(.link).controlSize(.small)
                     }
+                    if layout.workspace == .develop && layout.needsLink {
+                        Divider()
+                        ComparisonBar(store: store, sample: preview != nil)
+                    }
                     if !layout.parameters.isEmpty {
                         Divider()
                         Label("Scroll on a slider · Shift for alternate steps", systemImage: "computermouse")
@@ -136,7 +140,8 @@ struct BasicPanel: View {
                 }
                 Spacer()
                 if slider {
-                    Text(shown).monospacedDigit().foregroundStyle(.secondary)
+                    PrecisionButton(store: store, id: id, text: shown,
+                                    enabled: reading != nil && matches && (session.canRunTool || preview != nil))
                     Button { if layoutID == store.layouts.current.id { session.reset(id) } } label: {
                         Image(systemName: "arrow.counterclockwise").frame(width: 22, height: 22)
                     }
@@ -149,7 +154,10 @@ struct BasicPanel: View {
                     }.buttonStyle(.plain).help("Detach \(title)").accessibilityLabel("Detach \(title)")
                 }
             }
-            if id == "@Presets" {
+            if id == "@Curve" {
+                CurvePanel(store: store, layoutID: layoutID, readings: preview ?? session.readings,
+                           matches: matches, sample: preview != nil)
+            } else if id == "@Presets" {
                 PresetPanel(store: store, layoutID: layoutID, matches: matches, sample: preview != nil)
             } else if id == "@Composition" {
                 CompositionPanel(store: store, layoutID: layoutID, matches: matches, sample: preview != nil)

@@ -116,6 +116,7 @@ local function arm(r)
         if group=="Panel" then
             assert(r.panelTool==nil or (r.panelTool=="preset" and r.workspace=="Develop")
                 or (r.panelTool=="compose" and r.workspace=="Crop"),"Tool outside workspace")
+            s.workspace=r.workspace
             s.panelTool=r.panelTool
             s.controls=panelControls(s,r)
             s.mask=activeMask(s.tool)
@@ -255,6 +256,18 @@ local function amountReading(s)
     if ok then return result end
 end
 
+-- The view switch retains the original ticket and never renews it.
+local comparisons={viewDevelopLoupe=true,viewDevelopBefore=true,
+    viewDevelopBeforeAfterHoriz=true,viewDevelopBeforeAfterVert=true}
+local function compareView(s,r)
+    assert(s.workspace=="Develop" and comparisons[r.command],"Invalid Develop view")
+    local spec=require("StudioActions")[r.command]
+    assert(spec and spec[1]=="view" and View.showView,"Comparison unavailable")
+    guard(s)
+    View.showView(spec[2])
+    return "HFView/"..r.command
+end
+
 local function panelTool(s,r)
     if s.panelTool=="preset" then
         assert(type(r.preset)=="string" and #r.preset<=64 and r.preset:match("^[%w%-]+$"),"Invalid preset")
@@ -310,7 +323,10 @@ local function basicEdit(s,r)
     local entry=assert(Catalog.get("develop",r.choice))
     local function validate() guard(s) end
     local ok,message,details
-    if r.action=="set" then
+    if r.action=="exact" then
+        assert(s.group=="Panel" and Json.isFinite(r.previous),"Missing original value")
+        ok,message,details=Develop.setBasic(entry,r.value,validate,r.previous)
+    elseif r.action=="set" then
         ok,message,details=Develop.setBasic(entry,r.value,validate)
     elseif r.action=="step" then
         ok,message,details=Develop.adjust(entry,bounded(r.value,entry.maxDelta),validate)
@@ -502,6 +518,7 @@ function Studio.run(text)
         if r.op=="read" and (s.group=="Basic" or s.group=="Panel") then
             return basicSnapshot(s)
         end
+        if r.op=="panelView" and s.group=="Panel" then return compareView(s,r) end
         if r.op=="panelTool" and s.group=="Panel" then
             local result=panelTool(s,r)
             s.expiry=Date.currentTime()+60
