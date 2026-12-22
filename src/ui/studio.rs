@@ -686,7 +686,7 @@ impl App {
             ui.strong("Studio library");
             let b = &self.studio.book;
             ui.label(format!(
-                "{} recipes    ·    {} preset pins    ·    {} local shortcuts",
+                "Recipes  {}    ·    Preset pins  {}    ·    Local shortcuts  {}",
                 b.recipes.len(),
                 b.pins.len(),
                 b.shortcuts.len()

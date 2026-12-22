@@ -105,7 +105,9 @@ impl Port {
         let mut bytes = Vec::new();
         // Never partially apply an old or overflowing batch.
         for (at, packet) in self.rx.try_iter().take(33) {
-            if at < cutoff {
+            // A packet with the same clock tick as a focus change cannot
+            // be proven to belong to the new target. Fail closed.
+            if at <= cutoff {
                 continue;
             }
             if at.elapsed() > Duration::from_millis(150) || bytes.len() >= 32 {
@@ -331,34 +333,37 @@ mod tests {
             opened: false,
         });
         c.session = Session::new(Mapping::from_profile(&p), true);
-        let send = |v| tx.send((Instant::now(), [176, 16, v])).unwrap();
+        // Do not rely on the host clock advancing between calls.
+        let send = |v, at| tx.send((at, [176, 16, v])).unwrap();
+        let after = |c: &Controller| c.cutoff + Duration::from_millis(1);
         status_tx.send(Ok(())).unwrap();
-        send(1);
+        send(1, Instant::now());
         assert!(c.poll(&p, false).is_empty());
         assert_eq!(c.session.directions(), [false, false]);
-        send(1);
-        send(127);
+        send(1, after(&c));
+        send(127, after(&c));
         assert!(c.poll(&p, false).is_empty());
         assert!(c.session.enable());
-        send(1);
+        send(1, Instant::now());
         assert!(c.poll(&p, true).is_empty());
-        send(1);
+        send(127, c.cutoff);
+        send(1, after(&c));
         assert_eq!(c.poll(&p, true), [Move::Turn(1)]);
-        send(1);
+        send(1, Instant::now());
         assert!(c.poll(&p, false).is_empty());
         assert!(!c.allowed());
-        send(127);
+        send(127, Instant::now());
         assert!(c.poll(&p, true).is_empty());
-        send(1);
+        send(1, Instant::now());
         overflow.store(true, Ordering::Release);
         assert!(c.poll(&p, true).is_empty());
         assert!(!c.session.live());
-        send(1);
-        send(127);
+        send(1, after(&c));
+        send(127, after(&c));
         c.poll(&p, false);
         assert!(c.session.enable());
         c.poll(&p, true);
-        send(1);
+        send(1, Instant::now());
         drop(status_tx);
         assert!(c.poll(&p, true).is_empty());
         assert!(!c.active());
