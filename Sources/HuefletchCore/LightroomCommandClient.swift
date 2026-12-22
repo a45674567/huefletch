@@ -92,23 +92,36 @@ public final class LightroomCommandClient: @unchecked Sendable {
         reconnect()
     }
 
-    /// Replaces both connections (the manual "Reconnect" button).
+    /// Publish both halves under one lock so a new channel can't report
+    /// ready alongside a channel that is about to be replaced.
     public func reconnect() {
-        for channel in Channel.allCases {
-            connect(channel)
-        }
+        lock.lock()
+        guard !isStopped else { lock.unlock(); return }
+        let command = replaceLocked(.command)
+        let response = replaceLocked(.response)
+        lock.unlock()
+        command.previous?.cancel()
+        response.previous?.cancel()
+        watchForClose(command.current)
+        receiveResponse(on: response.current)
     }
 
-    /// Replaces one channel only, so a healthy channel is never torn down
-    /// because the other one is still waiting for Lightroom.
-    /// - Parameter generation: for a retry, the generation it was scheduled
-    ///   for; a channel replaced since (Reconnect) is left alone.
-    private func connect(_ channel: Channel, onlyIfGeneration generation: Int? = nil) {
+    private func connect(_ channel: Channel, onlyIfGeneration generation: Int) {
         lock.lock()
-        guard !isStopped, generation.map({ $0 == generations[channel, default: 0] }) ?? true else {
+        guard !isStopped, generation == generations[channel], retryScheduled.contains(channel) else {
             lock.unlock()
             return
         }
+        let replacement = replaceLocked(channel)
+        lock.unlock()
+        replacement.previous?.cancel()
+        switch channel {
+        case .command: watchForClose(replacement.current)
+        case .response: receiveResponse(on: replacement.current)
+        }
+    }
+
+    private func replaceLocked(_ channel: Channel) -> (current: NWConnection, previous: NWConnection?) {
         let port = channel == .command ? commandPort : responsePort
         let connection = NWConnection(host: "127.0.0.1", port: port, using: .tcp)
         let previous: NWConnection?
@@ -132,12 +145,7 @@ public final class LightroomCommandClient: @unchecked Sendable {
             self?.handleState(state, for: channel, connection: connection)
         }
         connection.start(queue: network)
-        lock.unlock()
-        previous?.cancel()
-        switch channel {
-        case .command: watchForClose(connection)
-        case .response: receiveResponse(on: connection)
-        }
+        return (connection, previous)
     }
 
     /// Once `stop()` returns, nothing queued before it is delivered, and nothing new is queued.
@@ -211,11 +219,15 @@ public final class LightroomCommandClient: @unchecked Sendable {
 
         switch state {
         case .ready:
+            // Network.framework can recover from .waiting without a new
+            // connection. Retire that wait's retry, including its generation.
+            if retryScheduled.remove(channel) != nil { generations[channel, default: 0] += 1 }
+            let wasReady = commandIsReady && responseIsReady
             switch channel {
             case .command: commandIsReady = true
             case .response: responseIsReady = true
             }
-            if commandIsReady && responseIsReady {
+            if !wasReady && commandIsReady && responseIsReady {
                 retryDelay = initialRetryDelay
                 deliverLocked(.state(.ready), from: connection, channel)
             }

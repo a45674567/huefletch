@@ -49,6 +49,11 @@ jobs:
           xcrun --sdk macosx --show-sdk-version
       - name: Test Swift core, keyboard controls and Lightroom bridge
         run: swift test -Xswiftc -enable-actor-data-race-checks
+      - name: Repeat reconnect checks with the compiled test bundle
+        run: |
+          for attempt in 1 2 3; do
+            swift test --skip-build --filter 'aReconnectDuringARetryKeepsTheNewConnection|replacingAReadyPairEmitsOneReadyPerReconnect'
+          done
       - name: Build the SwiftUI app with keyboard monitoring
         env:
           HUEFLETCH_SIGN_IDENTITY: '-'

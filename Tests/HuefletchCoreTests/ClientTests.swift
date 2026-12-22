@@ -184,9 +184,10 @@ struct ClientTests {
     @Test(.timeLimit(.minutes(1)))
     func retryingOneChannelKeepsTheHealthyChannelOpen() async throws {
         let connections = ConnectionCounter()
+        defer { connections.cancelAll() }
         let commandListener = try NWListener(using: loopbackParameters(), on: .any)
         commandListener.newConnectionHandler = { connection in
-            connections.increment()
+            connections.retainConnection(connection)
             connection.start(queue: .global(qos: .userInitiated))
         }
         let commandPort = try await startListener(commandListener)
@@ -265,9 +266,10 @@ extension ClientTests {
 
         // The plug-in starts listening and the user presses Reconnect before the retry is due.
         let connections = ConnectionCounter()
+        defer { connections.cancelAll() }
         let responseListener = try NWListener(using: loopbackParameters(), on: NWEndpoint.Port(rawValue: responsePort)!)
         responseListener.newConnectionHandler = { connection in
-            connections.increment()
+            connections.retainConnection(connection)
             connection.start(queue: .global(qos: .userInitiated))
         }
         _ = try await startListener(responseListener)
@@ -279,7 +281,30 @@ extension ClientTests {
         // The retry for the failed attempt comes due and must leave the new connection alone.
         try await Task.sleep(for: .milliseconds(2_500))
         #expect(connections.value == 1)
-        #expect(log.count == statesWhenReady)
+        #expect(log.count == statesWhenReady, "Observed states: \(log.all)")
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func replacingAReadyPairEmitsOneReadyPerReconnect() async throws {
+        let receiver = try LoopbackReceiver()
+        let sender = try LoopbackResponseSender()
+        let port = try await receiver.start()
+        defer { receiver.stop() }
+        let responsePort = try await sender.start()
+        defer { sender.stop() }
+        let log = StateLog()
+        let client = LightroomCommandClient(port: port, responsePort: responsePort, token: testToken,
+                                            onState: { log.append($0) })
+        defer { client.stop() }
+        client.start()
+        try await log.waitFor { $0 == .ready }
+        for i in 2...11 {
+            client.reconnect()
+            try await log.waitFor(count: i)
+            #expect(log.all == Array(repeating: .ready, count: i))
+        }
+        try await Task.sleep(for: .milliseconds(150))
+        #expect(log.count == 11)
     }
 
     @Test(.timeLimit(.minutes(1)))
@@ -322,7 +347,7 @@ private final class StateLog: @unchecked Sendable {
         return states.count
     }
 
-    private var all: [LightroomCommandClient.State] {
+    fileprivate var all: [LightroomCommandClient.State] {
         lock.lock()
         defer { lock.unlock() }
         return states
@@ -516,18 +541,27 @@ private final class LoopbackResponseSender: @unchecked Sendable {
 
 private final class ConnectionCounter: @unchecked Sendable {
     private let lock = NSLock()
-    private var count = 0
+    // Keep the test peer alive for the entire observation interval.
+    private var peers: [NWConnection] = []
 
-    func increment() {
+    func retainConnection(_ peer: NWConnection) {
         lock.lock()
-        count += 1
+        peers.append(peer)
         lock.unlock()
+    }
+
+    func cancelAll() {
+        lock.lock()
+        let active = peers
+        peers.removeAll()
+        lock.unlock()
+        for peer in active { peer.cancel() }
     }
 
     var value: Int {
         lock.lock()
         defer { lock.unlock() }
-        return count
+        return peers.count
     }
 }
 
