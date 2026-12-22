@@ -8,9 +8,10 @@ Lightroom Classic loads Lua SDK plug-ins. The Rust executable includes the proto
 
 1. Open the extracted executable or move Huefletch Rust.app to Applications. The Mac build is ad hoc signed and has no Apple notarization. Windows builds are unsigned. Keep operating system security protections enabled.
 2. All sessions start in local practice. Select Light. Hold Q and scroll in the focused panel to change Exposure. Use Up and Down to select a slider and Left and Right to adjust it. Shift switches step size. Click a numeric value for precision edits.
-3. Choose Keyboard and select a slider before assigning a key. Occupied keys move to the new slider. Use Save profile to persist changes.
-4. XMP presets exports selected local settings. Enable a checkbox to include a zero value. Import the resulting XMP with Lightroom's Import Presets command. Live edits and practice values stay separate.
-5. In Settings you can load and save Rust JSON profiles. Profiles and exports live under the Huefletch data directory shown there. The Rust edition leaves legacy profiles alone. The --safe-mode argument starts with default settings in memory.
+3. From a Develop panel, select **Edit layout** to build a custom group of one to six sliders. Press Space for the workspace quick menu. Click an action or press its number. Escape cancels.
+4. Choose Keyboard and select a slider before assigning a key. Occupied keys move to the new slider. Tune trackpad travel under Keyboard. Enable Paired wheel events only when a single notch consistently produces two steps, as with some X11 drivers. Use Save profile to persist changes.
+5. XMP presets exports selected local settings. Enable a checkbox to include a zero value. Import the resulting XMP with Lightroom's Import Presets command. Live edits and practice values stay separate.
+6. In Settings you can load and save Rust JSON profiles. Profiles and exports live under the Huefletch data directory shown there. The Rust edition leaves legacy profiles alone. The --safe-mode argument starts with default settings in memory.
 
 ## Connect to Classic
 
@@ -35,6 +36,6 @@ The last test requires lua5.1 or an interpreter path in HUEFLETCH_LUA. It exerci
 
 This alpha covers Light, Presence, Portrait, Landscape, Curve, Mixer, Grading, Presets, Mask, Mask detail, Crop, Remove and Library, with local XMP export and explicit bridge connections. Some host commands need newer Classic SDKs. Preset application changes the linked photo. Verify results in the History panel.
 
-Remaining work includes full legacy keymap migration, system-wide hold-and-scroll gestures, custom and detached panels, radial menus, all Studio actions and filters, MIDI button learning, restore UI, automatic updates, platform accessibility checks, production signing and testing in real Classic sessions. The alpha uses a shared Rust interface. Native legacy settings and themes remain in the original editions.
+Remaining work includes full legacy keymap migration, system-wide hold-and-scroll gestures, multiple custom and detached panels, configurable radial menus, all Studio actions and filters, MIDI button learning, restore UI, automatic updates, platform accessibility checks, production signing and testing in real Classic sessions. The alpha uses a shared Rust interface. Native legacy settings and themes remain in the original editions.
 
 Based on Huefletch Classic and Lumerist. Distributed under GPLv3. The bundled Inter font uses the SIL Open Font License.

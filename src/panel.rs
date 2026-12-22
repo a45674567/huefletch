@@ -68,7 +68,7 @@ enum Kind {
     Context,
     Arm,
     Read,
-    Edit(String),
+    Edit(String, Option<f64>),
     Action,
     Presets,
     Tool,
@@ -214,6 +214,12 @@ impl Panel {
     pub fn read(&mut self) {
         self.next(Kind::Read, json!({"op":"read"}))
     }
+    pub fn pending_edit(&self, key: &str) -> Option<f64> {
+        match &self.pending.as_ref()?.kind {
+            Kind::Edit(id, value) if id == key => *value,
+            _ => None,
+        }
+    }
     pub fn edit(&mut self, key: &str, target: Option<f64>) {
         if !self.linked() || !self.controls.iter().any(|s| s == key) {
             return;
@@ -230,7 +236,7 @@ impl Panel {
             msg["value"] = json!(value);
             msg["previous"] = json!(old.value);
         }
-        self.next(Kind::Edit(key.into()), msg)
+        self.next(Kind::Edit(key.into(), target), msg)
     }
     pub fn action(&mut self, command: &str, argument: Option<&str>) {
         if self.space == Space::Offline || self.busy() {
@@ -388,7 +394,7 @@ impl Panel {
                 self.values = values;
                 self.note = "Selection linked".into()
             }
-            Kind::Edit(id) => {
+            Kind::Edit(id, _) => {
                 let updated = serde_json::from_value::<Reading>(msg.clone())
                     .ok()
                     .filter(|r| r.valid());
@@ -458,6 +464,8 @@ mod tests {
             assert!(!p.busy())
         }
         p.edit("Exposure", Some(1.));
+        assert_eq!(p.pending_edit("Exposure"), Some(1.0));
+        assert_eq!(p.pending_edit("Shadows"), None);
         let req = p.take_request().unwrap();
         let msg: Value = serde_json::from_str(req["argument"].as_str().unwrap()).unwrap();
         assert_eq!(msg["previous"], 0.5);

@@ -207,7 +207,11 @@ impl App {
                             caption(ui, if i == 0 { "DEVELOP" } else { "WORKSPACES" });
                             ui.add_space(4.);
                         }
-                        if nav(ui, s, self.page == Page::Edit && self.index == i) {
+                        if nav(
+                            ui,
+                            s,
+                            self.page == Page::Edit && self.index == i && !self.custom,
+                        ) {
                             self.choose(i)
                         }
                     }
@@ -252,7 +256,11 @@ impl App {
         let (area, _, tool) = self.layout();
         let matches = self.panel.online && self.panel.space == area;
         ui.horizontal(|ui| {
-            ui.heading(LAYOUTS[self.index]);
+            ui.heading(if self.custom {
+                "Custom"
+            } else {
+                LAYOUTS[self.index]
+            });
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if self.panel.linked() {
                     if ui.button("Unlink").clicked() {
@@ -374,6 +382,24 @@ impl App {
                 ui.weak("↑ ↓  Select     ← →  Adjust     Shift  Alternate step");
             });
         }
+        ui.horizontal_wrapped(|ui| {
+            if ui.button("Quick menu    Space").clicked() {
+                self.radial = true;
+            }
+            if area == Space::Develop {
+                if ui.selectable_label(self.custom, "Custom layout").clicked() {
+                    self.choose(0);
+                    self.unlink();
+                    self.custom = true;
+                    self.focus = 0;
+                }
+                if ui.button("Edit layout…").clicked() {
+                    self.unlink();
+                    self.draft = self.profile.custom.clone();
+                    self.configure = true
+                }
+            }
+        });
         if self.index == 7 {
             card(ui, |ui| {
                 if ui
@@ -483,11 +509,7 @@ impl App {
     }
     fn slider(&mut self, ui: &mut Ui, index: usize, id: &str) {
         let r = self.reading(id).unwrap_or_else(|| practice(id));
-        let mut value = self
-            .queued
-            .as_ref()
-            .filter(|(key, _)| key == id)
-            .map_or(r.value, |(_, x)| *x);
+        let mut value = r.value;
         let mut reset = false;
         let mut changed = false;
         let active = index == self.focus;
@@ -645,6 +667,10 @@ impl App {
                 });
             }
             ui.weak("Assigning an occupied key moves it from the previous slider.");
+        });
+        ui.horizontal_wrapped(|ui| {
+            ui.add(Slider::new(&mut self.profile.trackpad_points,4.0..=40.0).text("Trackpad points per step"));
+            ui.checkbox(&mut self.profile.paired_wheel,"Paired wheel events").on_hover_text("Use only if one wheel notch consistently produces two steps, as with some X11 drivers.");
         });
         ui.add_space(5.);
         caption(ui, "CURRENT ASSIGNMENTS");
@@ -979,7 +1005,8 @@ impl App {
                     );
                 }
                 if ui.button("Reset in memory").clicked() {
-                    self.stop_inputs();
+                    self.unlink();
+                    self.focus = 0;
                     self.midi_tests = [false; 2];
                     self.profile = Profile::default();
                     theme(ui.ctx(), false)
@@ -994,7 +1021,8 @@ impl App {
                 if ui.button("Load profile").clicked() {
                     match storage::load_profile(std::path::Path::new(self.import_path.trim())) {
                         Ok(p) => {
-                            self.stop_inputs();
+                            self.unlink();
+                            self.focus = 0;
                             self.midi_tests = [false; 2];
                             self.profile = p;
                             theme(ui.ctx(), self.profile.light);
@@ -1005,5 +1033,196 @@ impl App {
                 }
             });
         });
+    }
+}
+
+impl App {
+    pub fn overlays(&mut self, ctx: &Context) {
+        if self.radial {
+            let space = self.layout().0;
+            let options: [(&str, &str); 8] = match space {
+                Space::Library => [
+                    ("Pick", "flagPick"),
+                    ("Unflag", "flagRemove"),
+                    ("Next", "nextPhoto"),
+                    ("Loupe", "viewLoupe"),
+                    ("Reject", "flagReject"),
+                    ("Grid", "viewGrid"),
+                    ("Previous", "previousPhoto"),
+                    ("Compare", "viewCompare"),
+                ],
+                Space::Crop => [
+                    ("Original", "Original"),
+                    ("1:1", "1:1"),
+                    ("4:5", "4:5"),
+                    ("4:3", "4:3"),
+                    ("Center", "Center"),
+                    ("5:7", "5:7"),
+                    ("2:3", "2:3"),
+                    ("16:9", "16:9"),
+                ],
+                Space::Remove => [
+                    ("Heal", "removeModeHeal"),
+                    ("Clone", "removeModeClone"),
+                    ("Remove", "removeModeRemove"),
+                    ("Objects", "removeModeObjects"),
+                    ("Generative", "removeModeGenerative"),
+                    ("Zoom in", "viewZoomIn"),
+                    ("1:1", "viewZoomToOneToOne"),
+                    ("Zoom out", "viewZoomOut"),
+                ],
+                Space::Masking => [
+                    ("Overlay", "toggleMaskOverlay"),
+                    ("Detail", "@9"),
+                    ("Increase", "+"),
+                    ("Next", "next"),
+                    ("Step", "step"),
+                    ("Previous", "prev"),
+                    ("Decrease", "-"),
+                    ("Mask", "@8"),
+                ],
+                _ => [
+                    ("Light", "@0"),
+                    ("Presence", "@1"),
+                    ("Increase", "+"),
+                    ("Next", "next"),
+                    ("Step", "step"),
+                    ("Previous", "prev"),
+                    ("Decrease", "-"),
+                    ("Mixer", "@5"),
+                ],
+            };
+            let mut picked = None;
+            let response = Modal::new(Id::new("quick")).show(ctx, |ui| {
+                ui.spacing_mut().item_spacing.y = 0.;
+                let (area, _) = ui.allocate_exact_size(vec2(456., 392.), Sense::hover());
+                let center = area.center();
+                ui.painter().circle_stroke(
+                    center,
+                    145.,
+                    Stroke::new(2_f32, ui.visuals().selection.bg_fill),
+                );
+                ui.painter()
+                    .circle_filled(center, 76., ui.visuals().extreme_bg_color);
+                ui.painter().text(
+                    center - vec2(0., 13.),
+                    Align2::CENTER_CENTER,
+                    space.name(),
+                    FontId::proportional(18.),
+                    accent(ui),
+                );
+                ui.painter().text(
+                    center + vec2(0., 13.),
+                    Align2::CENTER_CENTER,
+                    "Esc to close",
+                    FontId::proportional(12.),
+                    ui.visuals().text_color(),
+                );
+                for (i, (name, cmd)) in options.iter().enumerate() {
+                    let point =
+                        center + Vec2::angled((i as f32 - 2.) * std::f32::consts::FRAC_PI_4) * 145.;
+                    let enabled =
+                        if cmd.starts_with('@') || matches!(*cmd, "prev" | "next" | "step") {
+                            true
+                        } else if matches!(*cmd, "+" | "-") {
+                            self.offline() || self.panel.linked()
+                        } else {
+                            !self.panel.busy()
+                                && self.panel.space == space
+                                && (space != Space::Crop || self.panel.linked())
+                        };
+                    let rect = Rect::from_center_size(point, vec2(115., 42.));
+                    let shortcut = Key::from_name(&(i + 1).to_string()).unwrap();
+                    let pressed = ui
+                        .add_enabled_ui(enabled, |ui| {
+                            ui.put(
+                                rect,
+                                Button::new(format!("{}   {name}", i + 1)).corner_radius(9),
+                            )
+                        })
+                        .inner
+                        .clicked();
+                    if enabled
+                        && (pressed
+                            || ctx.input(|i| i.key_pressed(shortcut) && i.modifiers.is_none()))
+                    {
+                        picked = Some(*cmd);
+                    }
+                }
+            });
+            if response.should_close() {
+                self.radial = false
+            } else if let Some(cmd) = picked {
+                self.radial = false;
+                match cmd {
+                    "prev" => self.cycle(-1),
+                    "next" => self.cycle(1),
+                    "+" => self.nudge(1, false),
+                    "-" => self.nudge(-1, false),
+                    "step" => self.profile.coarse = !self.profile.coarse,
+                    _ if cmd.starts_with('@') => self.choose(cmd[1..].parse().unwrap()),
+                    _ if space == Space::Crop => self.panel.frame(cmd, 0., 0.),
+                    _ => self.panel.action(cmd, None),
+                }
+            }
+        }
+        if self.configure {
+            let response = Modal::new(Id::new("layout")).show(ctx, |ui| {
+                ui.set_width(452.);
+                ui.heading("Custom layout");
+                ui.weak("Arrange up to six Develop sliders. Saving updates your profile.");
+                let count = self.draft.len();
+                for (i, key) in self.draft.clone().iter().enumerate() {
+                    ui.push_id(i, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.add_sized([218., 28.], Label::new(label(key)).truncate());
+                            if ui.add_enabled(i > 0, Button::new("↑")).clicked() {
+                                self.draft.swap(i, i - 1)
+                            }
+                            if ui.add_enabled(i + 1 < count, Button::new("↓")).clicked() {
+                                self.draft.swap(i, i + 1)
+                            }
+                            if ui.add_enabled(count > 1, Button::new("Remove")).clicked() {
+                                self.draft.remove(i);
+                            }
+                        })
+                    });
+                }
+                ui.separator();
+                ui.horizontal(|ui| {
+                    ui.add_enabled_ui(self.draft.len() < 6, |ui| {
+                        ComboBox::from_id_salt("add")
+                            .width(210.)
+                            .selected_text("Add slider…")
+                            .show_ui(ui, |ui| {
+                                for key in custom_options() {
+                                    if !self.draft.contains(&key)
+                                        && ui.selectable_label(false, label(&key)).clicked()
+                                    {
+                                        self.draft.push(key);
+                                        break;
+                                    }
+                                }
+                            });
+                    });
+                    if ui.button("Close").clicked() {
+                        self.configure = false
+                    }
+                    if primary(ui, "Save layout").clicked() {
+                        self.unlink();
+                        self.index = 0;
+                        self.custom = true;
+                        self.focus = 0;
+                        self.page = Page::Edit;
+                        self.profile.custom = self.draft.clone();
+                        self.save();
+                        self.configure = false;
+                    }
+                });
+            });
+            if response.should_close() {
+                self.configure = false
+            }
+        }
     }
 }

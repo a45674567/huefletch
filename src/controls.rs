@@ -198,6 +198,12 @@ pub fn practice(key: &str) -> Reading {
 pub struct Profile {
     pub version: u32,
     pub keys: BTreeMap<String, String>,
+    #[serde(default = "custom_default")]
+    pub custom: Vec<String>,
+    #[serde(default)]
+    pub paired_wheel: bool,
+    #[serde(default = "default_points")]
+    pub trackpad_points: f32,
     pub inverted: bool,
     pub light: bool,
     pub coarse: bool,
@@ -205,6 +211,21 @@ pub struct Profile {
     pub cc: u8,
     pub format: u8,
     pub channel: u8,
+}
+fn custom_default() -> Vec<String> {
+    layout(0, 0, 0).1
+}
+pub fn custom_options() -> BTreeSet<String> {
+    let mut items = BTreeSet::new();
+    for idx in 0..8 {
+        for channel in 0..8 {
+            items.extend(layout(idx, channel, channel).1);
+        }
+    }
+    items
+}
+fn default_points() -> f32 {
+    12.
 }
 impl Default for Profile {
     fn default() -> Self {
@@ -217,6 +238,9 @@ impl Default for Profile {
         Self {
             version: 1,
             keys,
+            custom: custom_default(),
+            paired_wheel: false,
+            trackpad_points: default_points(),
             inverted: false,
             light: false,
             coarse: false,
@@ -240,7 +264,12 @@ impl Profile {
     pub fn valid(&self) -> bool {
         let available = bindings();
         let mut used = BTreeSet::new();
+        let options = custom_options();
         self.version == 1
+            && (1..=6).contains(&self.custom.len())
+            && self.custom.iter().all(|k| options.contains(k))
+            && self.custom.iter().collect::<BTreeSet<_>>().len() == self.custom.len()
+            && (4.0..=40.0).contains(&self.trackpad_points)
             && self.cc < 128
             && (1..=16).contains(&self.channel)
             && self.format < 3
@@ -300,6 +329,20 @@ mod tests {
         }
     }
     #[test]
+    fn custom_layout_is_scoped() {
+        let mut p = Profile {
+            custom: vec!["Exposure".into(), "local_Exposure".into()],
+            ..Profile::default()
+        };
+        assert!(!p.valid());
+        p.custom[1] = "Exposure".into();
+        assert!(!p.valid());
+        p.custom[1] = "Contrast".into();
+        assert!(p.valid());
+        p.custom.clear();
+        assert!(!p.valid());
+    }
+    #[test]
     fn keys_stay_unique() {
         let mut p = Profile::default();
         assert!(p.valid());
@@ -320,6 +363,80 @@ mod tests {
             assert_eq!(p.ticks(&[176, 16, plus]), Some(1));
             assert_eq!(p.ticks(&[177, 16, plus]), None);
             assert_eq!(p.ticks(&[176, 17, plus]), None);
+        }
+    }
+}
+
+/// Wheel notches and high-resolution trackpad travel are different units.
+#[derive(Default)]
+pub struct ScrollSteps {
+    target: Option<usize>,
+    points: f32,
+    pair: Option<i32>,
+}
+impl ScrollSteps {
+    pub fn focus(&mut self, key: Option<usize>) {
+        if self.target != key {
+            self.target = key;
+            self.points = 0.;
+            self.pair = None;
+        }
+    }
+    pub fn point(&mut self, y: f32, threshold: f32) -> i32 {
+        if !y.is_finite() || !threshold.is_finite() || y == 0. || self.target.is_none() {
+            return 0;
+        }
+        let threshold = threshold.clamp(4., 40.);
+        if y.signum() != self.points.signum() {
+            self.points = 0.;
+        }
+        self.points += y;
+        let steps = (self.points / threshold).trunc();
+        self.points %= threshold;
+        steps.clamp(-10., 10.) as i32
+    }
+    pub fn line(&mut self, y: f32, paired: bool) -> i32 {
+        if !y.is_finite() || y == 0. || self.target.is_none() {
+            return 0;
+        }
+        let ticks = y.signum() as i32 * (y.abs().clamp(1., 10.) as i32);
+        if paired && self.pair == Some(ticks) {
+            self.pair = None;
+            return 0;
+        }
+        self.pair = paired.then_some(ticks);
+        ticks
+    }
+}
+#[cfg(test)]
+mod scroll_tests {
+    use super::*;
+    #[test]
+    fn fractional_trackpad_motion_is_not_a_notch() {
+        let mut s = ScrollSteps::default();
+        s.focus(Some(0));
+        for _ in 0..11 {
+            assert_eq!(s.point(1., 12.), 0);
+        }
+        assert_eq!(s.point(1., 12.), 1);
+        assert_eq!(s.point(10000., 12.), 10);
+        assert_eq!(s.point(-11., 12.), 0);
+        assert_eq!(s.point(1., 12.), 0);
+        s.focus(Some(1));
+        assert_eq!(s.point(11., 12.), 0);
+        s.focus(None);
+        assert_eq!(s.line(-3., false), 0);
+        assert_eq!(s.point(f32::NAN, 12.), 0);
+    }
+    #[test]
+    fn paired_and_standard_wheel_devices() {
+        let mut s = ScrollSteps::default();
+        s.focus(Some(1));
+        for n in [1., -1., 3., 0.25] {
+            let one = s.line(n, false);
+            assert_ne!(one, 0);
+            assert_eq!(s.line(n, true), one);
+            assert_eq!(s.line(n, true), 0)
         }
     }
 }

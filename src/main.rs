@@ -37,12 +37,41 @@ enum Page {
     Health,
     Settings,
 }
+struct DeferredEdit {
+    key: String,
+    value: Option<f64>,
+    at: Instant,
+    external: bool,
+}
+impl DeferredEdit {
+    fn current(&self, focused: bool) -> bool {
+        if self.at.elapsed() > Duration::from_millis(350) {
+            return false;
+        }
+        if !self.external {
+            return focused;
+        }
+        #[cfg(any(windows, target_os = "macos"))]
+        {
+            native::classic_frontmost()
+        }
+        #[cfg(not(any(windows, target_os = "macos")))]
+        {
+            false
+        }
+    }
+}
 struct App {
     page: Page,
     index: usize,
+    custom: bool,
+    radial: bool,
+    configure: bool,
+    draft: Vec<String>,
     color: usize,
     grade: usize,
     focus: usize,
+    scroll: ScrollSteps,
     client: Option<Client>,
     panel: Panel,
     profile: Profile,
@@ -57,7 +86,8 @@ struct App {
     shot: usize,
     frames: u32,
     last_frame: Instant,
-    queued: Option<(String, f64)>,
+    queued: Option<DeferredEdit>,
+    outside: bool,
     #[cfg(any(windows, target_os = "macos"))]
     keys: Option<native::Keys>,
     #[cfg(any(windows, target_os = "macos"))]
@@ -92,9 +122,14 @@ impl App {
         Self {
             page: Page::Edit,
             index: 0,
+            custom: false,
+            radial: false,
+            configure: false,
+            draft: Vec::new(),
             color: 0,
             grade: 0,
             focus: 0,
+            scroll: ScrollSteps::default(),
             client: None,
             panel: Panel::default(),
             profile,
@@ -110,6 +145,7 @@ impl App {
             frames: 0,
             last_frame: Instant::now(),
             queued: None,
+            outside: false,
             #[cfg(any(windows, target_os = "macos"))]
             keys: None,
             #[cfg(any(windows, target_os = "macos"))]
@@ -123,6 +159,9 @@ impl App {
         }
     }
     fn layout(&self) -> (Space, Vec<String>, Option<&'static str>) {
+        if self.custom && self.index == 0 {
+            return (Space::Develop, self.profile.custom.clone(), None);
+        }
         layout(self.index, self.color, self.grade)
     }
     fn ids(&self) -> Vec<String> {
@@ -140,11 +179,14 @@ impl App {
         self.midi_live = false;
     }
     fn unlink(&mut self) {
+        self.radial = false;
+        self.scroll.focus(None);
         self.stop_inputs();
         self.panel.unlink("Selection unlinked");
     }
     fn choose(&mut self, index: usize) {
-        if self.index != index {
+        if self.index != index || self.custom {
+            self.custom = false;
             self.unlink();
             self.focus = 0;
             self.index = index;
@@ -166,12 +208,13 @@ impl App {
         }
     }
     fn disconnect(&mut self, reason: &str) {
+        self.scroll.focus(None);
         self.client = None;
         self.stop_inputs();
         self.panel.disconnected(reason);
         self.info = reason.into()
     }
-    fn bridge(&mut self) {
+    fn bridge(&mut self, focused: bool) {
         while let Some(event) = self.client.as_ref().and_then(|c| c.poll()) {
             match event {
                 BridgeEvent::Connected => self.panel.connected(),
@@ -183,6 +226,8 @@ impl App {
                     let old = self.panel.space;
                     self.panel.receive(m);
                     if self.panel.space != old && self.layout().0 != self.panel.space {
+                        self.custom = false;
+                        self.radial = false;
                         self.index = match self.panel.space {
                             Space::Masking => 8,
                             Space::Crop => 10,
@@ -207,10 +252,16 @@ impl App {
         }
         if self.panel.linked()
             && !self.panel.busy()
-            && let Some((key, v)) = self.queued.take()
+            && let Some(edit) = self.queued.take()
         {
-            self.panel.edit(&key, Some(v))
+            if edit.current(focused) {
+                self.panel.edit(&edit.key, edit.value)
+            } else {
+                self.panel.note = "Delayed adjustment discarded. Check the current value.".into()
+            }
         }
+    }
+    fn flush(&mut self) {
         if let Some(msg) = self.panel.take_request()
             && !self.client.as_ref().is_some_and(|c| c.send(msg))
         {
@@ -225,7 +276,17 @@ impl App {
             }
             Some(r)
         } else if self.panel.linked() {
-            self.panel.values.get(key).copied()
+            let mut r = self.panel.values.get(key).copied()?;
+            if let Some(v) = self
+                .queued
+                .as_ref()
+                .filter(|q| q.key == key)
+                .and_then(|q| q.value)
+                .or_else(|| self.panel.pending_edit(key))
+            {
+                r.value = v
+            }
+            Some(r)
         } else {
             None
         }
@@ -239,8 +300,15 @@ impl App {
             }
         } else if self.panel.linked() {
             if self.panel.busy() {
-                if let Some(value) = v {
-                    self.queued = Some((key.to_string(), value));
+                // Only coalesce edits to one slider. A read or preset change
+                // cannot silently establish a new baseline for a pending drag.
+                if self.panel.pending_edit(key).is_some() {
+                    self.queued = Some(DeferredEdit {
+                        key: key.to_string(),
+                        value: v,
+                        at: Instant::now(),
+                        external: self.outside,
+                    });
                 }
             } else {
                 self.panel.edit(key, v)
@@ -259,12 +327,7 @@ impl App {
         } else {
             p.normal
         };
-        let base = self
-            .queued
-            .as_ref()
-            .filter(|(k, _)| *k == id)
-            .map(|(_, v)| *v)
-            .unwrap_or(r.value);
+        let base = r.value;
         let v = (base + step * self.profile.step * f64::from(ticks)).clamp(r.minimum, r.maximum);
         self.set(&id, Some(v));
     }
@@ -276,12 +339,20 @@ impl App {
     }
     fn focused_input(&mut self, ctx: &Context) {
         if ctx.wants_keyboard_input() || self.page != Page::Edit || !ctx.input(|i| i.focused) {
+            self.scroll.focus(None);
             return;
         }
         let ids = self.ids();
-        let (key, steps, shift, wheel) = ctx.input(|i| {
+        if ctx.input(|i| i.modifiers.is_none() && i.key_pressed(Key::Space)) && !self.configure {
+            self.radial = !self.radial;
+        }
+        if self.radial || self.configure {
+            self.scroll.focus(None);
+            return;
+        }
+        let (key, steps, shift) = ctx.input(|i| {
             if i.modifiers.ctrl || i.modifiers.alt || i.modifiers.command {
-                return (None, 0, false, 0.);
+                return (None, 0, false);
             }
             let key = ids.iter().position(|k| {
                 self.profile
@@ -295,7 +366,6 @@ impl App {
                 i32::from(i.key_pressed(Key::ArrowRight))
                     - i32::from(i.key_pressed(Key::ArrowLeft)),
                 i.modifiers.shift,
-                i.raw_scroll_delta.y,
             )
         });
         if let Some(i) = key {
@@ -307,16 +377,30 @@ impl App {
         if ctx.input(|i| i.modifiers.is_none() && i.key_pressed(Key::ArrowDown)) {
             self.cycle(1)
         }
-        let steps = if key.is_some() && wheel.abs() > 0.1 {
-            ctx.input_mut(|i| i.smooth_scroll_delta = Vec2::ZERO);
-            if self.profile.inverted {
-                -(wheel.signum() as i32)
-            } else {
-                wheel.signum() as i32
-            }
-        } else {
-            steps
-        };
+        self.scroll.focus(key);
+        let mut ticks = 0;
+        if key.is_some() {
+            ctx.input_mut(|input| {
+                for event in &input.events {
+                    if let egui::Event::MouseWheel { unit, delta, .. } = event {
+                        let y = if shift && delta.y == 0. {
+                            delta.x
+                        } else {
+                            delta.y
+                        };
+                        ticks += match unit {
+                            MouseWheelUnit::Line => self.scroll.line(y, self.profile.paired_wheel),
+                            MouseWheelUnit::Point => {
+                                self.scroll.point(y, self.profile.trackpad_points)
+                            }
+                            MouseWheelUnit::Page => 0,
+                        };
+                    }
+                }
+                input.smooth_scroll_delta = Vec2::ZERO;
+            });
+        }
+        let steps = steps + if self.profile.inverted { -ticks } else { ticks }.clamp(-10, 10);
         if steps != 0 {
             self.nudge(steps, shift);
             self.input_count += 1
@@ -356,7 +440,8 @@ impl App {
     fn capture(&mut self, ctx: &Context) {
         let Some(dir) = &self.shots else { return };
         let names = [
-            "editor", "mixer", "keyboard", "export", "health", "settings", "light",
+            "editor", "mixer", "keyboard", "export", "health", "settings", "light", "radial",
+            "layout",
         ];
         self.frames += 1;
         if self.frames == 5 {
@@ -394,6 +479,15 @@ impl App {
                     self.index = 0;
                     ui::theme(ctx, true)
                 }
+                7 => {
+                    self.radial = true;
+                    ui::theme(ctx, false)
+                }
+                8 => {
+                    self.radial = false;
+                    self.draft = self.profile.custom.clone();
+                    self.configure = true
+                }
                 _ => ctx.send_viewport_cmd(ViewportCommand::Close),
             }
         }
@@ -402,12 +496,18 @@ impl App {
 }
 impl eframe::App for App {
     fn update(&mut self, ctx: &Context, _: &mut eframe::Frame) {
-        self.bridge();
+        self.bridge(ctx.input(|i| i.focused));
         self.focused_input(ctx);
         #[cfg(any(windows, target_os = "macos"))]
-        self.external_input();
+        {
+            self.outside = true;
+            self.external_input();
+            self.outside = false;
+        }
         self.last_frame = Instant::now();
         self.draw(ctx);
+        self.overlays(ctx);
+        self.flush();
         self.capture(ctx);
         ctx.request_repaint_after(Duration::from_millis(
             if self.client.is_some() || self.page == Page::Devices {
