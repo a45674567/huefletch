@@ -11,10 +11,14 @@ pub struct EditorInput {
     last_click: Option<(f64, Pos2)>,
     captured: [bool; 3],
     original: Option<Vec<egui::Event>>,
+    scroll: ScrollSteps,
+    speed: g::Speed,
 }
 impl EditorInput {
     pub fn clear(&mut self) {
         self.engine.cancel();
+        self.scroll.focus(None);
+        self.speed = g::Speed::default();
         self.last_pos = None;
         self.last_click = None;
         self.owner = None;
@@ -189,7 +193,7 @@ impl App {
         let map = Bindings::editor(&self.profile, &self.ids());
         self.input.intercept(raw, &map, enabled)
     }
-    pub fn focused_input(&mut self, ctx: &Context) {
+    pub fn focused_input(&mut self, ctx: &Context, row: Option<usize>) {
         let root = ctx.viewport_id() == ViewportId::ROOT;
         if root
             && self.page == Page::Edit
@@ -209,7 +213,12 @@ impl App {
             self.input.owner = Some(ctx.viewport_id())
         }
         let ids = self.ids();
-        let map = Bindings::editor(&self.profile, &ids);
+        let visible = if let Some(index) = row {
+            &ids[index..=index]
+        } else {
+            ids.as_slice()
+        };
+        let map = Bindings::editor(&self.profile, visible);
         let (events, modifiers, time) = ctx.input(|i| {
             (
                 self.input
@@ -247,6 +256,41 @@ impl App {
             }
             if out.decision == Decision::Consume {
                 scrolling |= matches!(event, egui::Event::MouseWheel { .. });
+            } else if let (
+                Some(index),
+                egui::Event::MouseWheel {
+                    unit,
+                    delta,
+                    modifiers,
+                },
+            ) = (row, &event)
+            {
+                // A one-row window has one unambiguous wheel target.
+                self.input.scroll.focus(Some(index));
+                let y = if modifiers.shift && delta.y == 0. {
+                    delta.x
+                } else {
+                    delta.y
+                };
+                let ticks = if *unit == MouseWheelUnit::Point {
+                    self.input.scroll.point(y, self.profile.trackpad_points)
+                } else {
+                    self.input.scroll.line(y, self.profile.paired_wheel)
+                };
+                let ticks = self.input.speed.scale(
+                    ticks,
+                    time,
+                    self.profile.accelerate && !modifiers.shift,
+                );
+                if ticks != 0 {
+                    self.focus = index;
+                    self.nudge(
+                        if self.profile.inverted { -ticks } else { ticks },
+                        modifiers.shift,
+                    );
+                    self.input_count = self.input_count.saturating_add(1);
+                }
+                scrolling = true;
             } else if let egui::Event::Key {
                 pressed: true,
                 key,
@@ -256,9 +300,12 @@ impl App {
                 && !reserved(modifiers)
             {
                 match key {
-                    Key::ArrowUp if !modifiers.shift => self.cycle(-1),
-                    Key::ArrowDown if !modifiers.shift => self.cycle(1),
+                    Key::ArrowUp if row.is_none() && !modifiers.shift => self.cycle(-1),
+                    Key::ArrowDown if row.is_none() && !modifiers.shift => self.cycle(1),
                     Key::ArrowLeft | Key::ArrowRight => {
+                        if let Some(index) = row {
+                            self.focus = index;
+                        }
                         self.nudge(if key == Key::ArrowRight { 1 } else { -1 }, modifiers.shift);
                         self.input_count = self.input_count.saturating_add(1);
                     }

@@ -22,28 +22,86 @@ pub fn home() -> io::Result<PathBuf> {
 pub fn exports() -> io::Result<PathBuf> {
     Ok(home()?.join("Exports"))
 }
+// The live profile and the one-step rollback are committed by one rename.
+// Export and named snapshots serialize Profile alone, never its history.
+fn local() -> io::Result<PathBuf> {
+    Ok(home()?.join("rust-profile.json"))
+}
 pub fn profile() -> io::Result<Profile> {
-    load_profile(&home()?.join("rust-profile.json"))
+    load_profile(&local()?)
 }
 pub fn load_profile(file: &Path) -> io::Result<Profile> {
-    if fs::metadata(file)?.len() > 64 * 1024 {
+    Ok(read_local(file)?.0)
+}
+pub fn previous() -> io::Result<Option<Profile>> {
+    let path = local()?;
+    if !path.try_exists()? {
+        return Ok(None);
+    }
+    Ok(read_local(&path)?.1)
+}
+fn read_local(file: &Path) -> io::Result<(Profile, Option<Profile>)> {
+    if fs::metadata(file)?.len() > 128 * 1024 {
         return Err(invalid("Profile too large"));
     }
-    let p: Profile = serde_json::from_slice(&fs::read(file)?)?;
-    if !p.valid() {
+    let mut value: serde_json::Value = serde_json::from_slice(&fs::read(file)?)?;
+    let previous: Option<Profile> = value
+        .as_object_mut()
+        .and_then(|v| v.remove("previous_setup"))
+        .map(serde_json::from_value)
+        .transpose()?;
+    let p: Profile = serde_json::from_value(value)?;
+    if !p.valid() || previous.as_ref().is_some_and(|p| !p.valid()) {
         return Err(invalid("Invalid profile or duplicate shortcut"));
     }
-    Ok(p)
+    Ok((p, previous))
 }
-pub fn save(p: &Profile) -> io::Result<()> {
-    if !p.valid() {
+fn write_local(path: &Path, p: &Profile, previous: Option<&Profile>) -> io::Result<()> {
+    if !p.valid() || previous.is_some_and(|p| !p.valid()) {
         return Err(invalid("Invalid profile"));
     }
-    atomic(
-        &home()?.join("rust-profile.json"),
-        &serde_json::to_vec_pretty(p)?,
-        true,
-    )
+    let mut value = serde_json::to_value(p)?;
+    if let Some(old) = previous {
+        value["previous_setup"] = serde_json::to_value(old)?
+    }
+    let bytes = serde_json::to_vec_pretty(&value)?;
+    if bytes.len() > 128 * 1024 {
+        return Err(invalid("Profile too large"));
+    }
+    atomic(path, &bytes, true)
+}
+pub fn switch(current: &Profile, next: &Profile) -> io::Result<()> {
+    write_local(&local()?, next, Some(current))
+}
+pub fn save(p: &Profile) -> io::Result<()> {
+    write_local(&local()?, p, previous()?.as_ref())
+}
+
+#[test]
+fn atomic_setup_switch_preserves_one_rollback_without_nesting() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("profile.json");
+    let mut a = Profile::default();
+    a.view.toggle(1);
+    let mut b = Profile::default();
+    b.view.index = 5;
+    b.view.color = 4;
+    write_local(&path, &b, Some(&a)).unwrap();
+    let (current, old) = read_local(&path).unwrap();
+    assert_eq!(current.view.color, 4);
+    let old = old.unwrap();
+    assert!(old.view.detached(1));
+    write_local(&path, &old, Some(&current)).unwrap();
+    let saved = fs::read(&path).unwrap();
+    assert_eq!(
+        String::from_utf8_lossy(&saved)
+            .matches("previous_setup")
+            .count(),
+        1
+    );
+    a.view.index = usize::MAX;
+    assert!(write_local(&path, &a, Some(&b)).is_err());
+    assert_eq!(saved, fs::read(&path).unwrap());
 }
 pub fn atomic(path: &Path, bytes: &[u8], replace: bool) -> io::Result<()> {
     let dir = path.parent().ok_or_else(|| invalid("Missing directory"))?;

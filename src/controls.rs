@@ -201,6 +201,8 @@ pub fn practice(key: &str) -> Reading {
 #[serde(deny_unknown_fields)]
 pub struct Profile {
     pub version: u32,
+    #[serde(default)]
+    pub view: crate::setups::View,
     pub keys: BTreeMap<String, String>,
     #[serde(default)]
     pub decrease: BTreeMap<String, String>,
@@ -266,6 +268,7 @@ impl Default for Profile {
         keys.retain(|k, _| bindings().contains(k));
         Self {
             version: 1,
+            view: Default::default(),
             keys,
             decrease: BTreeMap::new(),
             increase: BTreeMap::new(),
@@ -329,6 +332,7 @@ impl Profile {
         }
     }
     pub fn replace_slot(&mut self, i: usize, title: &str, ids: Vec<String>) {
+        self.view.reorder(i, self.slot(i).to_vec(), &ids);
         if i == 0 {
             self.custom = ids
         } else {
@@ -341,6 +345,7 @@ impl Profile {
         let mut used = BTreeSet::new();
         let options = custom_options();
         self.version == 1
+            && self.view.valid(self)
             && self.menus_valid()
             && self.titles.iter().all(|s| {
                 !s.trim().is_empty() && s.chars().count() <= 24 && !s.chars().any(char::is_control)

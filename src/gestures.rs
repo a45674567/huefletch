@@ -276,13 +276,13 @@ fn base(chord: &str) -> &str {
     chord.rsplit('+').next().unwrap_or(chord)
 }
 #[derive(Default)]
-struct Speed {
+pub struct Speed {
     previous: f64,
     streak: i32,
     positive: bool,
 }
 impl Speed {
-    fn scale(&mut self, ticks: i32, at: f64, enabled: bool) -> i32 {
+    pub fn scale(&mut self, ticks: i32, at: f64, enabled: bool) -> i32 {
         if !enabled || !at.is_finite() {
             *self = Self::default();
             return ticks;

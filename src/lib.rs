@@ -6,6 +6,7 @@ pub mod menus;
 pub mod midi;
 pub mod migrate;
 pub mod panel;
+pub mod setups;
 pub mod storage;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

@@ -1,4 +1,4 @@
-# Huefletch Rust desktop 0.10.0-alpha.4
+# Huefletch Rust desktop 0.10.0-alpha.5
 
 One Cargo package builds the native editor, keyboard, controller, local presets, diagnostics, profile storage, installer and Lightroom bridge. The Rust application uses egui and eframe. It runs without Swift, .NET, Python, a browser or a web view. The original apps remain available as references while features are ported. Do not run both clients on one Lightroom bridge.
 
@@ -17,6 +17,21 @@ Lightroom Classic loads Lua SDK plug-ins. The Rust executable includes the proto
    - Tune trackpad travel under Keyboard. Enable Paired wheel events only when a single notch consistently produces two steps, as with some X11 drivers. Use Save profile to persist changes.
 5. XMP presets exports selected local settings. Enable a checkbox to include a zero value. Import the resulting XMP with Lightroom's Import Presets command. Live edits and practice values stay separate.
 6. In Settings you can load and save Rust JSON profiles. Profiles and exports live under the Huefletch data directory shown there. The Rust edition leaves legacy profiles alone. The --safe-mode argument starts with default settings in memory.
+
+## Work with detached sliders
+
+Click the arrow at the left of a slider to move it to an always-on-top window. Each slider in the current layout can have its own window. Drag the title bar to arrange them. The main editor shows the current value for each detached slider and keeps its dial assignment. Use **Dock** in either window, close the child window or choose **Dock all** for the current layout. **Float panel** still opens a separate copy of the full layout.
+
+- Focus a single-slider window to use Left and Right or scroll in it. Hold Shift to switch step size. Use the numeric field for precise edits. Step mode is shared by all windows.
+- Detached rows use the same selection, dial target and set of up to six linked controls. A slider window cannot establish its own link. Link in the main editor. An interrupted or rejected edit needs verification in Classic. If the window loses focus while an adjustment is queued, the queued adjustment is discarded.
+- Changing the layout or leaving the editor hides that layout’s detached windows. Returning restores the same rows. Changing a Mixer channel or Grading range updates the corresponding rows. Reordering a custom layout keeps the matching sliders detached. Removing a control docks it.
+- **Settings → Save profile** keeps the selected layout, channel, range and detached rows across restart. Window coordinates are assigned on opening. Profiles from older Rust alphas open with all rows docked. Export an older profile before testing if you plan to return to an earlier build.
+
+## Switch between editing setups
+
+Open **Setups** in the header. Type a name and choose **Save as new**. Up to 12 copies are stored locally. A setup captures the current Rust profile, including unsaved changes to key assignments, increments, menus, appearance and panel configuration. Editing after saving does not change a named copy. Device-specific MIDI mappings stay separate. Setups exclude bridge credentials, active connections and photo adjustments.
+
+Select **Review layouts** to check the six custom layouts. Wait for pending edits to finish, then choose **Apply**. This saves the selected setup and a copy of the previous settings in one atomic file replacement. It closes the full floating panel, disables live input and unlinks the selection. Relink manually after checking the new controls. **Previous setup → Restore** switches back, even after restarting the app. Only the last switch can be reversed. Deleting a named copy requires a second click and leaves the current settings unchanged.
 
 ## Import earlier keyboard settings
 
@@ -60,6 +75,6 @@ This alpha covers Light, Presence, Portrait, Landscape, Curve, Mixer, Grading, P
 
 The Rust gesture engine runs the 75 shared gesture cases. Decisions about tap replay, command combos, import keys and palette access are covered by engine tests. Dispatching these decisions inside Classic is still pending.
 
-Remaining work includes the rest of legacy keymap migration, plain letter hold-and-scroll inside Classic, independent floating layouts, all Studio actions and filters, automatic updates, platform accessibility checks, production signing and testing in real Classic sessions. The alpha uses a shared Rust interface. Native legacy settings and themes remain in the original editions.
+Remaining work includes the rest of legacy keymap migration, plain letter hold-and-scroll inside Classic, all Studio actions and filters, automatic updates, platform accessibility checks, production signing and testing in real Classic sessions. The alpha uses a shared Rust interface. Native legacy settings and themes remain in the original editions.
 
 Based on Huefletch Classic and Lumerist. Distributed under GPLv3. The bundled Inter font uses the SIL Open Font License.

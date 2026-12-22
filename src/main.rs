@@ -41,6 +41,7 @@ enum Page {
     Export,
     Health,
     Settings,
+    Setups,
 }
 struct DeferredEdit {
     key: String,
@@ -48,6 +49,7 @@ struct DeferredEdit {
     at: Instant,
     external: bool,
     midi: bool,
+    owner: ViewportId,
 }
 impl DeferredEdit {
     fn current(&self, focused: bool) -> bool {
@@ -69,17 +71,14 @@ impl DeferredEdit {
 }
 struct App {
     page: Page,
-    index: usize,
-    custom: bool,
-    slot: usize,
     draft_title: String,
     menu_draft: Option<(Space, [String; 8])>,
     floating: bool,
+    origin: ViewportId,
+    setups: ui::SetupBrowser,
     radial: bool,
     configure: bool,
     draft: Vec<String>,
-    color: usize,
-    grade: usize,
     focus: usize,
     input: editor_input::EditorInput,
     client: Option<Client>,
@@ -130,17 +129,14 @@ impl App {
         ui::theme(&cc.egui_ctx, profile.light);
         Self {
             page: Page::Edit,
-            index: 0,
-            custom: false,
-            slot: 0,
             draft_title: String::new(),
             menu_draft: None,
             floating: false,
+            origin: ViewportId::ROOT,
+            setups: Default::default(),
             radial: false,
             configure: false,
             draft: Vec::new(),
-            color: 0,
-            grade: 0,
             focus: 0,
             input: editor_input::EditorInput::default(),
             client: None,
@@ -171,10 +167,18 @@ impl App {
         }
     }
     fn layout(&self) -> (Space, Vec<String>, Option<&'static str>) {
-        if self.custom && self.index == 0 {
-            return (Space::Develop, self.profile.slot(self.slot).to_vec(), None);
+        if self.profile.view.custom && self.profile.view.index == 0 {
+            return (
+                Space::Develop,
+                self.profile.slot(self.profile.view.slot).to_vec(),
+                None,
+            );
         }
-        layout(self.index, self.color, self.grade)
+        layout(
+            self.profile.view.index,
+            self.profile.view.color,
+            self.profile.view.grade,
+        )
     }
     fn ids(&self) -> Vec<String> {
         self.layout().1
@@ -202,18 +206,18 @@ impl App {
     }
     fn select_slot(&mut self, i: usize) {
         self.unlink();
-        self.slot = i;
-        self.index = 0;
-        self.custom = true;
+        self.profile.view.slot = i;
+        self.profile.view.index = 0;
+        self.profile.view.custom = true;
         self.focus = 0;
         self.page = Page::Edit;
     }
     fn choose(&mut self, index: usize) {
-        if self.index != index || self.custom {
-            self.custom = false;
+        if self.profile.view.index != index || self.profile.view.custom {
+            self.profile.view.custom = false;
             self.unlink();
             self.focus = 0;
-            self.index = index;
+            self.profile.view.index = index;
         }
         self.page = Page::Edit;
     }
@@ -252,9 +256,9 @@ impl App {
                     let old = self.panel.space;
                     self.panel.receive(m);
                     if self.panel.space != old && self.layout().0 != self.panel.space {
-                        self.custom = false;
+                        self.profile.view.custom = false;
                         self.radial = false;
-                        self.index = match self.panel.space {
+                        self.profile.view.index = match self.panel.space {
                             Space::Masking => 8,
                             Space::Crop => 10,
                             Space::Remove => 11,
@@ -277,7 +281,7 @@ impl App {
             self.disconnect(&self.panel.note.clone())
         }
     }
-    fn dispatch_queued(&mut self, focused: bool) {
+    fn dispatch_queued(&mut self, ctx: &Context) {
         if self.queued.as_ref().is_some_and(|edit| {
             edit.midi
                 && (!self.controller.allowed() || edit.at.elapsed() > Duration::from_millis(150))
@@ -285,15 +289,21 @@ impl App {
             self.queued = None;
             self.panel.note = "Stale MIDI adjustment discarded. Check the value in Classic.".into();
         }
+        // Discard on the first frame outside the originating window, even
+        // while waiting for an acknowledgement. Refocusing must not replay it.
+        if self
+            .queued
+            .as_ref()
+            .is_some_and(|e| !e.current(Self::window_focused(ctx, e.owner)))
+        {
+            self.queued = None;
+            self.panel.note = "Delayed adjustment discarded. Check the current value.".into()
+        }
         if self.panel.linked()
             && !self.panel.busy()
             && let Some(edit) = self.queued.take()
         {
-            if edit.current(focused) {
-                self.panel.edit(&edit.key, edit.value)
-            } else {
-                self.panel.note = "Delayed adjustment discarded. Check the current value.".into()
-            }
+            self.panel.edit(&edit.key, edit.value)
         }
     }
     fn flush(&mut self) {
@@ -344,6 +354,7 @@ impl App {
                         at: Instant::now(),
                         external: self.outside,
                         midi: false,
+                        owner: self.origin,
                     });
                 }
             } else {
@@ -416,6 +427,7 @@ impl App {
             "layout",
             "menus",
             "controllers",
+            "setups",
         ];
         self.frames += 1;
         if self.frames == 5 {
@@ -443,14 +455,14 @@ impl App {
             self.shot += 1;
             self.frames = 0;
             match self.shot {
-                1 => self.index = 5,
+                1 => self.profile.view.index = 5,
                 2 => self.page = Page::Keyboard,
                 3 => self.page = Page::Export,
                 4 => self.page = Page::Health,
                 5 => self.page = Page::Settings,
                 6 => {
                     self.page = Page::Edit;
-                    self.index = 0;
+                    self.profile.view.index = 0;
                     ui::theme(ctx, true)
                 }
                 7 => {
@@ -459,8 +471,8 @@ impl App {
                 }
                 8 => {
                     self.radial = false;
-                    self.draft = self.profile.slot(self.slot).to_vec();
-                    self.draft_title = self.profile.titles[self.slot].clone();
+                    self.draft = self.profile.slot(self.profile.view.slot).to_vec();
+                    self.draft_title = self.profile.titles[self.profile.view.slot].clone();
                     self.configure = true
                 }
                 9 => {
@@ -474,6 +486,7 @@ impl App {
                     self.menu_draft = None;
                     self.page = Page::Devices;
                 }
+                11 => self.page = Page::Setups,
                 _ => ctx.send_viewport_cmd(ViewportCommand::Close),
             }
         }
@@ -485,20 +498,18 @@ impl eframe::App for App {
         self.capture_buttons(ctx, raw)
     }
     fn update(&mut self, ctx: &Context, _: &mut eframe::Frame) {
-        let child_active = self.floating
-            && ctx.input(|i| {
-                i.raw
-                    .viewports
-                    .get(&ui::palette_id())
-                    .and_then(|v| v.focused)
-                    == Some(true)
-            });
+        let child_active = ctx.input(|i| {
+            i.raw
+                .viewports
+                .iter()
+                .any(|(id, v)| *id != ViewportId::ROOT && v.focused == Some(true))
+        });
         self.bridge();
         let focused = ctx.input(|i| i.focused);
         let moves = self.poll_midi(focused && !ctx.wants_keyboard_input());
-        self.dispatch_queued(focused || child_active);
+        self.dispatch_queued(ctx);
         if !child_active {
-            self.focused_input(ctx);
+            self.focused_input(ctx, None);
         }
         #[cfg(any(windows, target_os = "macos"))]
         {
@@ -513,6 +524,7 @@ impl eframe::App for App {
         if self.floating {
             self.floating_panel(ctx)
         }
+        self.detached_panels(ctx);
         self.flush();
         self.capture(ctx);
         ctx.request_repaint_after(Duration::from_millis(

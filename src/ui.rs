@@ -169,6 +169,18 @@ impl App {
                                 },
                             );
                         }
+                        ui.separator();
+                        if ui
+                            .selectable_label(self.page == Page::Setups, "Setups")
+                            .clicked()
+                        {
+                            if self.page == Page::Setups {
+                                self.page = Page::Edit;
+                            } else {
+                                self.open_setups();
+                                self.page = Page::Setups;
+                            }
+                        }
                     });
                 })
             });
@@ -210,7 +222,9 @@ impl App {
                         if nav(
                             ui,
                             s,
-                            self.page == Page::Edit && self.index == i && !self.custom,
+                            self.page == Page::Edit
+                                && self.profile.view.index == i
+                                && !self.profile.view.custom,
                         ) {
                             self.choose(i)
                         }
@@ -249,6 +263,7 @@ impl App {
                         Page::Health => self.health(ui),
                         Page::Export => self.export(ui),
                         Page::Settings => self.settings(ui),
+                        Page::Setups => self.setup_browser(ui),
                     });
             });
     }
@@ -269,14 +284,18 @@ impl App {
                     {
                         self.panel.read()
                     }
-                } else if self.index < 11 && !self.offline() {
+                } else if self.profile.view.index < 11 && !self.offline() {
                     ui.add_enabled_ui(matches && !self.panel.busy(), |ui| {
                         if primary(ui, "Link selection").clicked() {
+                            self.info.clear();
                             self.stop_inputs();
                             self.panel.arm(&self.ids(), tool);
                         }
                     });
-                } else if self.offline() && self.index < 11 && ui.button("Reset group").clicked() {
+                } else if self.offline()
+                    && self.profile.view.index < 11
+                    && ui.button("Reset group").clicked()
+                {
                     for key in self.ids() {
                         self.practice.remove(&key);
                         self.included.remove(&key);
@@ -302,7 +321,7 @@ impl App {
                 "Open {} in Lightroom Classic to use these controls.",
                 area.name()
             ));
-        } else if self.index < 11 {
+        } else if self.profile.view.index < 11 {
             ui.weak(if self.offline() {
                 "Try the controls locally or connect to Lightroom Classic."
             } else if self.panel.linked() {
@@ -314,32 +333,36 @@ impl App {
             ui.weak("Actions apply to Lightroom’s current selection.");
         }
         ui.add_space(7.);
-        if self.index == 5 {
+        if self.profile.view.index == 5 {
             ui.horizontal_wrapped(|ui| {
                 for (i, c) in SWATCHES.iter().enumerate() {
                     let (r, response) = ui.allocate_exact_size(vec2(35., 36.), Sense::click());
                     ui.painter().circle_filled(r.center(), 12., *c);
-                    if i == self.color {
+                    if i == self.profile.view.color {
                         ui.painter().circle_stroke(
                             r.center(),
                             16.,
                             Stroke::new(1.5_f32, ui.visuals().text_color()),
                         );
                     }
-                    if response.on_hover_text(COLORS[i]).clicked() && self.color != i {
+                    if response.on_hover_text(COLORS[i]).clicked() && self.profile.view.color != i {
                         self.unlink();
-                        self.color = i;
+                        self.profile.view.color = i;
                         self.focus = 0;
                     }
                 }
             });
         }
-        if self.index == 6 {
+        if self.profile.view.index == 6 {
             ui.horizontal_wrapped(|ui| {
                 for (i, range) in GRADES.iter().enumerate() {
-                    if ui.selectable_label(self.grade == i, *range).clicked() && self.grade != i {
+                    if ui
+                        .selectable_label(self.profile.view.grade == i, *range)
+                        .clicked()
+                        && self.profile.view.grade != i
+                    {
                         self.unlink();
-                        self.grade = i;
+                        self.profile.view.grade = i;
                         self.focus = 0;
                     }
                 }
@@ -349,14 +372,53 @@ impl App {
         if !ids.is_empty() {
             let ready = self.offline() || self.panel.linked();
             card(ui, |ui| {
-                ui.add_enabled_ui(ready, |ui| {
-                    for (i, key) in ids.iter().enumerate() {
-                        if i > 0 {
-                            ui.separator();
-                        }
-                        self.slider(ui, i, key);
+                for (i, key) in ids.iter().enumerate() {
+                    if i > 0 {
+                        ui.separator();
                     }
-                });
+                    let detached = self.profile.view.detached(i);
+                    ui.horizontal(|ui| {
+                        if ui
+                            .add_sized([32., 30.], Button::new(if detached { "↙" } else { "↗" }))
+                            .on_hover_text(if detached {
+                                "Dock slider"
+                            } else {
+                                "Detach slider into a floating window"
+                            })
+                            .clicked()
+                        {
+                            self.profile.view.toggle(i);
+                            self.cancel_child_edits();
+                        }
+                        if detached {
+                            if ui
+                                .add_sized(
+                                    [32., 30.],
+                                    Button::new(self.profile.dial_key(key).unwrap_or("·"))
+                                        .selected(self.focus == i),
+                                )
+                                .clicked()
+                            {
+                                self.focus = i;
+                            }
+                            if ui.selectable_label(self.focus == i, label(key)).clicked() {
+                                self.focus = i;
+                            }
+                            ui.weak("Detached");
+                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                if ui.button("Dock").clicked() {
+                                    self.profile.view.toggle(i);
+                                    self.cancel_child_edits();
+                                }
+                                if let Some(r) = self.reading(key) {
+                                    ui.monospace(format!("{:.2}", r.value));
+                                }
+                            });
+                        } else {
+                            ui.add_enabled_ui(ready, |ui| self.slider(ui, i, key));
+                        }
+                    });
+                }
             });
             ui.add_space(4.);
             ui.horizontal_wrapped(|ui| {
@@ -386,7 +448,7 @@ impl App {
             if area == Space::Develop {
                 ComboBox::from_id_salt("layout-bank")
                     .width(122.)
-                    .selected_text(if self.custom {
+                    .selected_text(if self.profile.view.custom {
                         self.panel_title()
                     } else {
                         "Custom layout"
@@ -395,7 +457,7 @@ impl App {
                         for i in 0..6 {
                             if ui
                                 .selectable_label(
-                                    self.custom && i == self.slot,
+                                    self.profile.view.custom && i == self.profile.view.slot,
                                     format!("{}   {}", i + 1, self.profile.titles[i]),
                                 )
                                 .clicked()
@@ -406,8 +468,8 @@ impl App {
                     });
                 if ui.button("Edit layout…").clicked() {
                     self.unlink();
-                    self.draft = self.profile.slot(self.slot).to_vec();
-                    self.draft_title = self.profile.titles[self.slot].clone();
+                    self.draft = self.profile.slot(self.profile.view.slot).to_vec();
+                    self.draft_title = self.profile.titles[self.profile.view.slot].clone();
                     self.configure = true
                 }
             }
@@ -420,9 +482,18 @@ impl App {
             }
             if !ids.is_empty() {
                 ui.toggle_value(&mut self.floating, "Float panel");
+                if ids
+                    .iter()
+                    .enumerate()
+                    .any(|(i, _)| self.profile.view.detached(i))
+                    && ui.button("Dock all").clicked()
+                {
+                    self.profile.view.dock_all();
+                    self.cancel_child_edits();
+                }
             }
         });
-        if self.index == 7 {
+        if self.profile.view.index == 7 {
             card(ui, |ui| {
                 if ui
                     .add_enabled(matches && !self.panel.busy(), Button::new("Load presets"))
@@ -447,7 +518,7 @@ impl App {
                 }
             });
         }
-        if self.index == 10 {
+        if self.profile.view.index == 10 {
             ui.add_enabled_ui(self.panel.linked() && !self.panel.busy(), |ui| {
                 ui.horizontal_wrapped(|ui| {
                     for s in [
@@ -535,8 +606,8 @@ impl App {
         let mut reset = false;
         let mut changed = false;
         let active = index == self.focus;
-        let color = if self.index == 5 {
-            SWATCHES[self.color]
+        let color = if self.profile.view.index == 5 {
+            SWATCHES[self.profile.view.color]
         } else if active {
             accent(ui)
         } else {
@@ -1183,7 +1254,7 @@ impl App {
             let response = Modal::new(Id::new("layout")).show(ctx, |ui| {
                 ui.set_width(452.);
                 ui.horizontal(|ui| {
-                    ui.heading(format!("Layout {}", self.slot + 1));
+                    ui.heading(format!("Layout {}", self.profile.view.slot + 1));
                     ui.add(
                         TextEdit::singleline(&mut self.draft_title)
                             .char_limit(24)
@@ -1192,7 +1263,11 @@ impl App {
                 });
                 ui.weak("Arrange up to six Develop sliders. Saving updates your profile.");
                 let mut candidate = self.profile.clone();
-                candidate.replace_slot(self.slot, &self.draft_title, self.draft.clone());
+                candidate.replace_slot(
+                    self.profile.view.slot,
+                    &self.draft_title,
+                    self.draft.clone(),
+                );
                 let valid = candidate.valid();
                 if !valid {
                     ui.colored_label(
@@ -1242,9 +1317,12 @@ impl App {
                         .inner
                         .clicked()
                     {
-                        self.profile
-                            .replace_slot(self.slot, &self.draft_title, self.draft.clone());
-                        self.select_slot(self.slot);
+                        self.profile.replace_slot(
+                            self.profile.view.slot,
+                            &self.draft_title,
+                            self.draft.clone(),
+                        );
+                        self.select_slot(self.profile.view.slot);
                         self.save();
                         self.configure = false;
                     }
@@ -1262,11 +1340,7 @@ pub fn palette_id() -> ViewportId {
 
 impl App {
     fn panel_title(&self) -> &str {
-        if self.custom {
-            &self.profile.titles[self.slot]
-        } else {
-            LAYOUTS[self.index]
-        }
+        self.profile.view.title(&self.profile)
     }
 
     fn edit_menu(&mut self, ctx: &Context) {
@@ -1338,6 +1412,7 @@ impl App {
     pub fn floating_panel(&mut self, ctx: &Context) {
         let blocked = self.radial || self.configure || self.menu_draft.is_some();
         let id = palette_id();
+        self.origin = id;
         ctx.show_viewport_immediate(
             id,
             ViewportBuilder::default()
@@ -1349,10 +1424,11 @@ impl App {
                 if class == ViewportClass::Embedded || ctx.input(|i| i.viewport().close_requested())
                 {
                     self.floating = false;
+                    self.cancel_child_edits();
                     return;
                 }
                 if ctx.input(|i| i.focused) && !blocked {
-                    self.focused_input(ctx);
+                    self.focused_input(ctx, None);
                 }
                 CentralPanel::default().show(ctx, |ui| {
                     ui.add_enabled_ui(!blocked, |ui| {
@@ -1361,6 +1437,7 @@ impl App {
                             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                                 if ui.button("Dock").clicked() {
                                     self.floating = false;
+                                    self.cancel_child_edits();
                                 }
                                 if self.panel.linked() && ui.button("Unlink").clicked() {
                                     self.unlink()
@@ -1412,6 +1489,7 @@ impl App {
                 });
             },
         );
+        self.origin = ViewportId::ROOT;
     }
 }
 
@@ -1623,4 +1701,286 @@ impl App {
             }
         });
     }
+}
+
+impl App {
+    pub fn window_focused(ctx: &Context, id: ViewportId) -> bool {
+        ctx.input(|i| {
+            if id == ViewportId::ROOT {
+                i.focused
+            } else {
+                i.raw
+                    .viewports
+                    .get(&id)
+                    .is_some_and(|v| v.focused == Some(true) && !v.close_requested())
+            }
+        })
+    }
+    fn cancel_child_edits(&mut self) {
+        self.input.clear();
+        if self
+            .queued
+            .as_ref()
+            .is_some_and(|e| e.owner != ViewportId::ROOT)
+        {
+            self.queued = None;
+        }
+    }
+    pub fn detached_panels(&mut self, ctx: &Context) {
+        if self.page != Page::Edit || self.profile.view.count() == 0 {
+            return;
+        }
+        let blocked = self.radial || self.configure || self.menu_draft.is_some();
+        for (i, key) in self.ids().iter().enumerate() {
+            if !self.profile.view.detached(i) {
+                continue;
+            }
+            let id = ViewportId::from_hash_of(("row", self.profile.view.key(), key));
+            let name = label(key);
+            let mut close = false;
+            self.origin = id;
+            let mut builder = ViewportBuilder::default()
+                .with_title(format!("Huefletch • {name}"))
+                .with_always_on_top()
+                .with_inner_size([542., 112.])
+                .with_min_inner_size([494., 112.]);
+            if !ctx.input(|inp| inp.raw.viewports.contains_key(&id))
+                && let Some(rect) = ctx.input(|inp| inp.viewport().inner_rect)
+            {
+                builder = builder.with_position(
+                    rect.min
+                        + vec2(
+                            (rect.width() - 552.).max(0.),
+                            160. + i as f32 * ((rect.height() - 300.) / 5.).clamp(40., 130.),
+                        ),
+                );
+            }
+            ctx.show_viewport_immediate(id, builder, |ctx, class| {
+                if class == ViewportClass::Embedded
+                    || ctx.input(|inp| inp.viewport().close_requested())
+                {
+                    close = true;
+                    return;
+                }
+                if ctx.input(|inp| inp.focused) && !blocked {
+                    self.focused_input(ctx, Some(i));
+                }
+                CentralPanel::default().show(ctx, |ui| {
+                    ui.push_id(id, |ui| {
+                        let ready = self.offline() || self.panel.linked();
+                        ui.horizontal(|ui| {
+                            ui.strong(self.panel_title());
+                            if self.offline() {
+                                ui.weak("Practice");
+                            } else if self.panel.linked() {
+                                ui.colored_label(accent(ui), "Linked");
+                            } else {
+                                ui.weak("Link in the main editor");
+                            }
+                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                close = ui.button("Dock").clicked();
+                                if self.panel.linked() && ui.button("Unlink").clicked() {
+                                    self.unlink();
+                                }
+                                ui.add_enabled(
+                                    !blocked && ready,
+                                    egui::Checkbox::new(&mut self.profile.coarse, "Coarse"),
+                                );
+                            });
+                        });
+                        ui.separator();
+                        ui.add_enabled_ui(
+                            !blocked && (self.offline() || self.panel.linked()),
+                            |ui| {
+                                self.slider(ui, i, key);
+                            },
+                        );
+                    });
+                });
+            });
+            self.origin = ViewportId::ROOT;
+            if close {
+                self.profile.view.toggle(i);
+                self.cancel_child_edits();
+            }
+        }
+    }
+}
+
+#[derive(Default)]
+pub struct SetupBrowser {
+    named: huefletch::setups::Setups,
+    previous: Option<Profile>,
+    draft: String,
+    confirm: Option<String>,
+    error: Option<String>,
+}
+impl App {
+    fn open_setups(&mut self) {
+        if self.safe_mode {
+            return;
+        }
+        self.setups.confirm = None;
+        self.setups.error = None;
+        match (huefletch::setups::Setups::load(), storage::previous()) {
+            (Ok(named), Ok(previous)) => {
+                self.setups.named = named;
+                self.setups.previous = previous;
+            }
+            (Err(e), _) | (_, Err(e)) => self.setups.error = Some(e.to_string()),
+        }
+    }
+    fn switch_setup(&mut self, ctx: &Context, next: Profile) {
+        if self.panel.busy() || self.queued.is_some() || self.safe_mode {
+            return;
+        }
+        if let Err(e) = storage::switch(&self.profile, &next) {
+            self.info = e.to_string();
+            return;
+        }
+        self.unlink();
+        self.floating = false;
+        self.setups.previous = Some(std::mem::replace(&mut self.profile, next));
+        self.controller.changed_profile(&self.profile);
+        self.focus = 0;
+        self.setups.confirm = None;
+        self.page = Page::Edit;
+        theme(ctx, self.profile.light);
+        self.info = "Setup applied. Restore the previous setup from Setups.".into();
+    }
+    fn setup_browser(&mut self, ui: &mut Ui) {
+        title(
+            ui,
+            "Setups",
+            "Save the current layout, detached sliders, keys, steps, menus and appearance together.",
+        );
+        if self.safe_mode {
+            ui.weak("Restart without safe mode to manage saved setups.");
+            return;
+        }
+        if let Some(error) = &self.setups.error {
+            ui.label(format!("Saved setups could not be opened. {error}"));
+            if ui.button("Retry").clicked() {
+                self.open_setups()
+            }
+            return;
+        }
+        let ready = !self.panel.busy() && self.queued.is_none();
+        let mut apply = None;
+        card(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.strong("Current setup");
+                ui.weak(summary(&self.profile));
+            });
+            ui.horizontal_wrapped(|ui| {
+                let count = self.setups.named.entries().count();
+                ui.add(
+                    TextEdit::singleline(&mut self.setups.draft)
+                        .char_limit(32)
+                        .desired_width(240.)
+                        .hint_text("Setup name"),
+                );
+                if ui
+                    .add_enabled(
+                        !self.setups.draft.trim().is_empty() && count < huefletch::setups::LIMIT,
+                        Button::new("Save as new"),
+                    )
+                    .clicked()
+                {
+                    match self.setups.named.save_as(&self.setups.draft, &self.profile) {
+                        Ok(()) => {
+                            self.setups.draft.clear();
+                            self.setups.confirm = None;
+                            self.info = "Setup saved".into();
+                        }
+                        Err(e) => self.info = e.to_string(),
+                    }
+                }
+                ui.weak(format!("{count} of {} saved", huefletch::setups::LIMIT));
+            });
+        });
+        ui.add_space(6.);
+        if ready {
+            ui.weak("Applying a setup unlinks the selection and saves your current settings for one-step undo.");
+        } else {
+            ui.weak("Wait for Lightroom to finish the current request before switching.");
+        }
+        if let Some(previous) = &self.setups.previous {
+            card(ui, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui.strong("Previous setup");
+                    ui.weak(summary(previous));
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        if ui.add_enabled(ready, Button::new("Restore")).clicked() {
+                            apply = Some(previous.clone())
+                        }
+                    });
+                });
+            });
+        }
+        ui.add_space(6.);
+        caption(ui, "SAVED SETUPS");
+        if self.setups.named.entries().next().is_none() {
+            ui.weak("Enter a name above to save your first setup.");
+        }
+        let mut remove = None;
+        for (name, p) in self.setups.named.entries() {
+            ui.push_id(name, |ui| {
+                card(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.vertical(|ui| {
+                            ui.strong(name);
+                            ui.weak(summary(p));
+                        });
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            if self.setups.confirm.as_ref() == Some(name) {
+                                if ui.button("Delete copy").clicked() {
+                                    remove = Some(name.clone())
+                                }
+                                if ui.button("Cancel").clicked() {
+                                    self.setups.confirm = None;
+                                }
+                            } else {
+                                if ui.add_enabled(ready, Button::new("Apply")).clicked() {
+                                    apply = Some(p.clone())
+                                }
+                                if ui.button("Delete…").clicked() {
+                                    self.setups.confirm = Some(name.clone());
+                                }
+                            }
+                        });
+                    });
+                    ui.collapsing("Review layouts", |ui| {
+                        for (i, title) in p.titles.iter().enumerate() {
+                            ui.strong(title);
+                            ui.label(
+                                p.slot(i)
+                                    .iter()
+                                    .map(|k| label(k))
+                                    .collect::<Vec<_>>()
+                                    .join(" · "),
+                            );
+                        }
+                    });
+                });
+            });
+        }
+        if let Some(name) = remove {
+            self.info = show_result(self.setups.named.delete(&name), |_| {
+                "Saved copy deleted".into()
+            });
+            self.setups.confirm = None;
+        } else if let Some(next) = apply {
+            self.switch_setup(ui.ctx(), next);
+        }
+    }
+}
+fn summary(p: &Profile) -> String {
+    format!(
+        "{}  ·  {} detached overall  ·  {} keys  ·  {}×",
+        p.view.title(p),
+        p.view.count(),
+        p.keys.len() + p.increase.len() + p.decrease.len(),
+        p.step
+    )
 }
