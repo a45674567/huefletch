@@ -43,6 +43,11 @@ struct StatusMenu: View {
             item(store.isKeyReferenceVisible ? "Hide Key Reference" : "Show Key Reference") { store.toggleKeyReference() }
             item("Radial Menu") { store.toggleRadial() }
             item("Open Editing Panel") { FloatingPanels.shared.showBasic(store) }
+            if store.midi.live {
+                item("Stop MIDI Input") { store.midi.stopLive() }
+            } else {
+                item("MIDI Controller…") { FloatingPanels.shared.showMIDI(store) }
+            }
             item("Panel Profiles…") { FloatingPanels.shared.showProfiles(store) }
             item("Open Studio") { store.studio.open(store) }
             item("Open Huefletch…") {

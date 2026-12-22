@@ -110,26 +110,43 @@ struct FocusDialBar: View {
 }
 
 /// Standalone practice values. No store, socket or catalog access.
-struct FocusDialPractice: View {
-    let map: Keymap
-    @State private var dial: FocusDial
-    @State private var values = [0.25, -8, 12, 26]
+@MainActor @Observable
+final class FocusPractice {
+    private(set) var dial = FocusDial()
+    private(set) var values = [0.25, -8, 12, 26]
+    var index: Int? { dial.parameter.flatMap { BasicCoordinator.controls.firstIndex(of: $0) } }
 
     init(map: Keymap) {
+        turn(.next, map: map)
+    }
+
+    func turn(_ key: FocusKey, map: Keymap) {
+        if let (_, delta) = dial.handle(key, controls: BasicCoordinator.controls, map: map), let index {
+            let limit = index == 0 ? 5.0 : 100.0
+            values[index] = min(limit, max(-limit, values[index] + delta))
+        }
+    }
+}
+
+struct FocusDialPractice: View {
+    let map: Keymap
+    @State private var local: FocusPractice
+    private let external: FocusPractice?
+    private var example: FocusPractice { external ?? local }
+
+    init(map: Keymap, example: FocusPractice? = nil) {
         self.map = map
-        var sample = FocusDial()
-        _ = sample.handle(.next, controls: BasicCoordinator.controls, map: map)
-        _dial = State(initialValue: sample)
+        external = example
+        _local = State(initialValue: example ?? FocusPractice(map: map))
     }
 
     var body: some View {
+        let index = example.index
+        let values = example.values
         VStack(alignment: .leading, spacing: 14) {
             Text("Practice").font(.headline)
-            FocusDialBar(dial: dial, map: map, value: index.map { values[$0] }) { key in
-                if let (_, delta) = dial.handle(key, controls: BasicCoordinator.controls, map: map), let index {
-                    let limit = index == 0 ? 5.0 : 100.0
-                    values[index] = min(limit, max(-limit, values[index] + delta))
-                }
+            FocusDialBar(dial: example.dial, map: map, value: index.map { values[$0] }) { key in
+                example.turn(key, map: map)
             }
             ForEach(BasicCoordinator.controls.indices, id: \.self) { i in
                 HStack {
@@ -146,6 +163,4 @@ struct FocusDialPractice: View {
         }.padding(18).frame(width: 380)
         .background(.background, in: RoundedRectangle(cornerRadius: 12))
     }
-
-    private var index: Int? { dial.parameter.flatMap { BasicCoordinator.controls.firstIndex(of: $0) } }
 }

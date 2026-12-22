@@ -146,6 +146,7 @@ final class FloatingPanels {
     private var radial: PanelHost?
     private var radialEditor: NSWindow?
     private var profiles: NSWindow?
+    private var midiWindow: MIDISetupWindow?
     private var radialFocus: MainObservation?
     private var radialTimeout: Task<Void, Never>?
     private var focusObserver: MainObservation?
@@ -214,6 +215,29 @@ final class FloatingPanels {
 
     var hasPanelEditor: Bool {
         editor?.isVisible == true || radialEditor?.isVisible == true || precision?.isVisible == true
+    }
+
+    func showMIDI(_ owner: CommandStore) {
+        if let midiWindow, midiWindow.isVisible {
+            NSApp.activate()
+            midiWindow.makeKeyAndOrderFront(nil)
+            return
+        }
+        let window = MIDISetupWindow(contentRect: .zero, styleMask: [.titled, .closable],
+                                     backing: .buffered, defer: false)
+        midiWindow = window
+        window.title = "MIDI Controller"
+        window.isReleasedWhenClosed = false
+        window.dial = owner.midi
+        owner.midi.open(owner)
+        let host = NSHostingView(rootView: MIDISetupView(dial: owner.midi, map: owner.keymap.keymap) {
+            [weak window] in window?.close()
+        })
+        window.contentView = host
+        window.setContentSize(host.fittingSize)
+        window.center()
+        NSApp.activate()
+        window.makeKeyAndOrderFront(nil)
     }
 
     func showProfiles(_ owner: CommandStore) {

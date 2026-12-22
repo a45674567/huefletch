@@ -10,12 +10,15 @@ let package = Package(
     ],
     targets: [
         .target(name: "HuefletchCore"),
-        .executableTarget(name: "HuefletchApp", dependencies: ["HuefletchCore"]),
+        .target(name: "MIDIWords", linkerSettings: [.linkedFramework("CoreMIDI", .when(platforms: [.macOS]))]),
+        .executableTarget(name: "HuefletchApp", dependencies: [
+            "HuefletchCore", .target(name: "MIDIWords", condition: .when(platforms: [.macOS]))
+        ]),
         .testTarget(name: "HuefletchCoreTests", dependencies: ["HuefletchCore"]),
     ]
 )
 
 
 #if os(macOS)
-package.targets.append(.testTarget(name: "HuefletchAppTests", dependencies: ["HuefletchApp"]))
+package.targets.append(.testTarget(name: "HuefletchAppTests", dependencies: ["HuefletchApp", "MIDIWords"]))
 #endif

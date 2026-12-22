@@ -168,6 +168,7 @@ final class CommandStore {
     let basic = BasicCoordinator()
     let layouts = PanelLayouts()
     let radial = RadialSettings()
+    let midi = MIDIDial()
     let panelProfiles = PanelProfiles()
     private(set) var layerRevision: UInt64 = 0
     private var importing = false
@@ -347,6 +348,7 @@ final class CommandStore {
     @ObservationIgnored private var layerConnected = false
 
     private func refreshLayer() {
+        midi.invalidate()
         layerRevision &+= 1
         layerConnected = isConnected
         FloatingPanels.shared.closeRadial()
@@ -468,6 +470,7 @@ final class CommandStore {
             // calling the bridge. Drop work from a stopped/replaced monitor.
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.monitorSession == session else { return }
+                if intents.contains(.togglePause(isPaused: true)) { self.midi.stopLive() }
                 self.dispatcher?.handle(intents)
             }
         }

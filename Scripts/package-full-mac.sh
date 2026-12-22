@@ -19,6 +19,7 @@ verify_app() {
         grep -E '(_CGEventTapCreate|_CGEventTapCreateWithOptions)([[:space:]]|$)' "$check/$arch.imports"
         grep -E '_AXIsProcessTrusted(WithOptions)?([[:space:]]|$)' "$check/$arch.imports"
         otool -arch "$arch" -L "$exe" > "$check/$arch.libs"
+        grep -F '/CoreMIDI.framework/' "$check/$arch.libs"
         grep -F '/SwiftUI.framework/' "$check/$arch.libs"
     done
     lipo -archs "$exe"

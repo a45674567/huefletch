@@ -31,6 +31,10 @@ struct FloatingPanelsScreen: View {
                 SettingRow(title: "Focus Dial", detail: "Use a keyboard or programmable dial to step through linked sliders and adjust the selected value.") {
                     Button("Assign Keys…") { FloatingPanels.shared.editRadial(store, dial: true) }
                 }
+                SettingRow(title: "MIDI controller", detail: "Learn a relative encoder and buttons for the Focus Dial. Test both directions before enabling live input.") {
+                    if store.midi.live { Button("Stop Input") { store.midi.stopLive() } }
+                    Button("Set Up MIDI…") { FloatingPanels.shared.showMIDI(store) }
+                }
                 SettingRow(title: "Radial menu", detail: "Choose eight actions and optional keys for each Lightroom tool. Open the menu with ⌥⌘R in Huefletch.") {
                     Button("Customize…") { FloatingPanels.shared.editRadial(store) }
                     Button("Open Menu") { store.toggleRadial() }.disabled(store.radialWorkspace == nil)

@@ -1,9 +1,9 @@
-# Huefletch for Mac · Preview 17
+# Huefletch for Mac · Preview 18
 
 ## Install and connect
 
 1. Quit Lightroom Classic and any running copies of Huefletch. Unzip the universal app and move it to Applications. Preview builds use an ad hoc signature and have no Apple notarization. Keep macOS security protections enabled.
-2. Open Huefletch. In General, install or reinstall the bundled Lightroom plug-in while Classic is closed. Restart Classic and check that Plug-in Manager reports Huefletch 0.10.0-preview.17. The Mac app's short version is 0.10.0.
+2. Open Huefletch. In General, install or reinstall the bundled Lightroom plug-in while Classic is closed. Restart Classic and check that Plug-in Manager reports Huefletch 0.10.0-preview.18. The Mac app's short version is 0.10.0.
 3. Use a disposable catalog with one selected photo and Auto Sync off. For global Dial Keys, enable Shortcuts and grant macOS Accessibility access. The slider controls work independently of the global keyboard monitor.
 4. Choose Lightroom → Open Editing Panel from Huefletch or press Option-Command-B while Huefletch is active. You can also use the menu bar icon or Floating panels.
 
@@ -14,6 +14,19 @@
 - In Crop, use the ratio buttons or link the angle slider. The plug-in restricts ratios for rotated crops. In Remove, choose a mode and finish the operation on Lightroom's canvas. Removal features depend on host support.
 - In Library, flag, rate and navigate the current selection. These buttons operate directly in Lightroom. Check your selection before using them.
 - The pin keeps the current workspace visible. Incompatible controls are disabled until Lightroom returns to that workspace. Unpin to resume following the current tool.
+
+## MIDI controllers
+
+Open **Floating panels → MIDI controller → Set Up MIDI** or **MIDI Controller** in the menu bar. This optional input works with a device that appears as a MIDI source in macOS. It requires a relative Control Change (CC) encoder. Absolute knobs, jog wheels that only send scroll events and proprietary controller protocols are unsupported. If the same device also emulates keys or a mouse, disable those outputs for the mapped controls to avoid double edits. MIDI mode itself does not require keyboard Accessibility access.
+
+1. Choose the input. If you plugged it in after opening the window, click Refresh. Only the selected input is monitored.
+2. Select the encoder format in the controller software and Huefletch. For a single backward and forward tick, two’s complement sends 127 and 1, binary offset sends 63 and 65, and sign and magnitude sends 65 and 1. Use Reverse if necessary. Keep acceleration below nine ticks per message.
+3. Click Learn beside Turn dial. Turn the encoder one tick. Optionally learn Previous slider, Next slider and Switch step size with distinct momentary buttons. Send Note On and Note Off, or a nonzero CC press and a zero CC release. The channel, group and control number identify each assignment.
+4. Test both directions in Practice. Check the displayed value moves by the expected amount and returns to its starting point. Practice uses sample values even when Lightroom is connected. Click **Enable Live Input** only after verifying your mappings.
+5. Close the setup window, return to Lightroom Classic and link a layout with sliders. Click the dial icon in the editing panel or use a learned Next or Previous button to select a target. Turn the dial while Lightroom Classic is frontmost. The linked slider, step sizes and target checks are shared with Focus Dial.
+6. Choose **Stop MIDI Input** in the menu bar to stop. Closing the window in Practice disconnects the input. Closing it after enabling live input keeps listening for this session. Unplugging the controller or quitting Huefletch stops input. To reconnect, select the input and practice again. Assignments are saved locally by MIDI source ID and are separate from exported panel profiles.
+
+If a burst is discarded or the input goes offline, check the last adjustment in Classic before reconnecting. The setup window only reads MIDI and never sends data to a device.
 
 ## Focus Dial
 
