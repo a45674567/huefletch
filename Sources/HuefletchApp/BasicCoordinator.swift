@@ -19,6 +19,8 @@ final class BasicCoordinator {
     }
 
     static let controls = ["Exposure", "Contrast", "Highlights", "Shadows"]
+    @ObservationIgnored private var parameters = BasicCoordinator.controls
+    @ObservationIgnored private var workspace = PanelWorkspace.develop
     private struct Operation {
         let id: String
         let action: String
@@ -43,8 +45,11 @@ final class BasicCoordinator {
     @ObservationIgnored private var held: String?
     @ObservationIgnored private var blocked: String?
 
-    func link(send: @escaping (LightroomRequest) -> Int?) {
+    func link(layout: PanelLayout? = nil, send: @escaping (LightroomRequest) -> Int?) {
         guard !active else { return }
+        if let layout, !layout.valid || layout.parameters.isEmpty { return }
+        parameters = layout?.parameters ?? Self.controls
+        workspace = layout?.workspace ?? .develop
         active = true
         status = "Checking selection…"
         self.send = send
@@ -94,16 +99,16 @@ final class BasicCoordinator {
         switch kind {
         case .gesture(.begin, let id):
             blocked = nil
-            held = active && Self.controls.contains(id ?? "") ? id : nil
+            held = active && parameters.contains(id ?? "") ? id : nil
         case .gesture(.end, _):
             held = nil
             blocked = nil
         case .adjust(.develop, let id, let delta):
             if blocked == id { return true }
-            if active && Self.controls.contains(id) { step(id, by: delta); return true }
+            if active && parameters.contains(id) { step(id, by: delta); return true }
         case .reset(.develop, let id):
             if blocked == id { return true }
-            if active && Self.controls.contains(id) { reset(id); return true }
+            if active && parameters.contains(id) { reset(id); return true }
         default: break
         }
         return false
@@ -152,7 +157,8 @@ final class BasicCoordinator {
 
     private func issue(_ request: Request) {
         timer?.cancel()
-        var payload: [String: Any] = ["op": "arm", "group": "Basic"]
+        var payload: [String: Any] = ["op": "arm", "group": "Panel",
+                                      "workspace": workspace.rawValue, "controls": parameters]
         if let ticket {
             sequence += 1
             payload = ["op": "read", "ticket": ticket, "seq": sequence]
@@ -184,7 +190,7 @@ final class BasicCoordinator {
         let text = ack.message ?? ""
         guard ack.accepted else {
             if case .arm = current.request, text.contains("Unknown control") {
-                stop("Install the Preview 10 plug-in and restart Lightroom.")
+                stop("Install the Preview 11 plug-in and restart Lightroom.")
             } else {
                 stop(text.isEmpty ? "Lightroom refused the request." : String(text.suffix(120)))
             }
@@ -201,7 +207,7 @@ final class BasicCoordinator {
         case .read:
             guard text.hasPrefix("HFBasic/"),
                   let values = try? JSONDecoder().decode([String: Reading].self, from: Data(text.dropFirst(8).utf8)),
-                  Set(values.keys) == Set(Self.controls), values.values.allSatisfy(\.valid) else {
+                  Set(values.keys) == Set(parameters), values.values.allSatisfy(\.valid) else {
                 stop("Invalid slider data. Check the plug-in."); return true
             }
             readings = values

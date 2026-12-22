@@ -7,11 +7,13 @@ local catalog={getTargetPhoto=function() return photo end,getTargetPhotos=functi
 end}
 local values={Exposure=0.1,Contrast=10,Highlights=-50,Shadows=20}
 local changeDuringRead=false
+local mask="mask-1"
 local sdk={
     LrApplication={activeCatalog=function() return catalog end},
     LrApplicationView={getCurrentModuleName=function() return "develop" end},
     LrDate={currentTime=function() return time end},LrTasks={pcall=pcall},
     LrDevelopController={
+        getSelectedMask=function() return mask end,
         getSelectedTool=function() return tool end,
         getValue=function(id) return values[id] end,
         getRange=function(id)
@@ -77,4 +79,40 @@ link()
 photo={localIdentifier=3}
 assert(not send("edit","Contrast","reset"))
 assert(writes==3)
+local function panel(workspace,controls)
+    local ok,msg=Studio.run(Json.encode({op="arm", group="Panel", workspace=workspace,
+                                        controls=Json.array(controls)}))
+    if ok then ticket=msg:sub(5);seq=0 end
+    return ok
+end
+values.Vibrance=22
+assert(panel("Develop",{"Vibrance","Exposure"}))
+local custom=read()
+assert(custom.Vibrance.value==22 and custom.Contrast==nil)
+assert(not send("edit","Contrast","set",0))
+assert(not panel("Develop",{}))
+assert(not panel("Develop",{"Exposure","Exposure"}))
+assert(not panel("Develop",{"Exposure","Vibrance","Highlights","Shadows","Contrast","Whites","Blacks"}))
+assert(not panel("Develop",{"local_Exposure"}))
+assert(not panel("Develop",{"straightenAngle"}))
+tool="crop"
+assert(not panel("Develop",{"Exposure"}))
+values.straightenAngle=0
+assert(panel("Crop",{"straightenAngle"}))
+assert(read().straightenAngle.value==0)
+tool="masking"
+assert(not panel("Masking",{"Exposure"}))
+values.local_Exposure=0
+assert(panel("Masking",{"local_Exposure"}))
+assert(read().local_Exposure.value==0)
+assert(send("edit","local_Exposure","set",0.2))
+mask="mask-2"
+assert(not send("edit","local_Exposure","step",0.1))
+assert(values.local_Exposure==0.2 and writes==4)
+mask=nil
+assert(not panel("Masking",{"local_Exposure"}))
+tool="dust"
+assert(not panel("Remove",{"Exposure"}))
+tool="loupe"
+print("Workspace, custom layout and selected-mask guards passed.")
 print("Basic panel snapshots, edits, stale sequences, ranges and selection guards passed.")

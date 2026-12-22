@@ -134,6 +134,8 @@ final class FloatingPanels {
 
     private weak var store: CommandStore?
     private var basic: PanelHost?
+    private var detached = [String: PanelHost]()
+    private var editor: NSWindow?
     private var focusObserver: MainObservation?
     private var palette: PanelHost?
     private var keyReference: PanelHost?
@@ -155,8 +157,30 @@ final class FloatingPanels {
 
     private func rebuildForTheme() {
         basic?.rebuild()
+        for host in detached.values { host.rebuild() }
         palette?.rebuild()
         keyReference?.rebuild()
+    }
+
+    func editLayouts(_ owner: CommandStore) {
+        if editor == nil {
+            let window = NSWindow(contentRect: .zero, styleMask: [.titled, .closable],
+                                  backing: .buffered, defer: false)
+            window.title = "Huefletch Layouts"
+            window.isReleasedWhenClosed = false
+            window.center()
+            editor = window
+        }
+        guard let editor else { return }
+        if !editor.isVisible {
+            let view = LayoutEditor(layouts: owner.layouts) { [weak editor] in editor?.close() }
+            let host = NSHostingView(rootView: view)
+            editor.contentView = host
+            editor.setContentSize(host.fittingSize)
+            editor.center()
+        }
+        NSApp.activate()
+        editor.makeKeyAndOrderFront(nil)
     }
 
     func showBasic(_ owner: CommandStore) {
@@ -175,11 +199,38 @@ final class FloatingPanels {
         }
         let pointer = NSEvent.mouseLocation
         basic?.show(fallbackTopLeft: NSPoint(x: pointer.x + 20, y: pointer.y + 60))
+        syncDetached()
+    }
+
+    /// Detached views share the owner's link and never start their own timer.
+    func syncDetached() {
+        guard let store, let basic, basic.panel.isVisible else { return }
+        let layout = store.layouts.current
+        let prefix = "org.huefletch.row.\(layout.id.uuidString)."
+        let desired = Set(layout.detached.map { prefix + $0 })
+        for key in Array(detached.keys) where !desired.contains(key) {
+            detached.removeValue(forKey: key)?.hide()
+        }
+        let frame = basic.panel.frame
+        let visible = basic.panel.screen?.visibleFrame ?? frame
+        let x = frame.maxX + 336 <= visible.maxX ? frame.maxX + 10 : frame.minX - 336
+        for (index, row) in layout.rows.filter({ layout.detached.contains($0) }).enumerated() {
+            let key = prefix + row
+            guard detached[key] == nil else { continue }
+            let host = PanelHost(positionKey: key, allowsKey: false) {
+                AnyView(BasicPanel(store: store, detachedRow: row, ownerID: layout.id))
+            }
+            detached[key] = host
+            let y = min(visible.maxY, max(frame.maxY, visible.minY + 145 * CGFloat(desired.count)))
+            host.show(fallbackTopLeft: NSPoint(x: x, y: y - 140 * CGFloat(index)))
+        }
     }
 
     func closeBasic() {
         store?.basic.stop()
         basic?.hide()
+        for host in detached.values { host.hide() }
+        detached.removeAll()
     }
 
     func previewPalette() {

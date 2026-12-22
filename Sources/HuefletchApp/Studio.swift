@@ -70,7 +70,7 @@ final class Studio: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
     /// and discard unsent WebKit movement before it can replace the new link.
     func yieldToBasic() -> Bool {
         guard pending == nil, sampler == nil else { return false }
-        view?.evaluateJavaScript("if (typeof release === 'function') release('Basic panel selected. Relink to use Studio.')",
+        view?.evaluateJavaScript("if (typeof release === 'function') release('Editing panel selected. Relink to use Studio.')",
                                  completionHandler: nil)
         return true
     }

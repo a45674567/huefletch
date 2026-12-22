@@ -32,7 +32,7 @@ struct HuefletchApp: App {
         .defaultSize(width: 960, height: 760)
         .commands {
             CommandMenu("Lightroom") {
-                Button("Open Basic Panel") { FloatingPanels.shared.showBasic(store) }
+                Button("Open Editing Panel") { FloatingPanels.shared.showBasic(store) }
                     .keyboardShortcut("b", modifiers: [.command, .option])
                 Button("Open Studio") { store.studio.open(store) }
                     .keyboardShortcut("s", modifiers: [.command, .option])
@@ -161,6 +161,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 final class CommandStore {
     let studio = Studio()
     let basic = BasicCoordinator()
+    let layouts = PanelLayouts()
     private(set) var presetsTruncated = false
     private(set) var responses: [LightroomAck] = []
     private(set) var acceptedAdjustments = 0
@@ -207,6 +208,11 @@ final class CommandStore {
 
     func start() {
         guard client == nil else { return }
+        layouts.changed = { [weak self] reset in
+            guard let self else { return }
+            if reset { self.basic.stop("Layout changed. Link the selection to edit.") }
+            FloatingPanels.shared.syncDetached()
+        }
 
         // General → Profile says so too.
         if let unreadable = keymap.unreadable {
@@ -302,12 +308,13 @@ final class CommandStore {
     }
 
     func linkBasic() {
-        guard isConnected, !basic.active else { return }
+        guard isConnected, !basic.active, PanelWorkspace.resolve(context) == layouts.workspace,
+              !layouts.current.parameters.isEmpty else { return }
         guard studio.yieldToBasic() else {
             basic.stop("Wait for Studio to finish, then link again.")
             return
         }
-        basic.link { [weak self] request in
+        basic.link(layout: layouts.current) { [weak self] request in
             guard let self, self.isConnected else { return nil }
             return self.transmit(request)
         }
@@ -514,6 +521,7 @@ final class CommandStore {
             basic.stop("The tool or module changed. Relink the photo.")
         }
         context = newContext
+        layouts.follow(newContext)
         // Lightroom's shortcuts follow its interface language: the warnings
         // and the keys Huefletch presses follow it too (English when unknown).
         if languageChanged {

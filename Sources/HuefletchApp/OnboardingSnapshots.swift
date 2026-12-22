@@ -54,6 +54,15 @@ enum OnboardingSnapshots {
                     "Shadows": .init(value: 26, minimum: -100, maximum: 100)
                 ]
                 capture(BasicPanel(store: store, preview: basic), width: 334, name: "basic-\(suffix)", to: directory, scheme: scheme)
+                let library = store.layouts.selected(for: .library)
+                capture(BasicPanel(store: store, preview: [:], sample: library), width: 334,
+                        name: "culling-\(suffix)", to: directory, scheme: scheme)
+                var single = store.layouts.selected(for: .develop)
+                single.detached = ["Exposure"]
+                capture(BasicPanel(store: store, preview: basic, detachedRow: "Exposure", ownerID: single.id, sample: single),
+                        width: 316, name: "detached-\(suffix)", to: directory, scheme: scheme)
+                capture(LayoutEditor(layouts: store.layouts, close: {}), width: 530,
+                        name: "layouts-\(suffix)", to: directory, scheme: scheme)
                 capture(StatusMenu(store: store), width: 270, name: "status-menu-\(suffix)", to: directory, scheme: scheme)
             }
             HUDSnapshots.renderStills(to: directory, suffix: "")

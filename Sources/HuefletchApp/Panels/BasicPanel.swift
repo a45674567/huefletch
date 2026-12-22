@@ -5,90 +5,157 @@ import HuefletchCore
 struct BasicPanel: View {
     let store: CommandStore
     var preview: [String: BasicCoordinator.Reading]? = nil
+    var detachedRow: String?
+    var ownerID: UUID?
+    var sample: PanelLayout?
     private var session: BasicCoordinator { store.basic }
+    private var layout: PanelLayout { sample ?? store.layouts.current }
+    private var matches: Bool {
+        preview != nil || (store.isConnected && PanelWorkspace.resolve(store.context) == layout.workspace)
+    }
     @State private var hovered: String?
 
     var body: some View {
-        let linked = session.active || preview != nil
-        PanelChrome(title: "Basic", subtitle: "Develop", trailing: AnyView(
-            Button { FloatingPanels.shared.closeBasic() } label: {
-                Image(systemName: "xmark").foregroundStyle(.secondary)
-                    .frame(width: 28, height: 28).contentShape(Rectangle())
+        if let id = detachedRow {
+            if ownerID == layout.id && layout.detached.contains(id) {
+                PanelChrome(title: layout.name, subtitle: layout.workspace.rawValue, trailing: AnyView(
+                    Button {
+                        store.layouts.detach(id, in: layout.id, enabled: false)
+                    } label: {
+                        Image(systemName: "arrow.down.right.and.arrow.up.left").frame(width: 26, height: 26)
+                    }.buttonStyle(.plain).help("Return to editing panel").accessibilityLabel("Return to editing panel")
+                )) {
+                    control(id).padding(8)
+                }.frame(width: 316)
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Close Basic panel")
-        )) {
-            VStack(spacing: 6) {
-                HStack(spacing: 8) {
-                    Image(systemName: linked ? "link" : "link.badge.plus")
-                        .foregroundStyle(linked ? Color.accentColor : Color.secondary)
-                        .accessibilityHidden(true)
-                    Text(status).font(.callout).foregroundStyle(.secondary)
-                        .lineLimit(3).fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: 0)
-                    Button(linked ? "Unlink" : "Link Selection") {
-                        if linked { session.stop() } else { store.linkBasic() }
+        } else {
+            PanelChrome(title: "Editing", subtitle: layout.workspace.rawValue, trailing: AnyView(header)) {
+                VStack(spacing: 6) {
+                    layoutPicker
+                    linkRow
+                    Divider()
+                    ForEach(layout.rows.filter { !layout.detached.contains($0) }, id: \.self) { id in
+                        control(id)
                     }
-                    .disabled(!linked && !canLink)
-                    .controlSize(.small)
+                    if !layout.detached.isEmpty {
+                        Button("Dock All (\(layout.detached.count))") { store.layouts.dockAll() }
+                            .buttonStyle(.link).controlSize(.small)
+                    }
+                    if !layout.parameters.isEmpty {
+                        Divider()
+                        Label("Scroll on a slider · Shift for alternate steps", systemImage: "computermouse")
+                            .font(.caption).foregroundStyle(.secondary).padding(.vertical, 4)
+                    }
                 }
-                .padding(.horizontal, 8)
-                .frame(minHeight: 38)
-                Divider()
-                ForEach(BasicCoordinator.controls, id: \.self) { id in
-                    row(id, reading: (preview ?? session.readings)[id])
-                }
-                Divider()
-                Label("Scroll on a slider · Shift for alternate steps", systemImage: "computermouse")
-                    .font(.caption).foregroundStyle(.secondary).padding(.vertical, 4)
+                .padding(10)
             }
-            .padding(10)
+            .frame(width: 334)
         }
-        .frame(width: 334)
     }
 
-    private var canLink: Bool {
-        store.isConnected && store.context.module == "develop" && !store.context.isMasking
+    private var header: some View {
+        HStack(spacing: 4) {
+            let pinned = !store.layouts.follows
+            Button { store.layouts.pin(pinned ? nil : layout.workspace) } label: {
+                Image(systemName: pinned ? "pin.fill" : "pin").frame(width: 26, height: 26)
+            }
+            .help(pinned ? "Follow Lightroom" : "Keep this workspace visible")
+            .accessibilityLabel(pinned ? "Follow Lightroom" : "Pin workspace")
+            Button { FloatingPanels.shared.closeBasic() } label: {
+                Image(systemName: "xmark").frame(width: 26, height: 26)
+            }.accessibilityLabel("Close editing panel")
+        }.buttonStyle(.plain)
+    }
+
+    private var layoutPicker: some View {
+        HStack(spacing: 8) {
+            Picker("Layout", selection: Binding(get: { layout.id }, set: { store.layouts.select($0) })) {
+                ForEach(store.layouts.choices(for: layout.workspace)) { choice in
+                    Text(choice.name).tag(choice.id)
+                }
+            }.labelsHidden()
+            Button { FloatingPanels.shared.editLayouts(store) } label: {
+                Image(systemName: "slider.horizontal.3").frame(width: 20)
+            }.help("Edit layouts").accessibilityLabel("Edit layouts")
+        }.padding(.horizontal, 6)
+    }
+
+    private var linkRow: some View {
+        let linked = session.active || preview != nil
+        return HStack(spacing: 8) {
+            Text(status).font(.callout).foregroundStyle(.secondary)
+                .lineLimit(3).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            if !layout.parameters.isEmpty {
+                Button(linked ? "Unlink" : "Link Selection") {
+                    if linked { session.stop() } else { store.linkBasic() }
+                }.disabled(!linked && !matches).controlSize(.small)
+            }
+        }
+        .padding(.horizontal, 8).frame(minHeight: 28)
     }
 
     private var status: String {
+        if !matches {
+            return store.isConnected ? "Switch to \(layout.workspace.rawValue) or unpin this panel." : "Waiting for Lightroom Classic"
+        }
+        if layout.workspace == .library { return "Actions apply to the current selection." }
+        if layout.workspace == .remove { return "Choose a mode, then finish in Lightroom." }
+        if layout.parameters.isEmpty { return "Actions apply to the current photo." }
         if preview != nil { return "Linked to selection" }
-        if !store.isConnected { return "Waiting for Lightroom Classic" }
-        if !canLink { return store.context.isMasking ? "Close Masking to adjust the photo." : "Switch to Develop." }
+        if !session.active && layout.workspace == .masking && session.status == "Select one photo in Develop." {
+            return "Select a finished mask before linking."
+        }
         return session.syncing ? "Updating Lightroom…" : session.status
     }
 
-    private func row(_ id: String, reading: BasicCoordinator.Reading?) -> some View {
+    private func control(_ id: String) -> some View {
         let key = ParameterKey(scope: .develop, id: id)
         let map = store.keymap.keymap
+        let reading = (preview ?? session.readings)[id]
+        let title = PanelWorkspace.label(id)
+        let slider = !id.hasPrefix("@")
         let value = session.targets[id] ?? reading?.value ?? 0
-        let format = id == "Exposure" ? "%+.2f EV" : "%+.0f"
+        let format = id.hasSuffix("Exposure") ? "%+.2f EV" : id == "straightenAngle" ? "%+.2f°" : "%+.0f"
         let shown = reading == nil ? "—" : String(format: format, value)
+        let layoutID = layout.id
         return VStack(spacing: 4) {
             HStack(spacing: 8) {
-                if let chord = map.slot(for: key)?.dial {
+                if slider, let chord = map.slot(for: key)?.dial {
                     Text(map.displayText(for: chord)).font(.caption.monospaced().weight(.medium))
                         .padding(.horizontal, 5).padding(.vertical, 2)
                         .background(.quaternary, in: RoundedRectangle(cornerRadius: 4))
                 }
-                Text(id).font(.body.weight(.medium))
+                Text(title).font(.body.weight(.medium)).lineLimit(1)
                 Spacer()
-                Text(shown).monospacedDigit().foregroundStyle(.secondary)
-                Button { session.reset(id) } label: {
-                    Image(systemName: "arrow.counterclockwise").frame(width: 22, height: 22)
+                if slider {
+                    Text(shown).monospacedDigit().foregroundStyle(.secondary)
+                    Button { if layoutID == store.layouts.current.id { session.reset(id) } } label: {
+                        Image(systemName: "arrow.counterclockwise").frame(width: 22, height: 22)
+                    }
+                    .buttonStyle(.plain).disabled(reading == nil || !matches)
+                    .accessibilityLabel("Reset \(title)").help("Reset \(title) in Lightroom")
                 }
-                .buttonStyle(.plain).disabled(reading == nil)
-                .accessibilityLabel("Reset \(id)").help("Reset \(id) in Lightroom")
+                if detachedRow == nil {
+                    Button { store.layouts.detach(id, in: layoutID, enabled: true) } label: {
+                        Image(systemName: "arrow.up.right.square").frame(width: 22, height: 22)
+                    }.buttonStyle(.plain).help("Detach \(title)").accessibilityLabel("Detach \(title)")
+                }
             }
-            BasicSlider(label: id, reading: reading, value: value, input: map.input,
-                        change: { session.set(id, $0) }, scroll: { steps, shift in
-                guard let pair = map.steps(for: key), let descriptor = ParameterCatalog.descriptor(for: key) else { return }
-                let amount = shift != map.input.swapNormalAndCoarse ? pair.coarse : pair.normal
-                let delta = Double(steps) * amount
-                let limit = descriptor.maximumDelta
-                session.step(id, by: min(limit, max(-limit, delta)))
-            })
-            .frame(height: 20)
+            if slider {
+                BasicSlider(label: title, reading: matches ? reading : nil, value: value, input: map.input,
+                            change: { if layoutID == store.layouts.current.id { session.set(id, $0) } },
+                            scroll: { steps, shift in
+                    guard layoutID == store.layouts.current.id,
+                          let pair = map.steps(for: key), let descriptor = ParameterCatalog.descriptor(for: key) else { return }
+                    let amount = shift != map.input.swapNormalAndCoarse ? pair.coarse : pair.normal
+                    let delta = Double(steps) * amount
+                    let limit = descriptor.maximumDelta
+                    session.step(id, by: min(limit, max(-limit, delta)))
+                }).frame(height: 20)
+            } else {
+                WorkspaceButtons(store: store, group: id, layoutID: layoutID, enabled: matches)
+            }
         }
         .padding(.horizontal, 9).padding(.vertical, 5)
         .background(Color.accentColor.opacity(hovered == id && reading != nil ? 0.10 : 0),

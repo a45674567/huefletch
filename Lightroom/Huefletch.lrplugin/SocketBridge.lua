@@ -294,7 +294,7 @@ local function runQueue(queue)
         -- Dial Key tracking and panel reveal do not change a Basic value.
         -- The actual adjustments still require the linked ticket and sequence.
         local session = _G.huefletchStudio
-        local tracking = session and session.group == "Basic"
+        local tracking = session and (session.group == "Basic" or session.group == "Panel")
             and (batch.kind == "gesture" or batch.name == "revealPanel")
         if session and not tracking and batch.name ~= "studio" and batch.kind ~= "query" and batch.kind ~= "ping" then
             _G.huefletchStudio = nil

@@ -9,9 +9,15 @@ struct FloatingPanelsScreen: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Synth.Space.xl) {
             ScreenHeader(title: "Floating panels", readout: "above Lightroom · never take focus")
-            SettingsSection(title: "Basic", systemImage: "slider.horizontal.3") {
-                SettingRow(title: "Floating adjustments", detail: "Link one photo in Develop to adjust exposure, contrast, highlights and shadows. Drag the title bar to move the panel.") {
-                    Button("Open Basic Panel") { FloatingPanels.shared.showBasic(store) }
+            SettingsSection(title: "Editing panel", systemImage: "slider.horizontal.3") {
+                SettingRow(title: "Current layout", detail: "Choose a layout for each workspace. Use the arrow beside a control to detach it.") {
+                    Button("Edit Layouts…") { FloatingPanels.shared.editLayouts(store) }
+                    Button("Open Editing Panel") { FloatingPanels.shared.showBasic(store) }
+                }
+                SettingRow(title: "Follow Lightroom", detail: "Switch controls when the module or tool changes. Link the selection again before adjusting sliders.") {
+                    Toggle("Follow Lightroom", isOn: Binding(get: { store.layouts.follows }, set: {
+                        store.layouts.pin($0 ? nil : store.layouts.workspace)
+                    })).labelsHidden().toggleStyle(.switch)
                 }
             }
             HUDScreen(store: store)

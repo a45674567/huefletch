@@ -16,7 +16,7 @@ local ranges={
 }
 local channels={Red=true,Orange=true,Yellow=true,Green=true,Aqua=true,Blue=true,Purple=true,Magenta=true}
 local mixer={Hue="HueAdjustment",Saturation="SaturationAdjustment",Luminance="LuminanceAdjustment",Mono="GrayMixer"}
-local actions={Basic=true,Sliders=true,Crop=true,Recipe=true,Filters=true,Preset=true,Remove=true}
+local actions={Panel=true,Basic=true,Sliders=true,Crop=true,Recipe=true,Filters=true,Preset=true,Remove=true}
 local function activeMask(tool)
     if tool~="masking" then return nil end
     assert(D.getSelectedMask,"Mask identification unavailable")
@@ -56,6 +56,32 @@ end
 function Studio.poll()
     if _G.huefletchStudio and not Tasks.pcall(guard,_G.huefletchStudio) then _G.huefletchStudio=nil end
 end
+-- A layout asks for a small, explicit set of controls. The client cannot
+-- widen the selection's scope by changing a parameter name during an edit.
+local basicIds={Exposure=true,Contrast=true,Highlights=true,Shadows=true}
+local tone={Exposure=true,Contrast=true,Highlights=true,Shadows=true,Whites=true,
+    Blacks=true,Texture=true,Clarity=true,Dehaze=true,Saturation=true}
+local extra={Tint=true,Vibrance=true,ParametricHighlights=true,ParametricLights=true,
+    ParametricDarks=true,ParametricShadows=true}
+local function panelControls(s,r)
+    local workspace=({masking="Masking",crop="Crop",dust="Remove"})[s.tool] or "Develop"
+    assert(r.workspace==workspace and workspace~="Remove","Workspace changed")
+    assert(Json.isArray(r.controls) and #r.controls>=1 and #r.controls<=6,"Invalid layout size")
+    local result={}
+    for _,id in ipairs(r.controls) do
+        assert(type(id)=="string" and not result[id],"Invalid or duplicate slider")
+        local allowed
+        if workspace=="Masking" then
+            allowed=tone[id:match("^local_(.+)$")]
+        elseif workspace=="Crop" then
+            allowed=tone[id] or id=="straightenAngle"
+        else allowed=tone[id] or extra[id] end
+        assert(allowed and Catalog.get("develop",id),"Slider outside workspace")
+        result[id]=true
+    end
+    return result
+end
+
 local serial=0
 local function arm(r)
     _G.huefletchStudio=nil
@@ -74,7 +100,10 @@ local function arm(r)
         s.photoID=s.photo.localIdentifier
         s.tool=Develop.selectedTool()
         assert(s.tool~="","Tool identification unavailable")
-        if group=="Recipe" and r.newTool then
+        if group=="Panel" then
+            s.controls=panelControls(s,r)
+            s.mask=activeMask(s.tool)
+        elseif group=="Recipe" and r.newTool then
             local commands=require "Commands"
             assert(commands.validate("createMask",r.newTool),"Unknown mask tool")
             assert(D.getSelectedMask and D.getAllMasks,"Create the mask in Lightroom, then link it")
@@ -186,10 +215,9 @@ local function recipe(s,r)
 end
 -- One small, typed snapshot. Reading never arms a new selection or applies a
 -- zero adjustment. Values are the host's actual readings, not predicted ones.
-local basicIds={Exposure=true,Contrast=true,Highlights=true,Shadows=true}
 local function basicSnapshot(s)
     local values={}
-    for id in pairs(basicIds) do
+    for id in pairs(s.controls or basicIds) do
         local value=D.getValue(id)
         local lo,hi=D.getRange(id)
         assert(Json.isFinite(value) and Json.isFinite(lo) and Json.isFinite(hi)
@@ -201,7 +229,7 @@ local function basicSnapshot(s)
 end
 
 local function basicEdit(s,r)
-    assert(basicIds[r.choice],"Unknown Basic slider")
+    assert((s.controls or basicIds)[r.choice],"Control outside linked layout")
     local entry=assert(Catalog.get("develop",r.choice))
     local function validate() guard(s) end
     local ok,message,details
@@ -218,7 +246,7 @@ end
 
 local function apply(s,r)
     local g=s.group
-    if g=="Basic" then return basicEdit(s,r) end
+    if g=="Basic" or g=="Panel" then return basicEdit(s,r) end
     if g=="Filters" then return require("Filters").apply(s.catalog,r.choice,r.filterName) end
     if g=="Recipe" then return recipe(s,r) end
     if g=="Remove" then
@@ -372,7 +400,7 @@ function Studio.run(text)
         s.seq=r.seq
         s.written={}
         if r.op=="end" then _G.huefletchStudio=nil return "Disconnected" end
-        if r.op=="read" and s.group=="Basic" then
+        if r.op=="read" and (s.group=="Basic" or s.group=="Panel") then
             return basicSnapshot(s)
         end
         assert(r.op=="edit","Unknown operation")
