@@ -1,5 +1,5 @@
 use super::*;
-use huefletch::PLUGIN_VERSION;
+use huefletch::{PLUGIN_VERSION, menus};
 const MINT: Color32 = Color32::from_rgb(101, 222, 183);
 const INK: Color32 = Color32::from_rgb(18, 27, 33);
 const SKY: Color32 = Color32::from_rgb(122, 174, 251);
@@ -256,11 +256,8 @@ impl App {
         let (area, _, tool) = self.layout();
         let matches = self.panel.online && self.panel.space == area;
         ui.horizontal(|ui| {
-            ui.heading(if self.custom {
-                "Custom"
-            } else {
-                LAYOUTS[self.index]
-            });
+            ui.add(Label::new(RichText::new(self.panel_title()).heading()).truncate())
+                .on_hover_text(self.panel_title());
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if self.panel.linked() {
                     if ui.button("Unlink").clicked() {
@@ -387,17 +384,42 @@ impl App {
                 self.radial = true;
             }
             if area == Space::Develop {
-                if ui.selectable_label(self.custom, "Custom layout").clicked() {
-                    self.choose(0);
-                    self.unlink();
-                    self.custom = true;
-                    self.focus = 0;
-                }
+                ComboBox::from_id_salt("layout-bank")
+                    .width(122.)
+                    .selected_text(if self.custom {
+                        self.panel_title()
+                    } else {
+                        "Custom layout"
+                    })
+                    .show_ui(ui, |ui| {
+                        for i in 0..6 {
+                            if ui
+                                .selectable_label(
+                                    self.custom && i == self.slot,
+                                    format!("{}   {}", i + 1, self.profile.titles[i]),
+                                )
+                                .clicked()
+                            {
+                                self.select_slot(i)
+                            }
+                        }
+                    });
                 if ui.button("Edit layout…").clicked() {
                     self.unlink();
-                    self.draft = self.profile.custom.clone();
+                    self.draft = self.profile.slot(self.slot).to_vec();
+                    self.draft_title = self.profile.titles[self.slot].clone();
                     self.configure = true
                 }
+            }
+            if ui.button("Edit menu…").clicked() {
+                self.unlink();
+                self.menu_draft = Some((
+                    area,
+                    self.profile.quick_menu(area).map(|(_, cmd)| cmd.to_owned()),
+                ));
+            }
+            if !ids.is_empty() {
+                ui.toggle_value(&mut self.floating, "Float panel");
             }
         });
         if self.index == 7 {
@@ -960,11 +982,64 @@ impl App {
                     .clicked()
                 {
                     self.confirm_install = false;
+                    self.backups.clear();
+                    self.restore = None;
                     self.info = show_result(storage::install(), |old| {
                         old.map_or("Installed. Open Lightroom Classic.".into(), |p| {
                             format!("Installed. Previous copy saved at {}", p.display())
                         })
                     });
+                }
+                if ui
+                    .add_enabled(self.offline(), Button::new("Find plug-in backups"))
+                    .clicked()
+                {
+                    self.restore = None;
+                    self.backups.clear();
+                    match storage::backups() {
+                        Ok(list) => {
+                            self.info = format!(
+                                "Found {} compatible backup(s). Only restore copies you trust.",
+                                list.len()
+                            );
+                            self.backups = list;
+                        }
+                        Err(e) => self.info = e.to_string(),
+                    }
+                }
+                if !self.backups.is_empty() {
+                    ui.weak(
+                        "Select a Huefletch backup. The current plug-in will also be backed up.",
+                    );
+                    ScrollArea::vertical()
+                        .id_salt("backup-list")
+                        .max_height(125.)
+                        .show(ui, |ui| {
+                            for (i, b) in self.backups.iter().enumerate() {
+                                ui.radio_value(
+                                    &mut self.restore,
+                                    Some(i),
+                                    format!("{}   /   {}", b.version, b.name),
+                                );
+                            }
+                        });
+                    if let Some(index) = self.restore
+                        && ui
+                            .add_enabled(
+                                self.offline(),
+                                Button::new("Back up current plug-in and restore selection"),
+                            )
+                            .clicked()
+                    {
+                        self.info = show_result(storage::restore(&self.backups[index]), |old| {
+                            old.map_or("Restored. Open Classic.".into(), |p| {
+                                format!("Restored. Previous copy saved at {}", p.display())
+                            })
+                        });
+                        self.confirm_install = false;
+                        self.restore = None;
+                        self.backups.clear();
+                    }
                 }
             }
             if let Ok(dir) = storage::home() {
@@ -1040,58 +1115,7 @@ impl App {
     pub fn overlays(&mut self, ctx: &Context) {
         if self.radial {
             let space = self.layout().0;
-            let options: [(&str, &str); 8] = match space {
-                Space::Library => [
-                    ("Pick", "flagPick"),
-                    ("Unflag", "flagRemove"),
-                    ("Next", "nextPhoto"),
-                    ("Loupe", "viewLoupe"),
-                    ("Reject", "flagReject"),
-                    ("Grid", "viewGrid"),
-                    ("Previous", "previousPhoto"),
-                    ("Compare", "viewCompare"),
-                ],
-                Space::Crop => [
-                    ("Original", "Original"),
-                    ("1:1", "1:1"),
-                    ("4:5", "4:5"),
-                    ("4:3", "4:3"),
-                    ("Center", "Center"),
-                    ("5:7", "5:7"),
-                    ("2:3", "2:3"),
-                    ("16:9", "16:9"),
-                ],
-                Space::Remove => [
-                    ("Heal", "removeModeHeal"),
-                    ("Clone", "removeModeClone"),
-                    ("Remove", "removeModeRemove"),
-                    ("Objects", "removeModeObjects"),
-                    ("Generative", "removeModeGenerative"),
-                    ("Zoom in", "viewZoomIn"),
-                    ("1:1", "viewZoomToOneToOne"),
-                    ("Zoom out", "viewZoomOut"),
-                ],
-                Space::Masking => [
-                    ("Overlay", "toggleMaskOverlay"),
-                    ("Detail", "@9"),
-                    ("Increase", "+"),
-                    ("Next", "next"),
-                    ("Step", "step"),
-                    ("Previous", "prev"),
-                    ("Decrease", "-"),
-                    ("Mask", "@8"),
-                ],
-                _ => [
-                    ("Light", "@0"),
-                    ("Presence", "@1"),
-                    ("Increase", "+"),
-                    ("Next", "next"),
-                    ("Step", "step"),
-                    ("Previous", "prev"),
-                    ("Decrease", "-"),
-                    ("Mixer", "@5"),
-                ],
-            };
+            let options = self.profile.quick_menu(space);
             let mut picked = None;
             let response = Modal::new(Id::new("quick")).show(ctx, |ui| {
                 ui.spacing_mut().item_spacing.y = 0.;
@@ -1121,16 +1145,17 @@ impl App {
                 for (i, (name, cmd)) in options.iter().enumerate() {
                     let point =
                         center + Vec2::angled((i as f32 - 2.) * std::f32::consts::FRAC_PI_4) * 145.;
-                    let enabled =
-                        if cmd.starts_with('@') || matches!(*cmd, "prev" | "next" | "step") {
-                            true
-                        } else if matches!(*cmd, "+" | "-") {
-                            self.offline() || self.panel.linked()
-                        } else {
-                            !self.panel.busy()
-                                && self.panel.space == space
-                                && (space != Space::Crop || self.panel.linked())
-                        };
+                    let enabled = if cmd.starts_with(['@', '#'])
+                        || matches!(*cmd, "prev" | "next" | "step")
+                    {
+                        true
+                    } else if matches!(*cmd, "+" | "-") {
+                        self.offline() || self.panel.linked()
+                    } else {
+                        !self.panel.busy()
+                            && self.panel.space == space
+                            && (space != Space::Crop || self.panel.linked())
+                    };
                     let rect = Rect::from_center_size(point, vec2(115., 42.));
                     let shortcut = Key::from_name(&(i + 1).to_string()).unwrap();
                     let pressed = ui
@@ -1161,16 +1186,39 @@ impl App {
                     "-" => self.nudge(-1, false),
                     "step" => self.profile.coarse = !self.profile.coarse,
                     _ if cmd.starts_with('@') => self.choose(cmd[1..].parse().unwrap()),
+                    _ if cmd.starts_with('#') => self.select_slot(cmd[1..].parse().unwrap()),
+                    _ if let Some((command, arg)) = cmd.split_once('/') => {
+                        self.panel.action(command, Some(arg))
+                    }
                     _ if space == Space::Crop => self.panel.frame(cmd, 0., 0.),
                     _ => self.panel.action(cmd, None),
                 }
             }
         }
+        if self.menu_draft.is_some() {
+            self.edit_menu(ctx)
+        }
         if self.configure {
             let response = Modal::new(Id::new("layout")).show(ctx, |ui| {
                 ui.set_width(452.);
-                ui.heading("Custom layout");
+                ui.horizontal(|ui| {
+                    ui.heading(format!("Layout {}", self.slot + 1));
+                    ui.add(
+                        TextEdit::singleline(&mut self.draft_title)
+                            .char_limit(24)
+                            .desired_width(256.),
+                    );
+                });
                 ui.weak("Arrange up to six Develop sliders. Saving updates your profile.");
+                let mut candidate = self.profile.clone();
+                candidate.replace_slot(self.slot, &self.draft_title, self.draft.clone());
+                let valid = candidate.valid();
+                if !valid {
+                    ui.colored_label(
+                        ui.visuals().warn_fg_color,
+                        "Give each layout a unique name.",
+                    );
+                }
                 let count = self.draft.len();
                 for (i, key) in self.draft.clone().iter().enumerate() {
                     ui.push_id(i, |ui| {
@@ -1208,13 +1256,14 @@ impl App {
                     if ui.button("Close").clicked() {
                         self.configure = false
                     }
-                    if primary(ui, "Save layout").clicked() {
-                        self.unlink();
-                        self.index = 0;
-                        self.custom = true;
-                        self.focus = 0;
-                        self.page = Page::Edit;
-                        self.profile.custom = self.draft.clone();
+                    if ui
+                        .add_enabled_ui(valid, |ui| primary(ui, "Save layout"))
+                        .inner
+                        .clicked()
+                    {
+                        self.profile
+                            .replace_slot(self.slot, &self.draft_title, self.draft.clone());
+                        self.select_slot(self.slot);
                         self.save();
                         self.configure = false;
                     }
@@ -1224,5 +1273,163 @@ impl App {
                 self.configure = false
             }
         }
+    }
+}
+pub fn palette_id() -> ViewportId {
+    ViewportId::from_hash_of("sliders")
+}
+
+impl App {
+    fn panel_title(&self) -> &str {
+        if self.custom {
+            &self.profile.titles[self.slot]
+        } else {
+            LAYOUTS[self.index]
+        }
+    }
+
+    fn edit_menu(&mut self, ctx: &Context) {
+        let Some((space, mut slots)) = self.menu_draft.take() else {
+            return;
+        };
+        let items = menus::choices(space);
+        let mut save = false;
+        let mut cancel = false;
+        let result = Modal::new(Id::new("menu-settings")).show(ctx, |ui| {
+            ui.set_width(435.);
+            ui.heading(format!("{} quick menu", space.name()));
+            ui.weak("Choose a shortcut for each position. Reusing one swaps positions.");
+            ui.add_space(4.);
+            for (i, pos) in [
+                "Top",
+                "Top right",
+                "Right",
+                "Bottom right",
+                "Bottom",
+                "Bottom left",
+                "Left",
+                "Top left",
+            ]
+            .iter()
+            .enumerate()
+            {
+                ui.horizontal(|ui| {
+                    ui.add_sized([124., 30.], Label::new(format!("{}    {pos}", i + 1)));
+                    let name = items.iter().find(|item| item.1 == slots[i]).unwrap().0;
+                    ComboBox::from_id_salt(("menu-position", i))
+                        .width(260.)
+                        .selected_text(name)
+                        .show_ui(ui, |ui| {
+                            for &(title, cmd) in &items {
+                                let item_name = if let Some(id) = cmd.strip_prefix('#') {
+                                    format!(
+                                        "{title}   /   {}",
+                                        self.profile.titles[id.parse::<usize>().unwrap()]
+                                    )
+                                } else {
+                                    title.to_owned()
+                                };
+                                if ui.selectable_label(slots[i] == cmd, item_name).clicked() {
+                                    menus::assign(&mut slots, i, cmd);
+                                }
+                            }
+                        });
+                });
+            }
+            ui.separator();
+            ui.horizontal(|ui| {
+                if ui.button("Restore defaults").clicked() {
+                    slots = menus::default_ids(space);
+                }
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    save = primary(ui, "Save menu").clicked();
+                    cancel = ui.button("Cancel").clicked();
+                });
+            });
+        });
+        if save {
+            self.profile.menus.insert(space.name().into(), slots);
+            self.save();
+        } else if !result.should_close() && !cancel {
+            self.menu_draft = Some((space, slots));
+        }
+    }
+    pub fn floating_panel(&mut self, ctx: &Context) {
+        let blocked = self.radial || self.configure || self.menu_draft.is_some();
+        let id = palette_id();
+        ctx.show_viewport_immediate(
+            id,
+            ViewportBuilder::default()
+                .with_title("Huefletch • Sliders")
+                .with_always_on_top()
+                .with_inner_size([586., 430.])
+                .with_min_inner_size([510., 190.]),
+            |ctx, class| {
+                if class == ViewportClass::Embedded || ctx.input(|i| i.viewport().close_requested())
+                {
+                    self.floating = false;
+                    return;
+                }
+                if ctx.input(|i| i.focused) && !blocked {
+                    self.focused_input(ctx);
+                }
+                CentralPanel::default().show(ctx, |ui| {
+                    ui.add_enabled_ui(!blocked, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.heading(self.panel_title());
+                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                if ui.button("Dock").clicked() {
+                                    self.floating = false;
+                                }
+                                if self.panel.linked() && ui.button("Unlink").clicked() {
+                                    self.unlink()
+                                }
+                                ui.colored_label(
+                                    accent(ui),
+                                    if self.offline() {
+                                        "Practice"
+                                    } else if self.panel.linked() {
+                                        "Linked"
+                                    } else {
+                                        "Unlinked"
+                                    },
+                                );
+                            });
+                        });
+                        ui.separator();
+                        let ids = self.ids();
+                        let ready = self.offline() || self.panel.linked();
+                        if ids.is_empty() {
+                            ui.weak("Choose a slider layout in the main window.");
+                        } else {
+                            if !ready {
+                                ui.weak("Link a selection in the main window to adjust sliders.");
+                            }
+                            ScrollArea::vertical().show(ui, |ui| {
+                                ui.add_enabled_ui(ready, |ui| {
+                                    for (i, key) in ids.iter().enumerate() {
+                                        self.slider(ui, i, key);
+                                        ui.separator();
+                                    }
+                                    ui.horizontal(|ui| {
+                                        ui.selectable_value(
+                                            &mut self.profile.coarse,
+                                            false,
+                                            "Normal",
+                                        );
+                                        ui.selectable_value(
+                                            &mut self.profile.coarse,
+                                            true,
+                                            "Coarse",
+                                        );
+                                        ui.weak("↑ ↓  Select     ← →  Adjust");
+                                    });
+                                });
+                            });
+                        }
+                    });
+                });
+            },
+        );
     }
 }

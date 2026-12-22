@@ -78,7 +78,7 @@ jobs:
             cp target/release/huefletch package/
             tar czf dist/Huefletch-Rust-Linux-x64.tar.gz -C package .
             LIBGL_ALWAYS_SOFTWARE=1 timeout 45 xvfb-run -a -s "-screen 0 1300x960x24 -nolisten tcp" ./package/huefletch --review screenshots
-            for image in editor mixer keyboard health settings export light radial layout; do test -s "screenshots/$image.png"; done
+            for image in editor mixer keyboard health settings export light radial layout menus; do test -s "screenshots/$image.png"; done
           fi
       - name: Check archive
         run: |

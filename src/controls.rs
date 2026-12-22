@@ -200,6 +200,12 @@ pub struct Profile {
     pub keys: BTreeMap<String, String>,
     #[serde(default = "custom_default")]
     pub custom: Vec<String>,
+    #[serde(default = "more_layouts")]
+    pub extra: [Vec<String>; 5],
+    #[serde(default = "layout_names")]
+    pub titles: [String; 6],
+    #[serde(default)]
+    pub menus: BTreeMap<String, [String; 8]>,
     #[serde(default)]
     pub paired_wheel: bool,
     #[serde(default = "default_points")]
@@ -211,6 +217,12 @@ pub struct Profile {
     pub cc: u8,
     pub format: u8,
     pub channel: u8,
+}
+fn more_layouts() -> [Vec<String>; 5] {
+    [1, 2, 3, 4, 5].map(|idx| layout(idx, 0, 0).1)
+}
+fn layout_names() -> [String; 6] {
+    std::array::from_fn(|i| format!("Layout {}", i + 1))
 }
 fn custom_default() -> Vec<String> {
     layout(0, 0, 0).1
@@ -239,6 +251,9 @@ impl Default for Profile {
             version: 1,
             keys,
             custom: custom_default(),
+            extra: more_layouts(),
+            titles: layout_names(),
+            menus: BTreeMap::new(),
             paired_wheel: false,
             trackpad_points: default_points(),
             inverted: false,
@@ -261,14 +276,42 @@ pub fn bindings() -> BTreeSet<String> {
     result
 }
 impl Profile {
+    pub fn slot(&self, i: usize) -> &[String] {
+        if i == 0 {
+            &self.custom
+        } else {
+            &self.extra[i - 1]
+        }
+    }
+    pub fn replace_slot(&mut self, i: usize, title: &str, ids: Vec<String>) {
+        if i == 0 {
+            self.custom = ids
+        } else {
+            self.extra[i - 1] = ids
+        }
+        self.titles[i] = title.trim().to_owned();
+    }
     pub fn valid(&self) -> bool {
         let available = bindings();
         let mut used = BTreeSet::new();
         let options = custom_options();
         self.version == 1
-            && (1..=6).contains(&self.custom.len())
-            && self.custom.iter().all(|k| options.contains(k))
-            && self.custom.iter().collect::<BTreeSet<_>>().len() == self.custom.len()
+            && self.menus_valid()
+            && self.titles.iter().all(|s| {
+                !s.trim().is_empty() && s.chars().count() <= 24 && !s.chars().any(char::is_control)
+            })
+            && self
+                .titles
+                .iter()
+                .map(|s| s.trim().to_lowercase())
+                .collect::<BTreeSet<_>>()
+                .len()
+                == 6
+            && std::iter::once(&self.custom).chain(&self.extra).all(|ids| {
+                (1..=6).contains(&ids.len())
+                    && ids.iter().all(|k| options.contains(k))
+                    && ids.iter().collect::<BTreeSet<_>>().len() == ids.len()
+            })
             && (4.0..=40.0).contains(&self.trackpad_points)
             && self.cc < 128
             && (1..=16).contains(&self.channel)
@@ -340,6 +383,24 @@ mod tests {
         p.custom[1] = "Contrast".into();
         assert!(p.valid());
         p.custom.clear();
+        assert!(!p.valid());
+    }
+    #[test]
+    fn layouts_migrate_and_validate() {
+        let mut old = serde_json::to_value(Profile::default()).unwrap();
+        for key in ["extra", "titles", "menus"] {
+            old.as_object_mut().unwrap().remove(key);
+        }
+        let mut p: Profile = serde_json::from_value(old).unwrap();
+        assert!(p.valid());
+        let initial = p.custom.clone();
+        p.replace_slot(5, "Portrait mix", vec!["Clarity".into()]);
+        assert_eq!(p.slot(0), initial);
+        assert!(p.valid());
+        p.titles[4] = " PORTRAIT MIX ".into();
+        assert!(!p.valid());
+        p.titles[4] = "Landscape mix".into();
+        p.extra[4].push("local_Exposure".into());
         assert!(!p.valid());
     }
     #[test]

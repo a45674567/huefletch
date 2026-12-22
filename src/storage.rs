@@ -186,6 +186,131 @@ fn closed() -> io::Result<()> {
         "Quit Lightroom Classic before installing the plug-in",
     ))
 }
+const PREFIX: &str = "Huefletch.lrplugin.backup-rust-";
+
+#[derive(Clone, Debug)]
+pub struct Backup {
+    pub name: String,
+    pub version: String,
+    hash: [u8; 32],
+}
+
+fn inspect_backup(backups: &Path, name: &str) -> io::Result<(Backup, BTreeMap<String, Vec<u8>>)> {
+    let suffix = name
+        .strip_prefix(PREFIX)
+        .ok_or_else(|| invalid("Unexpected backup name"))?;
+    if suffix.len() != 24 || !suffix.bytes().all(|c| c.is_ascii_hexdigit()) {
+        return Err(invalid("Unexpected backup name"));
+    }
+    let source = backups.join(name);
+    for folder in [backups, source.as_path()] {
+        if !fs::symlink_metadata(folder)?.is_dir() {
+            return Err(invalid("Linked backup folder"));
+        }
+    }
+    let mut files = BTreeMap::new();
+    for entry in fs::read_dir(&source)? {
+        let entry = entry?;
+        let filename = entry
+            .file_name()
+            .into_string()
+            .map_err(|_| invalid("Check the backup filenames"))?;
+        if !filename.ends_with(".lua") {
+            continue;
+        }
+        if files.len() >= 64
+            || !filename
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"_-.".contains(&b))
+            || !entry.file_type()?.is_file()
+            || entry.metadata()?.len() > 512 * 1024
+        {
+            return Err(invalid("Unrecognized plug-in file"));
+        }
+        files.insert(filename, fs::read(entry.path())?);
+    }
+    for required in [
+        "Init.lua",
+        "Info.lua",
+        "Shutdown.lua",
+        "SocketBridge.lua",
+        "Develop.lua",
+        "Commands.lua",
+    ] {
+        if files.get(required).is_none_or(Vec::is_empty) {
+            return Err(invalid("Incomplete Huefletch backup"));
+        }
+    }
+    let info =
+        std::str::from_utf8(&files["Info.lua"]).map_err(|_| invalid("Invalid plug-in metadata"))?;
+    if !info.contains(r#"LrToolkitIdentifier = "org.huefletch.classic.lightroom""#) {
+        return Err(invalid("Unknown plug-in identifier"));
+    }
+    let version = info
+        .split_once("display = \"")
+        .and_then(|(_, r)| r.split_once('"'))
+        .map_or("Unknown version", |(v, _)| v)
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(48)
+        .collect();
+    let mut hash = Sha256::new();
+    for (key, data) in &files {
+        hash.update(Sha256::digest(key));
+        hash.update(Sha256::digest(data));
+    }
+    Ok((
+        Backup {
+            name: name.to_owned(),
+            version,
+            hash: hash.finalize().into(),
+        },
+        files,
+    ))
+}
+
+pub fn backups() -> io::Result<Vec<Backup>> {
+    let dir = home()?.join("plugin-backups");
+    if !dir.try_exists()? {
+        return Ok(vec![]);
+    }
+    let mut result = Vec::new();
+    for entry in fs::read_dir(&dir)? {
+        let entry = entry?;
+        if let Some(name) = entry.file_name().to_str()
+            && let Ok((backup, _)) = inspect_backup(&dir, name)
+        {
+            result.push((entry.metadata()?.modified()?, backup));
+        }
+    }
+    result.sort_by_key(|item| std::cmp::Reverse(item.0));
+    Ok(result.into_iter().map(|(_, b)| b).collect())
+}
+
+pub fn restore(backup: &Backup) -> io::Result<Option<PathBuf>> {
+    closed()?;
+    restore_at(&modules()?, &home()?.join("plugin-backups"), backup, closed)
+}
+fn restore_at(
+    dir: &Path,
+    backups: &Path,
+    backup: &Backup,
+    check: impl FnOnce() -> io::Result<()>,
+) -> io::Result<Option<PathBuf>> {
+    let (snapshot, files) = inspect_backup(backups, &backup.name)?;
+    if snapshot.hash != backup.hash {
+        return Err(invalid(
+            "Backup changed since inspection. Check it before refreshing.",
+        ));
+    }
+    stage_files(
+        dir,
+        backups,
+        check,
+        files.iter().map(|(k, v)| (k.as_str(), v.as_slice())),
+    )
+}
+
 pub fn install() -> io::Result<Option<PathBuf>> {
     closed()?;
     stage(&modules()?, &home()?.join("plugin-backups"), closed)
@@ -195,12 +320,20 @@ fn stage(
     backups: &Path,
     check: impl FnOnce() -> io::Result<()>,
 ) -> io::Result<Option<PathBuf>> {
+    stage_files(dir, backups, check, PLUGIN.iter().copied())
+}
+fn stage_files<'a>(
+    dir: &Path,
+    backups: &Path,
+    check: impl FnOnce() -> io::Result<()>,
+    files: impl Iterator<Item = (&'a str, &'a [u8])>,
+) -> io::Result<Option<PathBuf>> {
     fs::create_dir_all(dir)?;
     let dest = dir.join("Huefletch.lrplugin");
     let tmp = tempfile::Builder::new()
         .prefix(".huefletch-stage-")
         .tempdir_in(dir)?;
-    for &(name, bytes) in PLUGIN {
+    for (name, bytes) in files {
         let file = tmp.path().join(name);
         atomic(&file, bytes, false)?;
         if Sha256::digest(fs::read(file)?) != Sha256::digest(bytes) {
@@ -210,10 +343,10 @@ fn stage(
     let old = match fs::symlink_metadata(&dest) {
         Ok(meta) if meta.is_dir() => {
             fs::create_dir_all(backups)?;
-            Some(backups.join(format!(
-                "Huefletch.lrplugin.backup-rust-{}",
-                random_hex::<12>()?
-            )))
+            if !fs::symlink_metadata(backups)?.is_dir() {
+                return Err(invalid("Linked backup directory"));
+            }
+            Some(backups.join(format!("{PREFIX}{}", random_hex::<12>()?)))
         }
         Err(e) if e.kind() == io::ErrorKind::NotFound => None,
         _ => {
@@ -271,6 +404,31 @@ mod tests {
         assert!(atomic(&p, b"lost", false).is_err());
         assert_eq!(fs::read_to_string(p).unwrap(), body);
         assert!(xmp("X", &BTreeMap::from([("Exposure".into(), f64::NAN)])).is_err());
+    }
+    #[test]
+    fn rollback_checks_backup_and_keeps_both_copies() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("Modules");
+        let backups = tmp.path().join("backups");
+        let entry = dir.join("Huefletch.lrplugin/Init.lua");
+        stage(&dir, &backups, || Ok(())).unwrap();
+        fs::write(&entry, b"-- previous version").unwrap();
+        let old = stage(&dir, &backups, || Ok(())).unwrap().unwrap();
+        let original = fs::read(&entry).unwrap();
+        let name = old.file_name().unwrap().to_str().unwrap();
+        let (b, _) = inspect_backup(&backups, name).unwrap();
+        assert!(inspect_backup(&backups, "../another").is_err());
+        assert!(restore_at(&dir, &backups, &b, || Err(invalid("open"))).is_err());
+        assert_eq!(fs::read(&entry).unwrap(), original);
+        let saved = restore_at(&dir, &backups, &b, || Ok(())).unwrap().unwrap();
+        assert_eq!(fs::read(&entry).unwrap(), b"-- previous version");
+        assert_eq!(fs::read(saved.join("Init.lua")).unwrap(), original);
+        assert!(old.exists());
+        fs::write(old.join("Init.lua"), b"-- altered").unwrap();
+        assert!(restore_at(&dir, &backups, &b, || Ok(())).is_err());
+        fs::write(old.join("Info.lua"), b"-- unrelated").unwrap();
+        assert!(inspect_backup(&backups, name).is_err());
+        assert_eq!(fs::read(&entry).unwrap(), b"-- previous version");
     }
     #[test]
     fn install_preserves_previous_files_and_rechecks_host() {

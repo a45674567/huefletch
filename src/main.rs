@@ -65,6 +65,10 @@ struct App {
     page: Page,
     index: usize,
     custom: bool,
+    slot: usize,
+    draft_title: String,
+    menu_draft: Option<(Space, [String; 8])>,
+    floating: bool,
     radial: bool,
     configure: bool,
     draft: Vec<String>,
@@ -81,6 +85,8 @@ struct App {
     import_path: String,
     info: String,
     confirm_install: bool,
+    backups: Vec<storage::Backup>,
+    restore: Option<usize>,
     always_on_top: bool,
     shots: Option<PathBuf>,
     shot: usize,
@@ -123,6 +129,10 @@ impl App {
             page: Page::Edit,
             index: 0,
             custom: false,
+            slot: 0,
+            draft_title: String::new(),
+            menu_draft: None,
+            floating: false,
             radial: false,
             configure: false,
             draft: Vec::new(),
@@ -139,6 +149,8 @@ impl App {
             import_path: String::new(),
             info,
             confirm_install: false,
+            backups: Vec::new(),
+            restore: None,
             always_on_top: false,
             shots,
             shot: 0,
@@ -160,7 +172,7 @@ impl App {
     }
     fn layout(&self) -> (Space, Vec<String>, Option<&'static str>) {
         if self.custom && self.index == 0 {
-            return (Space::Develop, self.profile.custom.clone(), None);
+            return (Space::Develop, self.profile.slot(self.slot).to_vec(), None);
         }
         layout(self.index, self.color, self.grade)
     }
@@ -184,6 +196,14 @@ impl App {
         self.stop_inputs();
         self.panel.unlink("Selection unlinked");
     }
+    fn select_slot(&mut self, i: usize) {
+        self.unlink();
+        self.slot = i;
+        self.index = 0;
+        self.custom = true;
+        self.focus = 0;
+        self.page = Page::Edit;
+    }
     fn choose(&mut self, index: usize) {
         if self.index != index || self.custom {
             self.custom = false;
@@ -194,6 +214,8 @@ impl App {
         self.page = Page::Edit;
     }
     fn connect(&mut self) {
+        self.restore = None;
+        self.confirm_install = false;
         self.unlink();
         self.info.clear();
         match storage::token() {
@@ -338,15 +360,22 @@ impl App {
         }
     }
     fn focused_input(&mut self, ctx: &Context) {
-        if ctx.wants_keyboard_input() || self.page != Page::Edit || !ctx.input(|i| i.focused) {
+        if ctx.wants_keyboard_input()
+            || (self.page != Page::Edit && ctx.viewport_id() == ViewportId::ROOT)
+            || !ctx.input(|i| i.focused)
+        {
             self.scroll.focus(None);
             return;
         }
         let ids = self.ids();
-        if ctx.input(|i| i.modifiers.is_none() && i.key_pressed(Key::Space)) && !self.configure {
+        if ctx.viewport_id() == ViewportId::ROOT
+            && ctx.input(|i| i.modifiers.is_none() && i.key_pressed(Key::Space))
+            && !self.configure
+            && self.menu_draft.is_none()
+        {
             self.radial = !self.radial;
         }
-        if self.radial || self.configure {
+        if self.radial || self.configure || self.menu_draft.is_some() {
             self.scroll.focus(None);
             return;
         }
@@ -441,7 +470,7 @@ impl App {
         let Some(dir) = &self.shots else { return };
         let names = [
             "editor", "mixer", "keyboard", "export", "health", "settings", "light", "radial",
-            "layout",
+            "layout", "menus",
         ];
         self.frames += 1;
         if self.frames == 5 {
@@ -485,8 +514,16 @@ impl App {
                 }
                 8 => {
                     self.radial = false;
-                    self.draft = self.profile.custom.clone();
+                    self.draft = self.profile.slot(self.slot).to_vec();
+                    self.draft_title = self.profile.titles[self.slot].clone();
                     self.configure = true
+                }
+                9 => {
+                    self.configure = false;
+                    self.menu_draft = Some((
+                        Space::Develop,
+                        huefletch::menus::default_ids(Space::Develop),
+                    ));
                 }
                 _ => ctx.send_viewport_cmd(ViewportCommand::Close),
             }
@@ -496,8 +533,18 @@ impl App {
 }
 impl eframe::App for App {
     fn update(&mut self, ctx: &Context, _: &mut eframe::Frame) {
-        self.bridge(ctx.input(|i| i.focused));
-        self.focused_input(ctx);
+        let child_active = self.floating
+            && ctx.input(|i| {
+                i.raw
+                    .viewports
+                    .get(&ui::palette_id())
+                    .and_then(|v| v.focused)
+                    == Some(true)
+            });
+        self.bridge(ctx.input(|i| i.focused) || child_active);
+        if !child_active {
+            self.focused_input(ctx);
+        }
         #[cfg(any(windows, target_os = "macos"))]
         {
             self.outside = true;
@@ -507,6 +554,9 @@ impl eframe::App for App {
         self.last_frame = Instant::now();
         self.draw(ctx);
         self.overlays(ctx);
+        if self.floating {
+            self.floating_panel(ctx)
+        }
         self.flush();
         self.capture(ctx);
         ctx.request_repaint_after(Duration::from_millis(
