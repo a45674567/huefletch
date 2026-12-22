@@ -78,6 +78,7 @@ struct App {
     origin: ViewportId,
     setups: ui::SetupBrowser,
     studio: ui::studio::State,
+    keyboard: ui::keyboard::Keyboard,
     radial: bool,
     configure: bool,
     draft: Vec<String>,
@@ -143,6 +144,7 @@ impl App {
             configure: false,
             draft: Vec::new(),
             focus: 0,
+            keyboard: Default::default(),
             input: editor_input::EditorInput::default(),
             client: None,
             panel: Panel::default(),
@@ -204,6 +206,7 @@ impl App {
         }
     }
     fn unlink(&mut self) {
+        self.keyboard.stop();
         self.studio.clear();
         self.radial = false;
         self.input.clear();
@@ -247,6 +250,7 @@ impl App {
         }
     }
     fn disconnect(&mut self, reason: &str) {
+        self.keyboard.stop();
         self.studio.clear();
         self.input.clear();
         self.client = None;
@@ -266,6 +270,7 @@ impl App {
                     let old = self.panel.space;
                     self.panel.receive(m);
                     if self.panel.space != old {
+                        self.keyboard.stop();
                         self.studio.clear();
                     }
                     if self.panel.space != old && self.layout().0 != self.panel.space {
@@ -446,6 +451,8 @@ impl App {
             "filters",
             "actions",
             "grading",
+            "play-keys",
+            "commands",
         ];
         self.frames += 1;
         if self.frames == 5 {
@@ -509,6 +516,10 @@ impl App {
                     self.page = Page::Studio;
                     self.studio.review(self.shot - 12);
                 }
+                17 | 18 => {
+                    self.page = Page::Keyboard;
+                    self.keyboard.tab = if self.shot == 17 { 2 } else { 1 };
+                }
                 _ => ctx.send_viewport_cmd(ViewportCommand::Close),
             }
         }
@@ -542,6 +553,7 @@ impl eframe::App for App {
         self.apply_midi(&moves);
         self.last_frame = Instant::now();
         self.draw(ctx);
+        self.play_keys(ctx, focused && !child_active);
         self.overlays(ctx);
         if self.floating {
             self.floating_panel(ctx)

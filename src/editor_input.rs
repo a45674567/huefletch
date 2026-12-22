@@ -36,18 +36,22 @@ impl EditorInput {
         let mut changed = false;
         let original = raw.events.clone();
         raw.events.retain(|event| {
+            if enabled&&bindings.combo.is_some()&&matches!(event,egui::Event::Key{key:Key::Tab,modifiers,..} if !reserved(*modifiers)){
+                changed=true;return false
+            }
             match event {
                 egui::Event::Key {
                     key,
+                    physical_key,
                     pressed,
                     modifiers,
                     repeat: false,
-                    ..
                 } if !reserved(*modifiers) => {
+                    let key=physical_key.unwrap_or(*key);
                     if bindings
                         .slots
                         .values()
-                        .any(|s| s.dial.as_deref() == Some(key.symbol_or_name()))
+                        .any(|s| s.dial.as_deref().map(|d|d.strip_prefix("Shift+").unwrap_or(d)) == Some(key.symbol_or_name()))
                     {
                         held = *pressed
                     }
@@ -77,7 +81,7 @@ impl EditorInput {
         }
     }
 
-    fn convert(
+    pub(crate) fn convert(
         &mut self,
         event: &egui::Event,
         modifiers: Modifiers,
@@ -87,11 +91,12 @@ impl EditorInput {
         match *event {
             egui::Event::Key {
                 key,
+                physical_key,
                 pressed,
                 repeat,
                 modifiers,
-                ..
             } => {
+                let key = physical_key.unwrap_or(key);
                 let name = match key {
                     Key::ArrowLeft => "ArrowLeft",
                     Key::ArrowRight => "ArrowRight",
@@ -187,6 +192,10 @@ impl App {
     }
     pub fn capture_buttons(&mut self, ctx: &Context, raw: &mut RawInput) {
         if raw.viewport_id != ViewportId::ROOT {
+            return;
+        }
+        if self.page == Page::Keyboard && self.keyboard.tab == 2 {
+            self.keyboard.capture(raw);
             return;
         }
         let enabled = self.accepts_input(ctx);

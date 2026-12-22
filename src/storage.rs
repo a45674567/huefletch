@@ -41,7 +41,7 @@ pub fn previous() -> io::Result<Option<Profile>> {
     Ok(read_local(&path)?.1)
 }
 fn read_local(file: &Path) -> io::Result<(Profile, Option<Profile>)> {
-    if fs::metadata(file)?.len() > 128 * 1024 {
+    if fs::metadata(file)?.len() > 512 * 1024 {
         return Err(invalid("Profile too large"));
     }
     let mut value: serde_json::Value = serde_json::from_slice(&fs::read(file)?)?;
@@ -65,7 +65,7 @@ fn write_local(path: &Path, p: &Profile, previous: Option<&Profile>) -> io::Resu
         value["previous_setup"] = serde_json::to_value(old)?
     }
     let bytes = serde_json::to_vec_pretty(&value)?;
-    if bytes.len() > 128 * 1024 {
+    if bytes.len() > 512 * 1024 {
         return Err(invalid("Profile too large"));
     }
     atomic(path, &bytes, true)

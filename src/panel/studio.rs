@@ -393,6 +393,19 @@ mod tests {
         p.filter("Restore", "");
         pipe(&mut p, "other source");
         assert_eq!(p.rejected, 2);
+        let mut keys = Playback::default();
+        keys.arm(&mut p, Space::Library);
+        assert!(keys.start(
+            &mut p,
+            vec![crate::commands::Operation::Adjust(
+                "library/Exposure".into(),
+                0.1
+            )]
+        ));
+        pipe(&mut p, "");
+        keys.tick(&mut p, Instant::now());
+        assert!(keys.live() && !keys.running(), "{}", p.note);
+        pipe(&mut p, "verify quick");
         p.space = Space::Crop;
         p.studio_link(Group::Crop, None);
         pipe(&mut p, "crop");

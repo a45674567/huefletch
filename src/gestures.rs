@@ -150,6 +150,14 @@ impl Bindings {
                 },
             );
         }
+        if map.slots.values().any(|s| {
+            [&s.up, &s.down]
+                .into_iter()
+                .flatten()
+                .any(|v| v.contains("Combo+"))
+        }) {
+            map.combo = Some("Tab".into())
+        }
         map
     }
     fn empty() -> Self {

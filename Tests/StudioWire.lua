@@ -26,10 +26,14 @@ local photo=catalog:getTargetPhoto()
 photo.applyDevelopPreset=function() d.setValue("PresetAmount",50) end
 photo.getDevelopSettings=function() return {ConvertToGrayscale=true} end
 for k,v in pairs({local_Exposure=0.1,GrayMixerBlue=1,CropLeft=.2,CropRight=.8,CropTop=.2,CropBottom=.8,straightenAngle=0}) do d.setValue(k,v) end
+local quick={}
+catalog.withWriteAccessDo=function(_,_,apply) apply() end
+photo.applyDevelopSettings=function(_,settings) quick=settings end
 local function change(key)
     if key=="mask" then tool="masking"
     elseif key=="other mask" then mask="two"
     elseif key=="library" then module="library"
+    elseif key=="verify quick" then assert(quick.Exposure2012==0.1 or quick.Exposure==0.1)
     elseif key=="crop" then module="develop";tool="crop"
     elseif key=="other source" then source="roll B"
     elseif key=="verify filter" then assert(filter.minRating==4 and filter.columnBrowserDesc[1].values[1]=="50mm")

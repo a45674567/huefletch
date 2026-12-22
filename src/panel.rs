@@ -1,6 +1,8 @@
 //! A single serial transaction per selection. The plugin checks the actual target again.
+mod playback;
 mod studio;
 use crate::studio::{Group, Values};
+pub use playback::Playback;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
@@ -67,6 +69,7 @@ pub struct Preset {
 
 #[derive(Debug, PartialEq)]
 enum Kind {
+    Keyboard,
     Ping,
     Context,
     Arm,
@@ -111,6 +114,7 @@ pub struct Panel {
     sequence: u32,
     expires: Option<Instant>,
     id: u64,
+    key_ack: Option<u64>,
     pending: Option<Pending>,
     out: Option<Value>,
     panel_tool: Option<String>,
@@ -144,6 +148,7 @@ impl Panel {
         self.ping_ms = None;
     }
     pub fn unlink(&mut self, reason: &str) {
+        self.key_ack = None;
         self.pending = None;
         self.out = None;
         self.ticket = None;
@@ -460,7 +465,10 @@ impl Panel {
                 self.renew();
                 self.read()
             }
-            Kind::Action | Kind::Compare => {
+            Kind::Action | Kind::Compare | Kind::Keyboard => {
+                if pending.kind == Kind::Keyboard {
+                    self.key_ack = Some(pending.id)
+                }
                 self.note = if text.is_empty() || text.starts_with("HFView/") {
                     "Action completed".into()
                 } else {

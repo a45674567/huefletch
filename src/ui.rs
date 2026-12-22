@@ -1,4 +1,5 @@
 use super::*;
+pub mod keyboard;
 pub mod studio;
 use huefletch::{PLUGIN_VERSION, menus};
 const MINT: Color32 = Color32::from_rgb(101, 222, 183);
@@ -687,27 +688,49 @@ impl App {
     }
 
     fn keyboard(&mut self, ui: &mut Ui) {
-        title(
-            ui,
-            "Keyboard",
-            "Choose a slider, then assign a key. Hold it and scroll in the focused editing panel.",
+        ui.horizontal_wrapped(|ui| {
+            ui.heading("Keyboard");
+            ui.add_space(14.);
+            for (i, s) in ["Sliders", "Commands", "Play keys"].into_iter().enumerate() {
+                if ui.selectable_value(&mut self.keyboard.tab, i, s).changed() {
+                    self.keyboard.stop();
+                }
+            }
+        });
+        if self.keyboard.tab == 1 {
+            return self.command_editor(ui);
+        }
+        if self.keyboard.tab == 2 {
+            return self.performance_ui(ui);
+        }
+        ui.weak(
+            "Choose a slider and a key. Use Play keys for Library and the full Develop catalog.",
         );
+        ui.add_space(10.);
         card(ui, |ui| {
-            let available: Vec<_> = bindings().into_iter().collect();
+            let available: Vec<_> = CATALOG
+                .iter()
+                .filter(|p| (p.scope == "library") == self.keyboard.library)
+                .map(huefletch::commands::parameter_key)
+                .collect();
             let key = ui
                 .data_mut(|d| d.get_temp::<String>(Id::new("bind")))
                 .unwrap_or_else(|| "Exposure".into());
-            let mut choice = key.clone();
+            let mut choice = if available.contains(&key) {
+                key
+            } else {
+                available[0].clone()
+            };
             let mut kind = ui
                 .data_mut(|d| d.get_temp::<Binding>(Id::new("kind")))
                 .unwrap_or_default();
             ui.horizontal_wrapped(|ui| {
                 ComboBox::from_id_salt("binding-slider")
                     .width(196.)
-                    .selected_text(label(&choice))
+                    .selected_text(keyboard::key_label(&choice))
                     .show_ui(ui, |ui| {
                         for v in available {
-                            ui.selectable_value(&mut choice, v.clone(), label(&v));
+                            ui.selectable_value(&mut choice, v.clone(), keyboard::key_label(&v));
                         }
                     });
                 for mode in Binding::ALL {
@@ -723,6 +746,9 @@ impl App {
             });
             ui.data_mut(|d| d.insert_temp(Id::new("bind"), choice.clone()));
             ui.add_space(8.);
+            if kind == Binding::Dial {
+                self.keyboard.combo = false
+            }
             let width = (ui.available_width() - 85.) / 10.;
             for (i, row) in ["1234567890", "QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM[]"]
                 .iter()
@@ -732,12 +758,16 @@ impl App {
                     ui.spacing_mut().item_spacing.x = 5.;
                     ui.add_space([0., 12., 27., 47.][i]);
                     for c in row.chars() {
-                        let key = c.to_string();
+                        let key = self.keyboard.chord(c);
                         let target = Binding::ALL.into_iter().find_map(|mode| {
                             self.profile
                                 .keymap(mode)
                                 .iter()
-                                .find(|(_, k)| **k == key)
+                                .find(|(id, k)| {
+                                    **k == key
+                                        && huefletch::commands::scope_of(id)
+                                            == huefletch::commands::scope_of(&choice)
+                                })
                                 .map(|(id, _)| (mode, id.to_owned()))
                         });
                         let active = target
@@ -757,7 +787,7 @@ impl App {
                         };
                         let r = ui.add_sized(
                             [width, 51.],
-                            Button::new(RichText::new(&key).size(17.).color(text))
+                            Button::new(RichText::new(c.to_string()).size(17.).color(text))
                                 .fill(fill)
                                 .corner_radius(7),
                         );
@@ -767,12 +797,28 @@ impl App {
                         ))
                         .clicked()
                         {
-                            self.profile.bind(kind, &choice, &key)
+                            if self.profile.conflict(kind, &choice, &key) {
+                                self.info =
+                                    "Remove the conflicting command before assigning a step key."
+                                        .into()
+                            } else {
+                                self.profile.bind(kind, &choice, &key)
+                            }
                         }
                     }
                 });
             }
-            ui.weak("Assigning an occupied key moves it from the previous binding.");
+            ui.horizontal_wrapped(|ui| {
+                ui.selectable_value(&mut self.keyboard.library, false, "Develop");
+                ui.selectable_value(&mut self.keyboard.library, true, "Library");
+                ui.separator();
+                ui.checkbox(&mut self.keyboard.shift, "Shift");
+                ui.add_enabled(
+                    kind != Binding::Dial,
+                    Checkbox::new(&mut self.keyboard.combo, "Tab combo"),
+                );
+                ui.weak("Occupied keys move to the new slider.");
+            });
         });
         ui.horizontal_wrapped(|ui| {
             ui.add(Slider::new(&mut self.profile.trackpad_points,4.0..=40.0).text("Trackpad points per step"));
@@ -786,7 +832,7 @@ impl App {
         let selected = ui
             .data_mut(|d| d.get_temp::<String>(Id::new("bind")))
             .unwrap_or_default();
-        if let Some(p) = param(&selected) {
+        if let Some(p) = huefletch::commands::parameter(&selected) {
             ui.horizontal_wrapped(|ui| {
                 let mut increments = self.profile.increments(p);
                 ui.label(format!("{} steps", p.label));
@@ -816,19 +862,24 @@ impl App {
         ui.horizontal_wrapped(|ui| {
             for mode in Binding::ALL {
                 for (id, binding) in self.profile.keymap(mode) {
+                    if id.starts_with("library/") != self.keyboard.library {
+                        continue;
+                    }
                     let prefix = match mode {
                         Binding::Dial => "",
                         Binding::Increase => "+ ",
                         Binding::Decrease => "− ",
                     };
                     if ui
-                        .button(format!("{binding}   {prefix}{}", label(id)))
+                        .button(format!("{binding}   {prefix}{}", keyboard::key_label(id)))
                         .clicked()
                     {
                         ui.data_mut(|d| {
                             d.insert_temp(Id::new("bind"), id.clone());
                             d.insert_temp(Id::new("kind"), mode)
                         });
+                        self.keyboard.shift = binding.starts_with("Shift+");
+                        self.keyboard.combo = binding.contains("Combo+");
                     }
                 }
             }
@@ -1133,14 +1184,14 @@ impl App {
                         .hint_text("Path to a profile or keymap JSON file")
                         .desired_width(310.),
                 );
-                if ui.button("Import legacy keys").on_hover_text("Replace in-memory keys and steps with compatible Mac or Windows Develop bindings. Review before saving.").clicked(){
+                if ui.button("Import legacy keys").on_hover_text("Replace in-memory keys and steps with compatible Mac or Windows bindings. Review before saving.").clicked(){
                     match huefletch::migrate::load(std::path::Path::new(self.import_path.trim()),&self.profile){
                         Ok(imported)=>{
                             self.unlink();
                             self.focus=0;
                             self.profile=imported.profile;
                             self.controller.changed_profile(&self.profile);
-                            self.info=format!("Loaded {} Develop bindings and skipped {}. Commands and Library keys excluded. Review Keyboard before saving.",imported.count,imported.skipped);
+                            self.info=format!("Loaded {} bindings and skipped {}. Review Keyboard and try Play keys before saving.",imported.count,imported.skipped);
                         }
                         Err(e)=>self.info=e.to_string()
                     }

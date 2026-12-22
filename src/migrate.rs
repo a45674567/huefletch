@@ -1,6 +1,8 @@
-//! Opt-in read-only import. Only portable Develop controls enter the Rust
-//! profile. Legacy macros, app commands and shortcuts cannot execute here.
-use crate::controls::{Binding, Profile, bindings, param};
+//! Read-only keymap import. Translate whole actions or skip them completely.
+use crate::{
+    commands::{Command, Step, parameter, scope_of},
+    controls::{Binding, Profile},
+};
 use serde::Deserialize;
 use serde_json::Value;
 use std::{
@@ -16,7 +18,12 @@ fn invalid(reason: &str) -> io::Error {
 #[derive(Deserialize)]
 struct Legacy {
     format: u32,
+    #[serde(default)]
     develop: BTreeMap<String, LegacySlot>,
+    #[serde(default)]
+    library: BTreeMap<String, LegacySlot>,
+    #[serde(default, rename = "commandKeys")]
+    commands: Vec<Value>,
     #[serde(default)]
     input: Preferences,
 }
@@ -40,19 +47,30 @@ struct Preferences {
 }
 
 fn key_name(format: u32, chord: &Value) -> Option<String> {
+    chord_name(format, chord, false)
+}
+fn chord_name(format: u32, chord: &Value, mut combo: bool) -> Option<String> {
+    let mut shift = false;
     let code = match format {
         3 => {
-            if chord["modifiers"].as_u64() != Some(0) {
+            let bits = chord["modifiers"].as_u64()?;
+            if bits & !257 != 0 {
                 return None;
             }
+            shift = bits & 1 != 0;
+            combo |= bits & 256 != 0;
             let k = usize::try_from(chord["keyCode"].as_u64()?).ok()?;
             *b"ASDFHGZXCV BQWERYT123465 97 80]OU[IP LJ K    NM".get(k)?
         }
         1 => {
-            if !(chord["modifiers"].is_null()
-                || chord["modifiers"].as_array().is_some_and(Vec::is_empty))
-            {
-                return None;
+            if let Some(mods) = chord.get("modifiers") {
+                for m in mods.as_array()? {
+                    match m.as_str()? {
+                        "Combo" => combo = true,
+                        "Shift" => shift = true,
+                        _ => return None,
+                    }
+                }
             }
             let scan = chord["scanCode"].as_str()?;
             let hex = scan
@@ -72,7 +90,99 @@ fn key_name(format: u32, chord: &Value) -> Option<String> {
         }
         _ => return None,
     };
-    (code != b' ').then(|| char::from(code).to_string())
+    (code != b' ').then(|| {
+        format!(
+            "{}{}{}",
+            if shift { "Shift+" } else { "" },
+            if combo { "Combo+" } else { "" },
+            char::from(code)
+        )
+    })
+}
+fn single(format: u32, a: &Value) -> Option<Step> {
+    let keys = a.as_object()?;
+    let s = if let Some(c) = keys.get("command") {
+        let source = if format == 3 {
+            if keys.len() != 1 {
+                return None;
+            }
+            c
+        } else {
+            a
+        };
+        if !source
+            .as_object()?
+            .keys()
+            .all(|k| k == "argument" || k == if format == 3 { "name" } else { "command" })
+        {
+            return None;
+        }
+        let name = if format == 3 {
+            c["name"].as_str()?
+        } else {
+            c.as_str()?
+        };
+        let arg = match source.get("argument") {
+            Some(v) if !v.is_null() => Some(v.as_str()?),
+            _ => None,
+        };
+        Step::new(name, arg)
+    } else {
+        let preset = keys.get("preset")?;
+        let id = if format == 3 {
+            if keys.len() != 1 {
+                return None;
+            }
+            preset["uuid"].as_str()?
+        } else {
+            if !keys.keys().all(|k| k == "preset" || k == "name") {
+                return None;
+            }
+            preset.as_str()?
+        };
+        Step::new("applyPreset", Some(id))
+    };
+    s.valid().then_some(s)
+}
+fn command(format: u32, v: &Value) -> Option<Command> {
+    let chord = if v
+        .get("requiresLayerKey")
+        .map(Value::as_bool)
+        .unwrap_or(Some(false))?
+    {
+        chord_name(format, &v["chord"], true)?
+    } else {
+        key_name(format, &v["chord"])?
+    };
+    let a = &v["action"];
+    let steps = if let Some(m) = a.get("macro") {
+        if a.as_object()?.len() != 1 {
+            return None;
+        }
+        let list = if format == 3 { &m["_0"] } else { m }.as_array()?;
+        if list.len() > 50 {
+            return None;
+        }
+        list.iter()
+            .map(|item| {
+                let mut s = single(format, &item["action"])?;
+                s.delay = match item.get("delay") {
+                    Some(d) => d.as_f64()?,
+                    None => 0.,
+                };
+                Some(s)
+            })
+            .collect::<Option<Vec<_>>>()?
+    } else {
+        vec![single(format, a)?]
+    };
+    let c = Command {
+        scope: v["scope"].as_str()?.into(),
+        title: v["title"].as_str()?.to_string(),
+        chord,
+        steps,
+    };
+    c.valid().then_some(c)
 }
 pub struct Imported {
     pub profile: Profile,
@@ -99,6 +209,14 @@ fn convert(bytes: &[u8], base: &Profile) -> io::Result<Imported> {
     if !matches!(legacy.format, 1 | 3) {
         return Err(invalid("Expected Mac format 3 or Windows format 1"));
     }
+    if legacy
+        .develop
+        .keys()
+        .chain(legacy.library.keys())
+        .any(|id| id.contains('/'))
+    {
+        return Err(invalid("Invalid parameter identifier"));
+    }
     let mut p = base.clone();
     p.keys.clear();
     p.increase.clear();
@@ -106,31 +224,36 @@ fn convert(bytes: &[u8], base: &Profile) -> io::Result<Imported> {
     p.steps.clear();
     let mut used = BTreeSet::new();
     let mut skipped = 0;
-    let supported = bindings();
-    for (id, slot) in legacy.develop {
+    p.commands.clear();
+    for (id, slot) in legacy.develop.into_iter().chain(
+        legacy
+            .library
+            .into_iter()
+            .map(|(id, s)| (format!("library/{id}"), s)),
+    ) {
         for (kind, v) in Binding::ALL
             .into_iter()
             .zip([slot.dial, slot.nudge_down, slot.nudge_up])
         {
             let Some(chord) = v else { continue };
-            if !supported.contains(&id)
-                || (kind != Binding::Dial && slot.nudge_requires_layer_key == Some(true))
-            {
+            let layer = kind != Binding::Dial && slot.nudge_requires_layer_key == Some(true);
+            if parameter(&id).is_none() {
                 skipped += 1;
                 continue;
             }
-            let Some(k) = key_name(legacy.format, &chord) else {
+            let Some(k) = chord_name(legacy.format, &chord, layer)
+                .filter(|k| kind != Binding::Dial || !k.contains("Combo+"))
+            else {
                 skipped += 1;
                 continue;
             };
-            if !used.insert(k.clone()) {
+            if !used.insert((scope_of(&id), k.clone())) {
                 return Err(invalid("The legacy keymap assigns the same key twice"));
             }
             p.bind(kind, &id, &k);
         }
-        if supported.contains(&id)
-            && (slot.normal_step.is_some() || slot.coarse_step.is_some())
-            && let Some(desc) = param(&id)
+        if (slot.normal_step.is_some() || slot.coarse_step.is_some())
+            && let Some(desc) = parameter(&id)
         {
             p.steps.insert(
                 id,
@@ -140,6 +263,18 @@ fn convert(bytes: &[u8], base: &Profile) -> io::Result<Imported> {
                 ],
             );
         }
+    }
+    for item in legacy.commands {
+        if let Some(c) = command(legacy.format, &item) {
+            p.commands.push(c)
+        } else {
+            skipped += 1
+        }
+    }
+    if !p.commands_valid() {
+        return Err(invalid(
+            "Overlapping command or step keys, or more than 200 command steps",
+        ));
     }
     let input = legacy.input;
     if let Some(v) = input.invert_wheel {
@@ -154,8 +289,8 @@ fn convert(bytes: &[u8], base: &Profile) -> io::Result<Imported> {
     if let Some(v) = input.drag_sensitivity {
         p.drag_points = 31. - v
     }
-    if used.is_empty() {
-        return Err(invalid("No compatible Develop bindings found"));
+    if used.is_empty() && p.commands.is_empty() {
+        return Err(invalid("No compatible bindings found"));
     }
     if !p.valid() {
         return Err(invalid(
@@ -163,8 +298,8 @@ fn convert(bytes: &[u8], base: &Profile) -> io::Result<Imported> {
         ));
     }
     Ok(Imported {
+        count: used.len() + p.commands.len(),
         profile: p,
-        count: used.len(),
         skipped,
     })
 }
@@ -209,7 +344,7 @@ mod tests {
         let original = Profile::default();
         let mac=br#"{"format":3,"develop":{"Exposure":{"dial":{"keyCode":4,"modifiers":0},"normalStep":0.1,"nudgeUp":{"keyCode":30,"modifiers":0}},"Contrast":{"dial":{"keyCode":13,"modifiers":256}}},"input":{"trackpadPointsPerStep":8,"dragSensitivity":20},"commandKeys":[{"action":{"command":"resetAll"}}]}"#;
         let result = convert(mac, &original).unwrap();
-        assert_eq!((result.count, result.skipped), (2, 1));
+        assert_eq!((result.count, result.skipped), (2, 2));
         assert_eq!(result.profile.keys["Exposure"], "H");
         assert_eq!(result.profile.increase["Exposure"], "]");
         assert_eq!(result.profile.steps["Exposure"], [0.1, 0.33]);
@@ -219,7 +354,65 @@ mod tests {
         let win=br#"{"format":1,"develop":{"Contrast":{"dial":{"scanCode":"0x10"},"nudgeUp":{"scanCode":"0x1B","modifiers":["Combo"]}}}}"#;
         let result = convert(win, &original).unwrap();
         assert_eq!(result.profile.keys["Contrast"], "Q");
-        assert_eq!((result.count, result.skipped), (1, 1));
+        assert_eq!((result.count, result.skipped), (2, 0));
+    }
+    #[test]
+    fn mac_combo_macro_and_library_share_physical_keys() {
+        let raw = json!({"format":3,"develop":{"Exposure":{"dial":{"keyCode":12,"modifiers":0}}},
+          "library":{"Contrast":{"dial":{"keyCode":12,"modifiers":0},"nudgeDown":{"keyCode":33,"modifiers":1},"nudgeRequiresLayerKey":true}},
+          "commandKeys":[
+          {"scope":"develop","title":"Apply","chord":{"keyCode":12,"modifiers":0},
+           "action":{"macro":{"_0":[{"action":{"command":{"name":"autoTone"}},"delay":0.2},{"action":{"preset":{"uuid":"warm-2","name":"Warm"}},"delay":0}]}}},
+          {"scope":"any","title":"Pick","chord":{"keyCode":0,"modifiers":0},"requiresLayerKey":true,
+           "action":{"command":{"name":"rating","argument":"3"}}}
+        ]});
+        let result = convert(raw.to_string().as_bytes(), &Profile::default()).unwrap();
+        assert_eq!((result.count, result.skipped), (5, 0));
+        let p = result.profile;
+        assert_eq!(p.keys["library/Contrast"], "Q");
+        assert_eq!(p.decrease["library/Contrast"], "Shift+Combo+[");
+        assert_eq!(p.commands[0].steps[0].delay, 0.2);
+        assert_eq!(
+            p.commands[0].steps[1],
+            Step::new("applyPreset", Some("warm-2"))
+        );
+        assert_eq!(p.commands[1].chord, "Combo+A");
+        assert_eq!(p.performance("library").actions.len(), 1);
+        assert_eq!(p.performance("develop").actions.len(), 2);
+        let saved: Profile = serde_json::from_slice(&serde_json::to_vec(&p).unwrap()).unwrap();
+        assert!(saved.valid());
+    }
+    #[test]
+    fn never_import_half_a_macro_or_a_reserved_chord() {
+        let mut raw = json!({"format":1,"library":{"Exposure":{"dial":{"scanCode":"0x10"}}},"commandKeys":[
+          {"scope":"any","chord":{"scanCode":"0x10"},"title":"Test","action":{"macro":[{"action":{"command":"autoTone"}},{"action":null}]}}
+        ]});
+        for bad in [
+            json!({"shortcut":{"scanCode":"0x10"}}),
+            json!({"command":"studio","argument":"{}"}),
+            json!({"command":"resetAll","argument":"x"}),
+            json!({"command":"rating","argument":"6"}),
+            json!({"preset":"../"}),
+            json!({"macro":[]}),
+            json!({"command":"autoTone","shortcut":{}}),
+        ] {
+            raw["commandKeys"][0]["action"]["macro"][1]["action"] = bad;
+            let r = convert(raw.to_string().as_bytes(), &Profile::default()).unwrap();
+            assert_eq!((r.count, r.skipped), (1, 1));
+            assert!(r.profile.commands.is_empty());
+        }
+        raw["commandKeys"][0]["action"] = json!({"command":"autoTone"});
+        raw["commandKeys"][0]["chord"]["modifiers"] = json!(["AltGr"]);
+        assert!(
+            convert(raw.to_string().as_bytes(), &Profile::default())
+                .unwrap()
+                .profile
+                .commands
+                .is_empty()
+        );
+        raw["commandKeys"][0]["chord"] = json!({"scanCode":"0x11"});
+        raw["library"]["Exposure"]["nudgeUp"] = json!({"scanCode":"0x11"});
+        assert!(convert(raw.to_string().as_bytes(), &Profile::default()).is_err());
     }
     #[test]
     fn reject_unusable_migrations() {

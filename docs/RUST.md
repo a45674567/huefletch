@@ -1,4 +1,4 @@
-# Huefletch Rust desktop 0.10.0-alpha.6
+# Huefletch Rust desktop 0.10.0-alpha.7
 
 One Cargo package builds the native editor, keyboard, controller, local presets, diagnostics, profile storage, installer and Lightroom bridge. The Rust application uses egui and eframe. It runs without Swift, .NET, Python, a browser or a web view. The original apps remain available as references while features are ported. Do not run both clients on one Lightroom bridge.
 
@@ -37,7 +37,15 @@ Select **Review layouts** to check the six custom layouts. Wait for pending edit
 
 In Settings, enter the path to an original Huefletch Mac format 3 or Windows format 1 keymap JSON and choose **Import legacy keys**. This replaces the current in-memory keyboard assignments and step sizes. Export your current profile first if you want to keep a copy. The source file stays untouched. Verify the result in Keyboard before saving.
 
-Import supports unmodified A–Z, number row and bracket positions (US ANSI), Develop and mask dial and nudge assignments for supported controls, normal and coarse steps, direction, drag sensitivity and trackpad travel. Check key labels on other keyboard layouts. The status message counts incompatible Develop assignments. Commands, macros, modified chords, Library and Import shortcuts are excluded. Restore your saved Rust profile with **Load profile** to discard unsaved changes.
+Import reads A–Z, number row and bracket positions (US ANSI), Shift, Tab combos for steps and commands, and older Mac layer flags. It imports Develop, mask and Library slots, increments, wheel direction, coarse mode, drag sensitivity and trackpad travel. Commands can include supported SDK actions, preset IDs and macros. Import skips an entire macro when a step is unsupported. The status counts skipped bindings and commands. System shortcuts, custom combo triggers, palette preferences, synthesized keystrokes, Import window shortcuts, AltGr, Control, Option and Command chords stay out. The Rust combo trigger is always Tab. Check physical positions on other keyboards. Use **Load profile** to discard unsaved changes.
+
+## Build and play a keymap
+
+- **Keyboard → Sliders** offers separate Develop and Library assignments. Switch the scope and modifiers below the keys. Hold a key and use the wheel or Left and Right arrows. Shift changes the increment unless an explicit Shift binding takes precedence. The editing panel uses visible sliders. **Play keys** uses the full assignment list for the chosen scope.
+- **Keyboard → Commands** lets you add, edit and remove tap actions. Pick a key, scope and command. Use **Add step** for a sequence, **Up** to reorder and **Delay** to wait up to ten seconds before the next step. Choose **Apply** and **Save profile**. A command can share a hold key. A step key needs its own chord. A macro can have up to 50 steps and a profile up to 200 steps. Profiles saved with this version require this build or later.
+- **Keyboard → Play keys** starts in practice. Review the actual actions under each shortcut and test the mapping. For example, Tab+A previews Auto Tone in a new Develop profile. Imported preset IDs refer to the current Lightroom installation. Review the ID and selection before using it.
+- To send edits, connect, match Library or Develop in Classic, then choose **Enable live keys**. This unlinks other slider controls. Play keys sends requests directly against the current selection. Library adjustments can affect multiple photos. Photo navigation can change the target between macro steps. Test with copies. Keep Huefletch focused. The bridge waits for each acknowledgement and skips additional input while busy.
+- Press Escape to stop. Losing focus, leaving Play keys, switching workspace, disconnecting or receiving a rejection also stops further steps. Previously sent requests can still finish. Check Classic History before retrying.
 
 ## Connect to Classic
 

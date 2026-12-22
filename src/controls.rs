@@ -1,3 +1,4 @@
+use crate::commands::{self, parameter, scope_of};
 use crate::panel::{Reading, Space};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -207,6 +208,8 @@ pub struct Profile {
     pub version: u32,
     #[serde(default)]
     pub view: crate::setups::View,
+    #[serde(default)]
+    pub commands: Vec<commands::Command>,
     pub keys: BTreeMap<String, String>,
     #[serde(default)]
     pub decrease: BTreeMap<String, String>,
@@ -268,10 +271,12 @@ impl Default for Profile {
             serde_json::from_str(include_str!("../Shared/fixtures/standard-layout.json")).unwrap();
         let mut keys: BTreeMap<String, String> =
             serde_json::from_value(data["develop"]["dial"].clone()).unwrap();
-        // Only show editable bindings for controls offered by the port.
-        keys.retain(|k, _| bindings().contains(k));
+        for (id, k) in data["library"]["dial"].as_object().unwrap() {
+            keys.insert(format!("library/{id}"), k.as_str().unwrap().into());
+        }
         Self {
             version: 1,
+            commands: commands::defaults(),
             view: Default::default(),
             keys,
             decrease: BTreeMap::new(),
@@ -322,6 +327,8 @@ impl Binding {
     }
 }
 pub fn valid_key(key: &str) -> bool {
+    let key = key.strip_prefix("Shift+").unwrap_or(key);
+    let key = key.strip_prefix("Combo+").unwrap_or(key);
     key.len() == 1
         && key
             .bytes()
@@ -345,12 +352,13 @@ impl Profile {
         self.titles[i] = title.trim().to_owned();
     }
     pub fn valid(&self) -> bool {
-        let available = bindings();
         let mut used = BTreeSet::new();
         let options = custom_options();
         self.version == 1
             && self.view.valid(self)
             && self.menus_valid()
+            && self.commands_valid()
+            && self.keys.values().all(|v| !v.contains("Combo+"))
             && self.titles.iter().all(|s| {
                 !s.trim().is_empty() && s.chars().count() <= 24 && !s.chars().any(char::is_control)
             })
@@ -373,17 +381,17 @@ impl Profile {
             && self.format < 3
             && (0.1..=10.).contains(&self.step)
             && self.steps.iter().all(|(id, values)| {
-                available.contains(id)
-                    && param(id).is_some_and(|p| {
-                        values.iter().all(|s| (p.step_min..=p.step_max).contains(s))
-                    })
+                parameter(id)
+                    .is_some_and(|p| values.iter().all(|s| (p.step_min..=p.step_max).contains(s)))
             })
             && self
                 .keys
                 .iter()
                 .chain(&self.decrease)
                 .chain(&self.increase)
-                .all(|(k, v)| available.contains(k) && valid_key(v) && used.insert(v))
+                .all(|(k, v)| {
+                    parameter(k).is_some() && valid_key(v) && used.insert((scope_of(k), v))
+                })
     }
     pub fn dial_key(&self, id: &str) -> Option<&str> {
         self.assigned(Binding::Dial, id)
@@ -403,16 +411,20 @@ impl Profile {
     }
     pub fn increments(&self, p: &Param) -> [f64; 2] {
         self.steps
-            .get(&p.id)
+            .get(&commands::parameter_key(p))
             .copied()
             .unwrap_or([p.normal, p.coarse])
     }
     pub fn bind(&mut self, kind: Binding, id: &str, key: &str) {
-        if !bindings().contains(id) || !(key.is_empty() || valid_key(key)) {
+        if parameter(id).is_none()
+            || !(key.is_empty() || valid_key(key))
+            || (kind == Binding::Dial && key.contains("Combo+"))
+            || self.conflict(kind, id, key)
+        {
             return;
         }
         for m in [&mut self.keys, &mut self.decrease, &mut self.increase] {
-            m.retain(|_, v| v != key);
+            m.retain(|k, v| scope_of(k) != scope_of(id) || v != key);
         }
         let m = match kind {
             Binding::Dial => &mut self.keys,
@@ -465,7 +477,7 @@ mod tests {
     #[test]
     fn layouts_migrate_and_validate() {
         let mut old = serde_json::to_value(Profile::default()).unwrap();
-        for key in ["extra", "titles", "menus"] {
+        for key in ["extra", "titles", "menus", "commands"] {
             old.as_object_mut().unwrap().remove(key);
         }
         let mut p: Profile = serde_json::from_value(old).unwrap();
