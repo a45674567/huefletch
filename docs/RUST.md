@@ -4,6 +4,14 @@ One Cargo package builds the native editor, keyboard, controller, local presets,
 
 Lightroom Classic loads Lua SDK plug-ins. The separate Huefletch-Lightroom-Adapter.zip supplies the protocol 5 plug-in for Mac and Windows. The installer verifies each file against a versioned SHA-256 manifest before copying it. The desktop builds, runs and tests without these resources. An already installed compatible adapter works with a standalone desktop build. The Rust build omits the original autostart and Open Huefletch menu item to prevent starting a second companion. Lightroom SDK calls, host-side target checks and some edit logic are still Lua. The external bridge identifies itself as 0.10.0-rc.1. The desktop alpha has its own version.
 
+## Get started
+
+Open **Get started** in the header to see your current Exposure key, jump to practice or set up a connection. Opening this page unlinks the selection and stops live controls.
+
+**Keyboard → Classic** searches 242 Lightroom entries across Develop, Library and Import. Choose the operating system running Classic and its interface language, then choose **Save profile**. The 16 language profiles adjust the shortcut defaults. Action names remain in English. Import entries are community reports. Defaults come from the original Huefletch shortcut catalog, including its source links in Shared/lightroom-shortcuts.json.
+
+The reference highlights matching tap assignments first. Command drafts and slider step assignments warn about possible conflicts without blocking a deliberate reassignment. The comparisons assume US key names. Punctuation, held dials and custom combo layers are excluded. Check your actual keyboard layout in Lightroom.
+
 ## Try it offline
 
 1. Open the extracted executable or move Huefletch Rust.app to Applications. The Mac build is ad hoc signed and has no Apple notarization. Windows builds are unsigned. Keep operating system security protections enabled.
@@ -137,6 +145,6 @@ This alpha covers Light, Presence, Portrait, Landscape, Curve, Mixer, Grading, P
 
 The Rust gesture engine runs the 75 shared gesture cases. It also exercises held keys against a simulated foreground window on every runner. Native packaging compiles the actual adapters. The automated tests do not drive a real copy of Lightroom Classic.
 
-Remaining gaps include Import window automation, raw keystroke synthesis, pointer restoration, complete native shortcut and legacy profile coverage, automatic installation of updates, production signing, platform accessibility checks and real Classic verification. The shared Rust interface does not reproduce the native menu bar, tray or all platform-specific onboarding.
+Remaining gaps include Import window automation, raw keystroke synthesis, pointer restoration, complete native shortcut and legacy profile coverage, automatic installation of updates, production signing, platform accessibility checks and real Classic verification. The shared Rust interface does not reproduce the native menu bar, tray or all platform-specific onboarding. The shared Get started guide is available on every platform.
 
 Based on Huefletch Classic and Lumerist. Distributed under GPLv3. The bundled Inter font uses the SIL Open Font License.

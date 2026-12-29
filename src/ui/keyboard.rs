@@ -27,6 +27,8 @@ pub struct Keyboard {
     pub import: bool,
     pub palette_step: usize,
     pub filter: String,
+    pub classic_scope: usize,
+    pub search_classic: String,
     pub config: Option<huefletch::shortcuts::Shortcuts>,
     captured: [bool; 3],
 }
@@ -662,6 +664,20 @@ impl App {
                     apply = primary(ui, "Apply").clicked();
                     cancel = ui.button("Cancel").clicked()
                 });
+                for scope in ["develop", "library"] {
+                    if c.includes(scope)
+                        && let Some(a) = self
+                            .profile
+                            .shortcuts
+                            .classic
+                            .collision(scope, &c.chord, None)
+                    {
+                        ui.colored_label(
+                            ui.visuals().warn_fg_color,
+                            format!("Classic uses {} in {scope} for {a}.", c.chord),
+                        );
+                    }
+                }
             });
             if apply {
                 let mut next = self.profile.clone();

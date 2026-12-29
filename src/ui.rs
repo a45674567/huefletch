@@ -1,4 +1,5 @@
 use super::*;
+mod guide;
 pub mod keyboard;
 pub mod studio;
 mod system;
@@ -201,6 +202,17 @@ impl App {
                                 self.page = Page::Studio;
                             }
                         }
+                        if ui
+                            .selectable_label(self.page == Page::Guide, "Get started")
+                            .clicked()
+                        {
+                            if self.page == Page::Studio {
+                                self.leave_studio();
+                            }
+                            self.unlink();
+                            self.floating = false;
+                            self.page = Page::Guide;
+                        }
                     });
                 })
             });
@@ -284,6 +296,7 @@ impl App {
                         Page::Keyboard => self.keyboard(ui),
                         Page::Devices => self.devices(ui),
                         Page::Health => self.health(ui),
+                        Page::Guide => self.guide(ui),
                         Page::Export => self.export(ui),
                         Page::Settings => self.settings(ui),
                         Page::Studio => self.studio_ui(ui),
@@ -698,15 +711,20 @@ impl App {
                 "Play keys",
                 "System keys",
                 "Workspaces",
+                "Classic",
             ]
             .into_iter()
             .enumerate()
             {
                 if ui.selectable_value(&mut self.keyboard.tab, i, s).changed() {
                     self.keyboard.stop();
+                    self.keyboard.config = None;
                 }
             }
         });
+        if self.keyboard.tab == 5 {
+            return self.classic_keys(ui);
+        }
         if self.keyboard.tab == 4 {
             return self.workspace_editor(ui);
         }
@@ -813,18 +831,35 @@ impl App {
                                 .fill(fill)
                                 .corner_radius(7),
                         );
-                        if r.on_hover_text(target.map_or_else(
+                        let warning = (kind != Binding::Dial)
+                            .then(|| {
+                                self.profile.shortcuts.classic.collision(
+                                    huefletch::commands::scope_of(&choice),
+                                    &key,
+                                    None,
+                                )
+                            })
+                            .flatten();
+                        let hint = target.map_or_else(
                             || "Unassigned".to_owned(),
                             |(m, id)| format!("{}   {}", m.label(), label(&id)),
-                        ))
-                        .clicked()
-                        {
+                        );
+                        let hint = if let Some(action) = warning {
+                            format!("{hint}\nClassic default · {action}")
+                        } else {
+                            hint
+                        };
+                        if r.on_hover_text(hint).clicked() {
                             if self.profile.conflict(kind, &choice, &key) {
                                 self.info =
                                     "Remove the conflicting command before assigning a step key."
                                         .into()
                             } else {
-                                self.profile.bind(kind, &choice, &key)
+                                self.profile.bind(kind, &choice, &key);
+                                self.info = warning.map_or_else(
+                                    || format!("{key} assigned."),
+                                    |a| format!("{key} assigned. Classic uses it for {a}."),
+                                )
                             }
                         }
                     }

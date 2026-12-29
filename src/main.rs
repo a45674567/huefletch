@@ -49,6 +49,7 @@ enum Page {
     Settings,
     Setups,
     Studio,
+    Guide,
 }
 struct DeferredEdit {
     key: String,
@@ -558,6 +559,8 @@ impl App {
             "workspace-keys",
             "color-mixer",
             "crop-pad",
+            "classic-keys",
+            "guide",
         ];
         self.frames += 1;
         if self.frames == 5 {
@@ -630,6 +633,11 @@ impl App {
                     self.page = Page::Studio;
                     self.studio.review(self.shot - 16);
                 }
+                23 => {
+                    self.page = Page::Keyboard;
+                    self.keyboard.tab = 5;
+                }
+                24 => self.page = Page::Guide,
                 _ => ctx.send_viewport_cmd(ViewportCommand::Close),
             }
         }

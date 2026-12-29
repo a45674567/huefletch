@@ -23,6 +23,7 @@ impl Favorite {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Shortcuts {
+    pub classic: crate::classic::Defaults,
     pub combo: String,
     pub reference: String,
     pub palette: String,
@@ -44,6 +45,7 @@ pub struct Shortcuts {
 impl Default for Shortcuts {
     fn default() -> Self {
         Self {
+            classic: Default::default(),
             combo: "Tab".into(),
             reference: "Combo+H".into(),
             palette: "Grave".into(),
@@ -123,6 +125,7 @@ impl Shortcuts {
                 .iter()
                 .filter(|k| !k.is_empty())
                 .all(|k| system_key(k) && k != &self.pause && import.insert(k))
+            && self.classic.valid()
             && (0.75..=2.).contains(&self.hud_scale)
             && self.favorites.len() <= 100
             && self.favorites.iter().all(Favorite::valid)
