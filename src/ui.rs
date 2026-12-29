@@ -1238,7 +1238,19 @@ impl App {
             if self.safe_mode {
                 ui.strong("Safe mode");
                 ui.weak("Live connections are disabled. Resume to reload saved settings.");
-                if ui.button("Resume normally").clicked() {
+                let resume = ui.button("Resume normally").clicked();
+                if ui
+                    .button("Archive current file and restore previous save")
+                    .clicked()
+                {
+                    self.info = show_result(storage::recover_profile(), |archive| {
+                        format!(
+                            "Saved original to {}. Resume normally to reload.",
+                            archive.display()
+                        )
+                    });
+                }
+                if resume {
                     let profile = storage::profile().or_else(|e| {
                         if e.kind() == std::io::ErrorKind::NotFound {
                             Ok(Profile::default())
@@ -1457,6 +1469,29 @@ impl App {
                 }
             });
         }
+        card(ui, |ui| {
+            ui.strong("Profile recovery");
+            ui.weak("Preview the previous save in memory. Save the profile to keep it.");
+            if ui
+                .add_enabled(
+                    !self.safe_mode && self.offline(),
+                    Button::new("Load previous save"),
+                )
+                .clicked()
+            {
+                match storage::previous_save() {
+                    Ok(profile) => {
+                        self.unlink();
+                        self.focus = 0;
+                        self.profile = profile;
+                        self.controller.changed_profile(&self.profile);
+                        theme(ui.ctx(), self.profile.light);
+                        self.info = "Previous save loaded. Review it before saving.".into();
+                    }
+                    Err(e) => self.info = format!("Previous profile unavailable. {e}"),
+                }
+            }
+        });
         card(ui, |ui| self.updates.show(ui));
         ui.horizontal_wrapped(|ui| {
             ui.hyperlink_to(

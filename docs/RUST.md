@@ -1,4 +1,4 @@
-# Huefletch Rust desktop 0.10.0-alpha.10
+# Huefletch Rust desktop 0.10.0-alpha.11
 
 One Cargo package builds the native editor, keyboard, controller, local presets, diagnostics, profile storage, installer and Lightroom bridge. The Rust application uses egui and eframe. It runs without Swift, .NET, Python, a browser or a web view. The legacy desktop implementations are preserved in the Alpha 8 tag. Do not run both clients on one Lightroom bridge.
 
@@ -25,6 +25,12 @@ The reference highlights matching tap assignments first. Command drafts and slid
    - Tune trackpad travel under Keyboard. Enable Paired wheel events only when a single notch consistently produces two steps, as with some X11 drivers. Use Save profile to persist changes.
 5. XMP presets exports selected local settings. Enable a checkbox to include a zero value. Import the resulting XMP with Lightroom's Import Presets command. Live edits and practice values stay separate.
 6. In Settings you can load and save Rust JSON profiles. Profiles and exports live under the Huefletch data directory shown there. The Rust edition leaves legacy profiles alone. The --safe-mode argument starts with default settings in memory. An interrupted live connection also triggers safe startup. Choose **Settings → Resume normally** to reload saved profiles before connecting. A file lock prevents simultaneous local bridge sessions.
+
+## Recover a saved profile
+
+Settings → Profile recovery → Load previous save previews the last distinct saved profile while disconnected. Save to keep it. The backup includes the previous setup history. A broken profile triggers safe mode. In Settings, **Archive current file and restore previous save** preserves the original under a unique name and installs the validated backup. Choose **Resume normally** and reconnect manually. If no backup is available, keep the damaged file and use a known-good export. Explicit safe mode and interrupted sessions also block live connections.
+
+A four-second interruption, sleep or a backwards system clock jump ends an active bridge session. Verify the last edit in Classic before reconnecting. A request already transmitted may have reached the host.
 
 ## Work with detached sliders
 
@@ -127,7 +133,7 @@ Use **Studio → Files** to export or review a schema 1 Studio profile from the 
 
 ## Updates
 
-Open **Settings → Updates → Check now** to compare recent public GitHub releases with this build. An alpha can offer a newer prerelease. Turn on **Check GitHub at startup** to check automatically outside safe mode. This local preference stays out of exported profiles. The app checks for a matching platform asset with a GitHub SHA-256 digest. When an update is available, follow the download link, enter the path to the saved archive and choose **Verify download** before extracting it. Installation remains manual. The checksum confirms the bytes match the release. It cannot establish publisher identity.
+Open **Settings → Updates → Check now** to compare recent public GitHub releases with this build. Choose Stable for final releases, Beta for those plus betas and release candidates, or Alpha for all three channels. The default follows the build. This choice is local and does not downgrade the installed app. Turn on **Check GitHub at startup** to check automatically outside safe mode. This local preference stays out of exported profiles. The app checks for a matching platform asset with a GitHub SHA-256 digest. When an update is available, follow the download link, enter the path to the saved archive and choose **Verify download** before extracting it. Installation remains manual. The checksum confirms the bytes match the release. It cannot establish publisher identity.
 
 ## Build and verify
 

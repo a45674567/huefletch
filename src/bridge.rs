@@ -6,7 +6,7 @@ use std::{
     net::{Ipv4Addr, SocketAddr, TcpStream},
     sync::{
         Arc,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
         mpsc::{self, Receiver, SyncSender, TryRecvError},
     },
     thread,
@@ -23,6 +23,7 @@ pub struct Client {
     tx: SyncSender<(Instant, Value)>,
     rx: Receiver<Event>,
     stop: Arc<AtomicBool>,
+    current: Arc<AtomicU64>,
 }
 impl Drop for Client {
     fn drop(&mut self) {
@@ -38,15 +39,38 @@ impl Client {
         let (events, rx) = mpsc::sync_channel(32);
         let stop = Arc::new(AtomicBool::new(false));
         let cancel = stop.clone();
-        thread::spawn(move || {
-            if let Err(e) = run(&token, ports, commands, &events, &cancel) {
-                let _ = events.send(Event::Closed(e.to_string()));
-            }
-        });
-        Self { tx, rx, stop }
+        let current = Arc::new(AtomicU64::new(0));
+        let permit = current.clone();
+        // A thread creation failure closes the receiver, like a stopped worker.
+        let _ = thread::Builder::new()
+            .name("lightroom-bridge".into())
+            .spawn(move || {
+                if let Err(e) = run(&token, ports, commands, &events, &cancel, &permit) {
+                    let _ = events.send(Event::Closed(e.to_string()));
+                }
+            });
+        Self {
+            tx,
+            rx,
+            stop,
+            current,
+        }
+    }
+    /// Only one panel transaction may be in flight. Invalidate work still in
+    /// the channel on unlink. Writes already sent require host verification.
+    pub fn cancel_pending(&self) {
+        self.current.store(0, Ordering::Release);
     }
     pub fn send(&self, request: Value) -> bool {
-        self.tx.try_send((Instant::now(), request)).is_ok()
+        let Some(id) = request["id"].as_u64().filter(|n| *n != 0) else {
+            return false;
+        };
+        self.current.store(id, Ordering::Release);
+        if self.tx.try_send((Instant::now(), request)).is_err() {
+            self.cancel_pending();
+            return false;
+        }
+        true
     }
     pub fn poll(&self) -> Option<Event> {
         match self.rx.try_recv() {
@@ -82,6 +106,7 @@ fn run(
     commands: Receiver<(Instant, Value)>,
     events: &SyncSender<Event>,
     stop: &AtomicBool,
+    current: &AtomicU64,
 ) -> io::Result<()> {
     let connect = |port| {
         TcpStream::connect_timeout(
@@ -101,6 +126,10 @@ fn run(
     let mut line = Vec::new();
     while !stop.load(Ordering::Acquire) {
         if let Ok((at, req)) = commands.try_recv() {
+            let id = req["id"].as_u64().unwrap_or(0);
+            if current.load(Ordering::Acquire) != id {
+                continue;
+            }
             if at.elapsed() > Duration::from_millis(500) {
                 return Err(invalid("Stale command discarded"));
             }
@@ -108,7 +137,9 @@ fn run(
             if stop.load(Ordering::Acquire) {
                 break;
             }
-            output.write_all(&wire)?;
+            if current.load(Ordering::Acquire) == id {
+                output.write_all(&wire)?;
+            }
         }
         match input.read(&mut bytes) {
             Ok(0) => return Err(invalid("Lightroom disconnected")),

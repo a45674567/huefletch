@@ -122,6 +122,18 @@ pub struct Panel {
     panel_tool: Option<String>,
 }
 impl Panel {
+    pub fn tool(&self) -> &str {
+        &self.tool
+    }
+    pub fn cancel_keyboard(&mut self) {
+        if self
+            .pending
+            .as_ref()
+            .is_some_and(|p| p.kind == Kind::Keyboard)
+        {
+            self.unlink("Playback stopped. Verify the last command in Classic.");
+        }
+    }
     pub fn busy(&self) -> bool {
         self.pending.is_some()
     }
@@ -326,6 +338,9 @@ impl Panel {
         self.expires = Some(Instant::now() + Duration::from_secs(59))
     }
     pub fn receive(&mut self, msg: Value) {
+        // A frame delayed by sleep or a modal window can receive a buffered
+        // response before the next regular tick. Never revive an expired link.
+        self.tick();
         if !self.online || msg["version"] != crate::PROTOCOL {
             return;
         }
@@ -383,7 +398,7 @@ impl Panel {
             return;
         }
         if kind != "ack" || msg["accepted"] != true {
-            self.rejected += 1;
+            self.rejected = self.rejected.saturating_add(1);
             self.unlink(
                 msg["message"]
                     .as_str()
@@ -559,6 +574,87 @@ mod tests {
         assert!(!p.linked());
         assert!(p.values.is_empty());
         assert_eq!(p.space, Space::Crop);
+    }
+
+    #[test]
+    fn expired_responses_cannot_renew_a_link() {
+        for timeout in [false, true] {
+            let mut p = ready();
+            p.arm(&["Exposure".into()], None);
+            ack(&mut p, "HF5/original");
+            ack(
+                &mut p,
+                r#"HFBasic/{"Exposure":{"value":0,"minimum":-5,"maximum":5}}"#,
+            );
+            p.edit("Exposure", Some(0.25));
+            let message = p.take_request().unwrap();
+            if timeout {
+                p.pending.as_mut().unwrap().sent -= Duration::from_secs(5)
+            } else {
+                p.expires = Some(Instant::now());
+            }
+            p.receive(
+                json!({"kind":"ack","version":5,"id":message["id"],"accepted":true,
+                "parameter":"Exposure","minimum":-5,"maximum":5,"value":0.25}),
+            );
+            assert_eq!(p.online, !timeout);
+            assert!(!p.linked() && !p.busy() && p.values.is_empty());
+            assert_eq!(p.statistics().0, 0);
+        }
+    }
+
+    #[test]
+    fn cancelling_keys_invalidates_pending_ack_but_preserves_other_requests() {
+        let mut p = ready();
+        p.issue(Kind::Keyboard, json!({"kind":"command","name":"nextPhoto"}));
+        let id = p.id;
+        p.cancel_keyboard();
+        assert!(p.take_request().is_none());
+        p.ping();
+        p.cancel_keyboard();
+        p.receive(json!({"kind":"ack","version":5,"id":id,"accepted":true}));
+        assert_eq!(p.take_request().unwrap()["kind"], "ping");
+        assert!(p.key_ack.is_none());
+    }
+
+    #[test]
+    #[ignore = "Paced editing run, dispatched separately in CI"]
+    fn editing_soak() {
+        let seconds = std::env::var("HUEFLETCH_SOAK_SECONDS")
+            .ok()
+            .map(|s| s.parse::<u64>().unwrap())
+            .unwrap_or(3600);
+        assert!((1..=86400).contains(&seconds));
+        let mut peer = test_host::Host::new();
+        let mut panel = Panel::default();
+        let start = Instant::now();
+        let mut n = 0usize;
+        while start.elapsed() < Duration::from_secs(seconds) {
+            if n.is_multiple_of(1000) {
+                panel.disconnected("Test reconnection");
+                panel.connected();
+                peer.pipe(&mut panel, "");
+                panel.arm(&["Exposure".into()], None);
+                peer.pipe(&mut panel, "");
+            }
+            assert!(panel.linked());
+            let target = if n.is_multiple_of(2) { 0.5 } else { 0.25 };
+            panel.edit("Exposure", Some(target));
+            peer.pipe(&mut panel, "");
+            panel.read();
+            peer.pipe(&mut panel, "");
+            assert_eq!(panel.values["Exposure"].value, target);
+            assert!(!panel.busy() && panel.out.is_none());
+            assert!(panel.edits.len() <= 256);
+            n += 1;
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert_eq!(panel.rejected, 0);
+        eprintln!(
+            "{n} verified edits in {seconds}s, last-window timings {:?}",
+            panel.statistics()
+        );
+        peer.finish();
     }
 
     #[test]

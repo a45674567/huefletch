@@ -1,6 +1,6 @@
 # Huefletch Rust desktop
 
-Huefletch is a keyboard, pointer and MIDI companion for Adobe Lightroom Classic. This branch contains the Rust desktop, native input adapters, SDK resource verifier, packaging tool and Rust tests. The source tree contains no Swift, C#, Python or Lua programs. The original applications and Lightroom adapter remain available in [Alpha 8](https://github.com/a45674567/huefletch/tree/9f93b10f6f94e887c454f03d4504dc68505608e2).
+Huefletch is a keyboard, pointer and MIDI companion for Adobe Lightroom Classic. This branch contains the Rust desktop, native input adapters, SDK resource verifier, packaging tool and Rust tests. The desktop has no Swift, C#, Python or Lua runtime dependency. The separate QA harness uses Python to drive the packaged Linux application and a simulated Lightroom host. The original applications and Lightroom adapter remain available in [Alpha 8](https://github.com/a45674567/huefletch/tree/9f93b10f6f94e887c454f03d4504dc68505608e2).
 
 **[Read the user guide](docs/RUST.md)** for practice mode, keyboard assignments, profiles, Studio, live controls and rollback. This is an alpha build. Test with a disposable catalog before editing original work.
 

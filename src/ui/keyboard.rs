@@ -33,6 +33,10 @@ pub struct Keyboard {
     captured: [bool; 3],
 }
 impl Keyboard {
+    pub fn playing(&self) -> bool {
+        self.playback.live()
+    }
+
     pub fn chord(&self, c: char) -> String {
         format!(
             "{}{}{c}",

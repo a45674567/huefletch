@@ -41,10 +41,25 @@ pub fn previous() -> io::Result<Option<Profile>> {
     Ok(read_local(&path)?.1)
 }
 fn read_local(file: &Path) -> io::Result<(Profile, Option<Profile>)> {
-    if fs::metadata(file)?.len() > 512 * 1024 {
+    decode_profile(&profile_bytes(file)?)
+}
+fn profile_bytes(file: &Path) -> io::Result<Vec<u8>> {
+    use std::io::Read;
+    let meta = fs::symlink_metadata(file)?;
+    if !meta.is_file() {
+        return Err(invalid("Expected a regular profile file"));
+    }
+    let mut bytes = Vec::new();
+    fs::File::open(file)?
+        .take(512 * 1024 + 1)
+        .read_to_end(&mut bytes)?;
+    if bytes.len() > 512 * 1024 {
         return Err(invalid("Profile too large"));
     }
-    let mut value: serde_json::Value = serde_json::from_slice(&fs::read(file)?)?;
+    Ok(bytes)
+}
+fn decode_profile(bytes: &[u8]) -> io::Result<(Profile, Option<Profile>)> {
+    let mut value: serde_json::Value = serde_json::from_slice(bytes)?;
     let previous: Option<Profile> = value
         .as_object_mut()
         .and_then(|v| v.remove("previous_setup"))
@@ -68,7 +83,62 @@ fn write_local(path: &Path, p: &Profile, previous: Option<&Profile>) -> io::Resu
     if bytes.len() > 512 * 1024 {
         return Err(invalid("Profile too large"));
     }
+    // Keep the most recent distinct, validated on-disk profile, including
+    // its one-step setup history. Never rotate a damaged file into the backup.
+    let backup = path.with_file_name("rust-profile.previous.json");
+    match profile_bytes(path) {
+        Ok(old) => {
+            decode_profile(&old)?;
+            if old != bytes {
+                atomic(&backup, &old, true)?;
+            }
+        }
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {
+            if !backup.try_exists()? {
+                atomic(&backup, &bytes, false)?
+            }
+        }
+        Err(e) => return Err(e),
+    }
     atomic(path, &bytes, true)
+}
+pub fn previous_save() -> io::Result<Profile> {
+    load_profile(&home()?.join("rust-profile.previous.json"))
+}
+/// Explicit safe-mode recovery. Preserve the current file byte for byte
+/// before installing the verified backup, even if the old JSON is broken.
+pub fn recover_profile() -> io::Result<PathBuf> {
+    recover_at(&local()?)
+}
+fn recover_at(path: &Path) -> io::Result<PathBuf> {
+    let replacement = profile_bytes(&path.with_file_name("rust-profile.previous.json"))?;
+    decode_profile(&replacement)?;
+    let current = profile_bytes(path)?;
+    let archive = path.with_file_name(format!("rust-profile-recovery-{}.json", random_hex::<8>()?));
+    atomic(&archive, &current, false)?;
+    atomic(path, &replacement, true)?;
+    Ok(archive)
+}
+#[test]
+fn recovery_preserves_corrupt_input_and_never_promotes_invalid_json() {
+    let tmp = tempfile::tempdir().unwrap();
+    let p = tmp.path().join("rust-profile.json");
+    let a = Profile::default();
+    let b = Profile {
+        light: true,
+        ..a.clone()
+    };
+    write_local(&p, &a, None).unwrap();
+    write_local(&p, &b, None).unwrap();
+    write_local(&p, &b, None).unwrap();
+    fs::write(&p, b"partial").unwrap();
+    assert!(write_local(&p, &b, None).is_err());
+    let saved = recover_at(&p).unwrap();
+    assert_eq!(fs::read(saved).unwrap(), b"partial");
+    assert!(!load_profile(&p).unwrap().light);
+    fs::write(tmp.path().join("rust-profile.previous.json"), b"invalid").unwrap();
+    assert!(recover_at(&p).is_err());
+    assert!(!load_profile(&p).unwrap().light);
 }
 pub fn switch(current: &Profile, next: &Profile) -> io::Result<()> {
     write_local(&local()?, next, Some(current))

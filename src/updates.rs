@@ -29,22 +29,59 @@ struct Release {
     sha: String,
     size: u64,
 }
-fn select(data: &[u8], name: &str, current: &Version) -> Result<Option<Release>, String> {
+#[derive(Clone, Copy, PartialEq, Default)]
+enum Channel {
+    #[default]
+    Stable,
+    Beta,
+    Alpha,
+}
+impl Channel {
+    const ALL: [Self; 3] = [Self::Stable, Self::Beta, Self::Alpha];
+    fn label(self) -> &'static str {
+        match self {
+            Self::Stable => "Stable",
+            Self::Beta => "Beta",
+            Self::Alpha => "Alpha",
+        }
+    }
+    fn from_version(v: &Version) -> Self {
+        match v.pre.as_str().split('.').next() {
+            Some("alpha") => Self::Alpha,
+            Some("beta" | "rc") => Self::Beta,
+            _ => Self::Stable,
+        }
+    }
+    fn accepts(self, v: &Version, prerelease: bool) -> bool {
+        if v.pre.is_empty() {
+            return !prerelease;
+        }
+        match v.pre.as_str().split('.').next() {
+            Some("alpha") => self == Self::Alpha,
+            Some("beta" | "rc") => self != Self::Stable,
+            _ => false,
+        }
+    }
+}
+fn select(
+    data: &[u8],
+    name: &str,
+    current: &Version,
+    channel: Channel,
+) -> Result<Option<Release>, String> {
     let items: Vec<serde_json::Value> =
         serde_json::from_slice(data).map_err(|_| "Unexpected GitHub release data")?;
     Ok(items
         .iter()
         .filter_map(|item| {
-            if item["draft"].as_bool()?
-                || (current.pre.is_empty() && item["prerelease"].as_bool()?)
-            {
+            if item["draft"].as_bool()? {
                 return None;
             }
             let tag = item["tag_name"].as_str()?;
             let version = Version::parse(tag.strip_prefix('v')?).ok()?;
             if !version.build.is_empty()
                 || version <= *current
-                || (!version.pre.is_empty() && current.pre.is_empty())
+                || !channel.accepts(&version, item["prerelease"].as_bool()?)
                 || item["html_url"] != format!("{SITE}/tag/{tag}")
             {
                 return None;
@@ -127,6 +164,7 @@ enum Reply {
 }
 #[derive(Default)]
 pub struct Updates {
+    channel: Channel,
     auto: bool,
     pending: Option<Receiver<Result<Reply, String>>>,
     release: Option<Release>,
@@ -141,7 +179,15 @@ impl Updates {
                 .and_then(|p| fs::read_to_string(p.join("update-check")).ok())
                 .as_deref()
                 == Some("on");
+        let channel = storage::home()
+            .ok()
+            .and_then(|p| fs::read_to_string(p.join("update-channel")).ok())
+            .and_then(|text| Channel::ALL.into_iter().find(|c| c.label() == text))
+            .unwrap_or_else(|| {
+                Channel::from_version(&Version::parse(VERSION).expect("Cargo package version"))
+            });
         let mut state = Self {
+            channel,
             auto,
             ..Default::default()
         };
@@ -169,12 +215,14 @@ impl Updates {
     }
     fn check(&mut self) {
         self.release = None;
-        self.background(|| {
+        let channel = self.channel;
+        self.background(move || {
             let name = package().ok_or("No package available for this architecture")?;
             select(
                 &feed()?,
                 name,
                 &Version::parse(VERSION).map_err(|_| "Unknown build")?,
+                channel,
             )
             .map(Reply::Feed)
         })
@@ -228,7 +276,36 @@ impl Updates {
                 self.detail = e.to_string();
             }
         });
-        ui.weak("Checks the public release list. Installation is manual.");
+        ui.add_enabled_ui(self.pending.is_none(), |ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui.label("Update channel");
+                for ch in Channel::ALL {
+                    if ui
+                        .selectable_label(ch == self.channel, ch.label())
+                        .clicked()
+                        && ch != self.channel
+                    {
+                        match storage::home().and_then(|dir| {
+                            storage::atomic(
+                                &dir.join("update-channel"),
+                                ch.label().as_bytes(),
+                                true,
+                            )
+                        }) {
+                            Ok(()) => {
+                                self.channel = ch;
+                                self.release = None;
+                                self.detail =
+                                    "Channel changed. Check again for newer versions.".into();
+                                self.path.clear();
+                            }
+                            Err(e) => self.detail = e.to_string(),
+                        }
+                    }
+                }
+            });
+        });
+        ui.weak("Beta includes release candidates. Alpha includes all channels. Installation is manual.");
         ui.label(&self.detail);
         if let Some(r) = self.release.clone() {
             ui.hyperlink_to(format!("Download {}", r.version), &r.url);
@@ -261,8 +338,38 @@ mod tests {
             &serde_json::to_vec(&items).unwrap(),
             "package.zip",
             &Version::parse("0.10.0-alpha.9").unwrap(),
+            Channel::Alpha,
         )
         .unwrap()
+    }
+    #[test]
+    fn selectable_release_channels_only_offer_matching_upgrades() {
+        let mut stable = offer("v1.0.0");
+        stable["prerelease"] = json!(false);
+        let feed = serde_json::to_vec(&[
+            stable,
+            offer("v1.1.0-beta.1"),
+            offer("v1.1.0-rc.1"),
+            offer("v1.2.0-alpha.3"),
+            offer("v2.0.0-unknown"),
+        ])
+        .unwrap();
+        for (ch, expected) in [
+            (Channel::Stable, "1.0.0"),
+            (Channel::Beta, "1.1.0-rc.1"),
+            (Channel::Alpha, "1.2.0-alpha.3"),
+        ] {
+            let result = select(&feed, "package.zip", &Version::new(0, 10, 0), ch)
+                .unwrap()
+                .unwrap();
+            assert_eq!(result.version.to_string(), expected);
+            assert_eq!(Channel::from_version(&result.version).label(), ch.label());
+            assert!(
+                select(&feed, "package.zip", &result.version, ch)
+                    .unwrap()
+                    .is_none()
+            );
+        }
     }
     #[test]
     fn numeric_order_and_trusted_links_only() {
@@ -315,6 +422,7 @@ mod tests {
                 &bytes,
                 &format!("Huefletch-Rust-{platform}"),
                 &Version::parse("0.10.0-alpha.8").unwrap(),
+                Channel::Alpha,
             )
             .unwrap()
             .unwrap();

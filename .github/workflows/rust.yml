@@ -2,7 +2,14 @@ name: Rust desktop
 on:
   push:
     branches: [rust-desktop]
+  pull_request:
+    branches: [rust-desktop, main]
   workflow_dispatch:
+    inputs:
+      soak:
+        description: Run a one-hour simulated editing session
+        type: boolean
+        default: false
 permissions:
   contents: read
 env:
@@ -33,6 +40,12 @@ jobs:
             sudo apt-get update -qq
             sudo apt-get install -y libasound2-dev xvfb xauth libxkbcommon-x11-0 libgl1-mesa-dri
           fi
+      - name: Check formatting and warnings
+        if: runner.os == 'Linux'
+        run: |
+          rustup component add rustfmt clippy
+          cargo fmt --check
+          cargo clippy --locked --all-targets -- -D warnings
       - name: Test desktop, bridge and installer
         run: |
           cargo test --locked --all-targets
@@ -154,3 +167,53 @@ jobs:
           path: dist/*
           if-no-files-found: error
           retention-days: 14
+
+  packaged:
+    needs: [native, adapter]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          ref: 9f93b10f6f94e887c454f03d4504dc68505608e2
+          persist-credentials: false
+          path: sdk
+          sparse-checkout: Tests
+      - uses: actions/download-artifact@v6
+        with:
+          name: Huefletch-Rust-Linux
+          path: packages
+      - uses: actions/download-artifact@v6
+        with:
+          name: Huefletch-Lightroom-Adapter
+          path: adapter
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Install isolated display and SDK test dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y xvfb xauth x11-utils libxtst6 libasound2t64 libxkbcommon-x11-0 libgl1-mesa-dri imagemagick tesseract-ocr
+          python -m pip install --only-binary=:all: lupa==2.9
+      - name: Check executable and adapter as packaged
+        run: |
+          (cd packages && sha256sum -c SHA256SUMS && tar xzf Huefletch-Rust-Linux-x64.tar.gz)
+          (cd adapter && sha256sum -c SHA256SUMS && unzip -q Huefletch-Lightroom-Adapter.zip)
+          python qa/check.py packages/huefletch adapter/LightroomAdapter sdk/Tests
+
+  soak:
+    if: inputs.soak
+    runs-on: ubuntu-24.04
+    timeout-minutes: 80
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: rustup update stable --no-self-update && rustup default stable
+      - run: cargo test --locked --no-default-features --lib editing_soak -- --ignored --nocapture
+        env:
+          HUEFLETCH_SOAK_SECONDS: '3600'
+

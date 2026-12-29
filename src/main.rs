@@ -112,6 +112,7 @@ struct App {
     shot: usize,
     frames: u32,
     last_frame: Instant,
+    wall_frame: std::time::SystemTime,
     queued: Option<DeferredEdit>,
     outside: bool,
     #[cfg(any(windows, target_os = "macos"))]
@@ -137,7 +138,7 @@ impl App {
             .map(PathBuf::from);
         let mut info = String::new();
         let interrupted = shots.is_none() && session::Session::interrupted();
-        let safe_mode = interrupted || std::env::args_os().any(|a| a == "--safe-mode");
+        let mut safe_mode = interrupted || std::env::args_os().any(|a| a == "--safe-mode");
         if safe_mode {
             info = "Safe mode. Review Settings to resume after an interrupted session.".into()
         }
@@ -146,7 +147,10 @@ impl App {
         } else {
             storage::profile().unwrap_or_else(|e| {
                 if e.kind() != std::io::ErrorKind::NotFound {
-                    info = format!("Profile could not be loaded. {e}")
+                    safe_mode = true;
+                    info = format!(
+                        "Safe mode. Profile could not be loaded. {e} Open Settings for recovery."
+                    )
                 }
                 Profile::default()
             })
@@ -199,6 +203,7 @@ impl App {
             shot: 0,
             frames: 0,
             last_frame: Instant::now(),
+            wall_frame: std::time::SystemTime::now(),
             queued: None,
             outside: false,
             #[cfg(any(windows, target_os = "macos"))]
@@ -251,6 +256,9 @@ impl App {
         self.input.clear();
         self.stop_inputs();
         self.panel.unlink("Selection unlinked");
+        if let Some(client) = &self.client {
+            client.cancel_pending();
+        }
     }
     fn select_slot(&mut self, i: usize) {
         self.unlink();
@@ -311,6 +319,8 @@ impl App {
         self.input.clear();
         self.client = None;
         self.live_session = None;
+        self.readout = None;
+        self.radial = false;
         self.stop_inputs();
         self.panel.disconnected(reason);
         self.info = reason.into()
@@ -325,8 +335,13 @@ impl App {
                 }
                 BridgeEvent::Message(m) => {
                     let old = self.panel.space;
+                    let old_tool = self.panel.tool().to_owned();
                     self.panel.receive(m);
-                    if self.panel.space != old {
+                    if self.panel.space != old || self.panel.tool() != old_tool {
+                        self.input.clear();
+                        self.stop_inputs();
+                        self.readout = None;
+                        self.radial = false;
                         self.keyboard.stop();
                         self.studio.clear();
                     }
@@ -400,6 +415,14 @@ impl App {
         }
     }
     fn flush(&mut self) {
+        if !self.keyboard.playing() {
+            self.panel.cancel_keyboard();
+        }
+        if !self.panel.busy()
+            && let Some(client) = &self.client
+        {
+            client.cancel_pending();
+        }
         if let Some(msg) = self.panel.take_request()
             && !self.client.as_ref().is_some_and(|c| c.send(msg))
         {
@@ -644,6 +667,20 @@ impl App {
         ctx.request_repaint();
     }
 }
+// Monotonic clocks on some platforms omit suspend time.
+fn interrupted_frame(elapsed: Duration, wall: Option<Duration>) -> bool {
+    let timeout = Duration::from_secs(4);
+    elapsed >= timeout || wall.is_none_or(|delta| delta >= timeout)
+}
+#[test]
+fn detect_sleep_and_wall_clock_jumps() {
+    let short = Duration::from_millis(16);
+    let long = Duration::from_secs(5);
+    assert!(!interrupted_frame(short, Some(short)));
+    assert!(interrupted_frame(short, Some(long)));
+    assert!(interrupted_frame(long, Some(short)));
+    assert!(interrupted_frame(short, None));
+}
 impl eframe::App for App {
     fn raw_input_hook(&mut self, ctx: &Context, raw: &mut RawInput) {
         self.capture_buttons(ctx, raw)
@@ -655,6 +692,18 @@ impl eframe::App for App {
                 .iter()
                 .any(|(id, v)| *id != ViewportId::ROOT && v.focused == Some(true))
         });
+        let wall_now = std::time::SystemTime::now();
+        if !self.offline()
+            && interrupted_frame(
+                self.last_frame.elapsed(),
+                wall_now.duration_since(self.wall_frame).ok(),
+            )
+        {
+            self.disconnect(
+                "Session paused after an interruption. Check your photo and reconnect.",
+            );
+        }
+        self.wall_frame = wall_now;
         self.bridge();
         let focused = ctx.input(|i| i.focused);
         let moves = self.poll_midi(focused && !ctx.wants_keyboard_input());
