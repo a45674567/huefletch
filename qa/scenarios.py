@@ -1862,6 +1862,7 @@ def case_pad(win):
         sync()
 
     click(490, 538)
+    stroke((500, 335), (559, 394))  # Ambiguous physical diagonal
     stroke((930, 300), (930, 370))  # Exposure -> Highlights
     stroke((500, 335), (447, 335), (447, 415))  # -2, locked horizontally
     stroke((500, 224), (580, 224))  # +1 precision

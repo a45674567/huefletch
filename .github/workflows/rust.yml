@@ -81,7 +81,7 @@ jobs:
         run: |
           cargo build --release --locked --bin huefletch
           mkdir -p package dist
-          cp LICENSE Resources/Fonts/Inter-OFL.txt docs/RUST.md package/
+          cp LICENSE Resources/Fonts/Inter-OFL.txt docs/RUST.md docs/EDGEPAD.md package/
           if [ "$RUNNER_OS" = Windows ]; then
             cp target/release/huefletch.exe package/Huefletch.exe
             (cd package && 7z a ../dist/Huefletch-Rust-Windows-x64.zip ./*)

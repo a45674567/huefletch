@@ -26,6 +26,8 @@ impl App {
                 || ui.ctx().wants_keyboard_input()
                 || ui.input(|i| {
                     !i.focused
+                        || i.modifiers.any()
+                        || i.raw_scroll_delta != Vec2::ZERO
                         || !i.keys_down.is_empty()
                         || i.pointer.secondary_down()
                         || i.multi_touch().is_some()
@@ -36,7 +38,7 @@ impl App {
                 if r.drag_started_by(PointerButton::Primary)
                     && let Some(pos) = ui.input(|i| i.pointer.press_origin())
                 {
-                    self.pad.begin(normalize(pos));
+                    self.pad.begin(normalize(pos), rect.width() / rect.height());
                 }
                 if (r.dragged_by(PointerButton::Primary)
                     || r.drag_stopped_by(PointerButton::Primary))

@@ -18,6 +18,7 @@ pub struct Pad {
     drag: Option<Drag>,
 }
 struct Drag {
+    aspect: f32,
     start: [f32; 2],
     prev: [f32; 2],
     lane: Option<Lane>,
@@ -34,10 +35,17 @@ impl Pad {
     pub fn active(&self) -> Option<Lane> {
         self.drag.as_ref().filter(|s| s.locked)?.lane
     }
-    pub fn begin(&mut self, pos: [f32; 2]) {
+    /// Coordinates are normalized per axis. Supply width / height in the
+    /// same physical units so a 45-degree stroke stays ambiguous.
+    pub fn begin(&mut self, pos: [f32; 2], aspect: f32) {
         self.cancel();
         let [x, y] = pos;
-        if !valid(pos) || x < 0.1 || (x > 0.9 && !(0.1..=0.9).contains(&y)) {
+        if !aspect.is_finite()
+            || aspect <= 0.
+            || !valid(pos)
+            || x < 0.1
+            || (x > 0.9 && !(0.1..=0.9).contains(&y))
+        {
             return;
         }
         let lane = if y < 0.1 {
@@ -50,6 +58,7 @@ impl Pad {
             None
         };
         self.drag = Some(Drag {
+            aspect,
             start: pos,
             prev: pos,
             lane,
@@ -75,9 +84,10 @@ impl Pad {
             if dx.max(dy) < 0.015 {
                 return None;
             }
-            let candidate = if dx >= dy * 1.5 {
+            let physical_dx = dx * d.aspect;
+            let candidate = if physical_dx >= dy * 1.5 {
                 Lane::Normal
-            } else if dy >= dx * 1.5 {
+            } else if dy >= physical_dx * 1.5 {
                 Lane::Select
             } else {
                 if dx.max(dy) > 0.06 {
@@ -126,15 +136,29 @@ mod tests {
     #[test]
     fn one_drag_never_selects_and_edits() {
         let mut p = Pad::default();
-        p.begin([0.5, 0.5]);
+        p.begin([0.5, 0.5], 1.);
         assert_eq!(p.sample([0.51, 0.505]), None);
         assert_eq!(p.sample([0.565, 0.505]), Some(Motion::Adjust(2)));
         assert_eq!(p.sample([0.565, 0.85]), None);
         p.cancel();
         assert_eq!(p.sample([0.9, 0.85]), None);
-        p.begin([0.5, 0.5]);
+        p.begin([0.5, 0.5], 1.);
         assert_eq!(p.sample([0.51, 0.25]), Some(Motion::Select(-2)));
         assert_eq!(p.sample([0.9, 0.25]), None);
+    }
+    #[test]
+    fn direction_uses_display_distance_and_steps_use_fractional_travel() {
+        let mut p = Pad::default();
+        for aspect in [0.5, 1., 2.85] {
+            p.begin([0.5, 0.5], aspect);
+            assert_eq!(p.sample([0.5 + 0.15 / aspect, 0.65]), None);
+            assert_eq!(p.sample([0.5, 0.8]), None);
+            assert_eq!(p.active(), None);
+        }
+        p.begin([0.5, 0.5], 3.);
+        assert_eq!(p.sample([0.57, 0.60]), Some(Motion::Adjust(2)));
+        p.begin([0.5, 0.5], f32::NAN);
+        assert_eq!(p.sample([0.7, 0.5]), None);
     }
     #[test]
     fn lanes_and_drift() {
@@ -148,14 +172,14 @@ mod tests {
             ([0.4, 0.5], [0.6, 0.7], None),
             ([0.4, 0.5], [f32::NAN, 0.5], None),
         ] {
-            p.begin(start);
+            p.begin(start, 1.);
             assert_eq!(p.sample(end), want);
         }
     }
     #[test]
     fn fractional_motion_reverses_without_a_catch_up_jump() {
         let mut p = Pad::default();
-        p.begin([0.5, 0.5]);
+        p.begin([0.5, 0.5], 1.);
         assert_eq!(p.sample([0.52, 0.5]), None);
         assert_eq!(p.sample([0.535, 0.5]), Some(Motion::Adjust(1)));
         assert_eq!(p.sample([0.504, 0.5]), Some(Motion::Adjust(-1)));
