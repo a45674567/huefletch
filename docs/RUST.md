@@ -37,7 +37,7 @@ Select **Review layouts** to check the six custom layouts. Wait for pending edit
 
 In Settings, enter the path to an original Huefletch Mac format 3 or Windows format 1 keymap JSON and choose **Import legacy keys**. This replaces the current in-memory keyboard assignments and step sizes. Export your current profile first if you want to keep a copy. The source file stays untouched. Verify the result in Keyboard before saving.
 
-Import reads A–Z, number row and bracket positions (US ANSI), Shift, Tab combos for steps and commands, and older Mac layer flags. It imports Develop, mask and Library slots, increments, wheel direction, coarse mode, drag sensitivity and trackpad travel. Commands can include supported SDK actions, preset IDs and macros. Import skips an entire macro when a step is unsupported. The status counts skipped bindings and commands. Supported system keys, preset and tool favorites, Import assignments and gesture preferences migrate with the map. Unsupported synthesized shortcuts and operating-system modifier chords are skipped. Review custom combo triggers after import. Use **Load profile** to discard unsaved changes.
+Import reads 46 letter, number and punctuation positions (US ANSI), Shift, custom combos for steps and commands, and older Mac layer flags. It imports Develop, mask and Library slots, increments, wheel direction, coarse mode, drag sensitivity and trackpad travel. Commands can include supported SDK actions, preset IDs and macros. Import skips an entire macro when a step is unsupported. The status counts skipped bindings and commands. Supported system keys, preset and tool favorites, Import assignments and gesture preferences migrate with the map. Unsupported synthesized shortcuts and operating-system modifier chords are skipped. Review custom combo triggers after import. Use **Load profile** to discard unsaved changes.
 
 ### System keys and the palette
 
@@ -50,7 +50,7 @@ Open **Keyboard → System keys**. Choose the combo trigger, palette, reference 
 
 ### Play keys in Classic on Mac and Windows
 
-In **Play keys**, select Develop or Library. Review all assignments first. **Use keymap in Classic** arms a separate experimental listener. Switch to the matching Classic photo canvas within 12 seconds. It supports letter, digit and bracket positions, Shift, Tab combos, tap commands, step keys, held wheels and arrows. The palette, reference and Import rehearsal stay in Huefletch. Commands and macros act on the current selection and can change or reset photos. Do not enable this mode for untrusted profiles.
+In **Play keys**, select Develop or Library. Review all assignments first. **Use keymap in Classic** arms a separate experimental listener. Switch to the matching Classic photo canvas within 12 seconds. It supports letter, digit and punctuation positions, Shift, Tab or custom combos, tap commands, step keys, held wheels and arrows. The palette, reference and Import rehearsal stay in Huefletch. Commands and macros act on the current selection and can change or reset photos. Do not enable this mode for untrusted profiles.
 
 Escape, an unassigned press, mouse click, reserved modifier, stale event, target window change, focus rejection or disconnect stops the session. A delayed step requires acknowledgement and another check of the original foreground window. OS permissions and real hardware need manual verification. Linux uses focused playback with the remote bridge.
 
@@ -117,6 +117,10 @@ Under **Develop → Presets**, load the catalog, search by group or preset name 
 
 Use **Studio → Files** to export or review a schema 1 Studio profile from the Mac or Rust edition. Choose All, Recipes, Pins, Shortcuts or Preferences. Only the selected section is replaced when importing a section. Review the counts before confirming. One previous library is available in memory until a subsequent change or restart. Up to 100 saved recipes and 100 preset links are supported. Lightroom preset files, photos and credentials are excluded. Studio saves separately from the main profile in rust-studio.json. Legacy Studio preferences are retained. The color pad uses speed, right-button acceleration and reverse scroll from that profile.
 
+## Updates
+
+Open **Settings → Updates → Check now** to compare recent public GitHub releases with this build. An alpha can offer a newer prerelease. Turn on **Check GitHub at startup** to check automatically outside safe mode. This local preference stays out of exported profiles. The app checks for a matching platform asset with a GitHub SHA-256 digest. When an update is available, follow the download link, enter the path to the saved archive and choose **Verify download** before extracting it. Installation remains manual. The checksum confirms the bytes match the release. It cannot establish publisher identity.
+
 ## Build and verify
 
 Use a current stable Rust toolchain. Linux builds need pkg-config and ALSA development files (libasound2-dev on Debian and Ubuntu). The packaged Linux app requires libasound.so.2 and glibc 2.39 or newer. MIDI device discovery needs an accessible ALSA sequencer. Run these commands in the repository root.
@@ -133,6 +137,6 @@ This alpha covers Light, Presence, Portrait, Landscape, Curve, Mixer, Grading, P
 
 The Rust gesture engine runs the 75 shared gesture cases. It also exercises held keys against a simulated foreground window on every runner. Native packaging compiles the actual adapters. The automated tests do not drive a real copy of Lightroom Classic.
 
-Remaining gaps include Import window automation, raw keystroke synthesis, pointer restoration, complete native shortcut and legacy profile coverage, automatic updates, production signing, platform accessibility checks and real Classic verification. The shared Rust interface does not reproduce the native menu bar, tray or all platform-specific onboarding.
+Remaining gaps include Import window automation, raw keystroke synthesis, pointer restoration, complete native shortcut and legacy profile coverage, automatic installation of updates, production signing, platform accessibility checks and real Classic verification. The shared Rust interface does not reproduce the native menu bar, tray or all platform-specific onboarding.
 
 Based on Huefletch Classic and Lumerist. Distributed under GPLv3. The bundled Inter font uses the SIL Open Font License.

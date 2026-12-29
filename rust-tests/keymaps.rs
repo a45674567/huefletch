@@ -153,3 +153,19 @@ fn sampled_colors_map_to_the_eight_bands_and_ignore_neutrals() {
     }
     assert_eq!(nearest_channel([128, 128, 128]), None)
 }
+
+#[test]
+fn ansi_physical_positions_agree_for_every_portable_binding() {
+    use huefletch::controls::{PHYSICAL_KEYS, valid_key};
+    use std::collections::BTreeSet;
+    let expected = PHYSICAL_KEYS.chars().collect::<BTreeSet<_>>();
+    assert_eq!(expected.len(), 46);
+    for position in [migrate::mac_position, migrate::windows_position] {
+        let actual: Vec<char> = (0..=127).filter_map(position).collect();
+        assert_eq!(actual.len(), 46);
+        assert_eq!(actual.into_iter().collect::<BTreeSet<_>>(), expected);
+    }
+    for key in expected {
+        assert!(valid_key(&format!("Shift+Combo+{key}")));
+    }
+}

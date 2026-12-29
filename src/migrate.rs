@@ -59,12 +59,27 @@ struct Preferences {
     drag_sensitivity: Option<f64>,
 }
 
+fn punctuation(code: u16, mac: bool) -> Option<char> {
+    let keys = if mac {
+        [27, 24, 41, 39, 43, 47, 44, 42]
+    } else {
+        [12, 13, 39, 40, 51, 52, 53, 43]
+    };
+    let i = keys.iter().position(|k| *k == code)?;
+    r"-=;',./\".chars().nth(i)
+}
 /// US ANSI physical positions shared by the importer and native dials.
 pub fn mac_position(code: u16) -> Option<char> {
+    if let Some(c) = punctuation(code, true) {
+        return Some(c);
+    }
     let key = *b"ASDFHGZXCV BQWERYT123465 97 80]OU[IP LJ K    NM".get(usize::from(code))?;
     (key != b' ').then_some(char::from(key))
 }
 pub fn windows_position(scan: u16) -> Option<char> {
+    if let Some(c) = punctuation(scan, false) {
+        return Some(c);
+    }
     let k = usize::from(scan);
     Some(char::from(match k {
         2..=11 => b"1234567890"[k - 2],

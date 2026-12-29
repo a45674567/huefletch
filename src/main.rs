@@ -9,6 +9,7 @@ mod host;
 mod native;
 mod session;
 mod ui;
+mod updates;
 #[cfg(all(test, not(any(windows, target_os = "macos"))))]
 #[path = "native/wheel.rs"]
 mod wheel_tests;
@@ -120,6 +121,7 @@ struct App {
     dials: Option<native::Dials>,
     controller: controller::Controller,
     safe_mode: bool,
+    updates: updates::Updates,
     live_session: Option<session::Session>,
     test_input: bool,
     test_result: String,
@@ -168,6 +170,7 @@ impl App {
             panel: Panel::default(),
             controller: controller::Controller::new(&profile),
             safe_mode,
+            updates: updates::Updates::new(safe_mode || shots.is_some()),
             live_session: None,
             test_input: false,
             test_result: String::new(),
@@ -661,6 +664,9 @@ impl eframe::App for App {
         self.last_frame = Instant::now();
         if self.page != Page::Health {
             self.test_input = false
+        }
+        if let Some(msg) = self.updates.poll() {
+            self.info = msg
         }
         self.app_shortcuts(ctx);
         self.draw(ctx);

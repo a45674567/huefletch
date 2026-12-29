@@ -167,7 +167,10 @@ const SHIFT: u64 = 1 << 17;
 const RESERVED: u64 = (1 << 18) | (1 << 19) | (1 << 20);
 const MARKER: i64 = 0x4846444c;
 pub fn replay(owner: usize, tap: Tap) {
-    if (position(tap.code).is_none() && tap.code != 48) || !front(owner) {
+    if (position(tap.code).is_none()
+        && !super::play::special(tap.code).is_some_and(|name| name != "Escape"))
+        || !front(owner)
+    {
         return;
     }
     // SAFETY: allocate both events before sending either. Each is posted to

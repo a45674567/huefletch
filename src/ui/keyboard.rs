@@ -587,7 +587,7 @@ impl App {
                     ComboBox::from_id_salt("command-chord")
                         .selected_text(key.to_string())
                         .show_ui(ui, |ui| {
-                            for v in "ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890[]".chars() {
+                            for v in PHYSICAL_KEYS.chars() {
                                 ui.selectable_value(&mut key, v, v.to_string());
                             }
                         });

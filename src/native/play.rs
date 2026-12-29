@@ -14,18 +14,18 @@ pub struct Player {
     attached: Option<(usize, os::Hook)>,
     library: bool,
 }
-fn special(code: u16) -> Option<&'static str> {
+pub(super) fn special(code: u16) -> Option<&'static str> {
     #[cfg(all(windows, not(test)))]
-    let (tab, escape) = (15, 1);
+    let codes = [15, 1, 41, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 87, 88];
     #[cfg(any(test, not(windows)))]
-    let (tab, escape) = (48, 53);
-    if code == tab {
-        Some("Tab")
-    } else if code == escape {
-        Some("Escape")
-    } else {
-        None
-    }
+    let codes = [
+        48, 53, 50, 122, 120, 99, 118, 96, 97, 98, 100, 101, 109, 103, 111,
+    ];
+    let names = [
+        "Tab", "Escape", "Grave", "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10",
+        "F11", "F12",
+    ];
+    codes.iter().position(|n| *n == code).map(|i| names[i])
 }
 impl State {
     pub(super) fn perform(&mut self, event: Event) -> (bool, Option<Tap>) {

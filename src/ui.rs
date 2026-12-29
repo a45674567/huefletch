@@ -766,10 +766,15 @@ impl App {
             if kind == Binding::Dial {
                 self.keyboard.combo = false
             }
-            let width = (ui.available_width() - 85.) / 10.;
-            for (i, row) in ["1234567890", "QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM[]"]
-                .iter()
-                .enumerate()
+            let width = (ui.available_width() - 96.) / 12.;
+            for (i, row) in [
+                "1234567890-=",
+                "QWERTYUIOP[]",
+                r"ASDFGHJKL;'\",
+                "ZXCVBNM,./",
+            ]
+            .iter()
+            .enumerate()
             {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 5.;
@@ -1417,11 +1422,8 @@ impl App {
                 }
             });
         }
+        card(ui, |ui| self.updates.show(ui));
         ui.horizontal_wrapped(|ui| {
-            ui.hyperlink_to(
-                "Check releases",
-                "https://github.com/a45674567/huefletch/releases",
-            );
             ui.hyperlink_to(
                 "User guide",
                 "https://github.com/a45674567/huefletch/blob/rust-desktop/docs/RUST.md",

@@ -22,7 +22,7 @@ fn choice(ui: &mut Ui, id: &str, key: &mut String, reference: bool) {
                     let name = format!("{shift}{v}");
                     ui.selectable_value(key, name.clone(), name);
                 }
-                for c in "ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890[]".chars() {
+                for c in PHYSICAL_KEYS.chars() {
                     let name = format!("{shift}{c}");
                     ui.selectable_value(key, name.clone(), name);
                     if reference {

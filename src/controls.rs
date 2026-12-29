@@ -332,13 +332,11 @@ impl Binding {
         }
     }
 }
+pub const PHYSICAL_KEYS: &str = r"ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890[]-=;',./\";
 pub fn valid_key(key: &str) -> bool {
     let key = key.strip_prefix("Shift+").unwrap_or(key);
     let key = key.strip_prefix("Combo+").unwrap_or(key);
-    key.len() == 1
-        && key
-            .bytes()
-            .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b"[]".contains(&b))
+    key.len() == 1 && PHYSICAL_KEYS.contains(key)
 }
 impl Profile {
     pub fn slot(&self, i: usize) -> &[String] {
