@@ -1,6 +1,7 @@
 use super::*;
 mod guide;
 pub mod keyboard;
+mod pad;
 pub mod studio;
 mod system;
 use huefletch::{PLUGIN_VERSION, menus};
@@ -408,55 +409,62 @@ impl App {
         let ids = self.ids();
         if !ids.is_empty() {
             let ready = self.offline() || self.panel.linked();
-            card(ui, |ui| {
-                for (i, key) in ids.iter().enumerate() {
-                    if i > 0 {
-                        ui.separator();
-                    }
-                    let detached = self.profile.view.detached(i);
-                    ui.horizontal(|ui| {
-                        if ui
-                            .add_sized([32., 30.], Button::new(if detached { "↙" } else { "↗" }))
-                            .on_hover_text(if detached {
-                                "Dock slider"
-                            } else {
-                                "Detach slider into a floating window"
-                            })
-                            .clicked()
-                        {
-                            self.profile.view.toggle(i);
-                            self.cancel_child_edits();
+            if self.pad.visible && self.offline() {
+                self.adjustment_pad(ui, &ids);
+            } else {
+                card(ui, |ui| {
+                    for (i, key) in ids.iter().enumerate() {
+                        if i > 0 {
+                            ui.separator();
                         }
-                        if detached {
+                        let detached = self.profile.view.detached(i);
+                        ui.horizontal(|ui| {
                             if ui
                                 .add_sized(
                                     [32., 30.],
-                                    Button::new(self.profile.dial_key(key).unwrap_or("·"))
-                                        .selected(self.focus == i),
+                                    Button::new(if detached { "↙" } else { "↗" }),
                                 )
+                                .on_hover_text(if detached {
+                                    "Dock slider"
+                                } else {
+                                    "Detach slider into a floating window"
+                                })
                                 .clicked()
                             {
-                                self.focus = i;
+                                self.profile.view.toggle(i);
+                                self.cancel_child_edits();
                             }
-                            if ui.selectable_label(self.focus == i, label(key)).clicked() {
-                                self.focus = i;
+                            if detached {
+                                if ui
+                                    .add_sized(
+                                        [32., 30.],
+                                        Button::new(self.profile.dial_key(key).unwrap_or("·"))
+                                            .selected(self.focus == i),
+                                    )
+                                    .clicked()
+                                {
+                                    self.focus = i;
+                                }
+                                if ui.selectable_label(self.focus == i, label(key)).clicked() {
+                                    self.focus = i;
+                                }
+                                ui.weak("Detached");
+                                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                    if ui.button("Dock").clicked() {
+                                        self.profile.view.toggle(i);
+                                        self.cancel_child_edits();
+                                    }
+                                    if let Some(r) = self.reading(key) {
+                                        ui.monospace(format!("{:.2}", r.value));
+                                    }
+                                });
+                            } else {
+                                ui.add_enabled_ui(ready, |ui| self.slider(ui, i, key));
                             }
-                            ui.weak("Detached");
-                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                if ui.button("Dock").clicked() {
-                                    self.profile.view.toggle(i);
-                                    self.cancel_child_edits();
-                                }
-                                if let Some(r) = self.reading(key) {
-                                    ui.monospace(format!("{:.2}", r.value));
-                                }
-                            });
-                        } else {
-                            ui.add_enabled_ui(ready, |ui| self.slider(ui, i, key));
-                        }
-                    });
-                }
-            });
+                        });
+                    }
+                });
+            }
             ui.add_space(4.);
             ui.horizontal_wrapped(|ui| {
                 if ui
@@ -475,7 +483,22 @@ impl App {
                 }
                 ui.selectable_value(&mut self.profile.coarse, false, "Normal");
                 ui.selectable_value(&mut self.profile.coarse, true, "Coarse");
-                ui.weak("↑ ↓  Select     ← →  Adjust     Shift  Alternate step");
+                if self.offline()
+                    && ui
+                        .selectable_label(
+                            self.pad.visible,
+                            if self.pad.visible {
+                                "Show sliders"
+                            } else {
+                                "Practice pad"
+                            },
+                        )
+                        .clicked()
+                {
+                    self.pad.visible = !self.pad.visible;
+                    self.pad.cancel();
+                }
+                ui.weak("↑ ↓  Select     ← →  Adjust");
             });
         }
         ui.horizontal_wrapped(|ui| {

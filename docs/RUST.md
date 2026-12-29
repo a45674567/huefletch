@@ -14,6 +14,8 @@ The reference highlights matching tap assignments first. Command drafts and slid
 
 ## Try it offline
 
+**Practice pad** is available below the sliders in Light and other ordinary adjustment panels. Press and drag in the center with the mouse or a trackpad. Drag down twice to go from Exposure to Highlights. Release and drag left to reduce Highlights. The right strip only selects. The top strip needs three times as much travel per step as the bottom strip. One drag cannot select and edit. Choose **Show sliders** to see the resulting values. Practice changes can be exported as XMP. Connecting closes the pad. See the [EdgePad roadmap](EDGEPAD.md) for planned physical trackpad support.
+
 1. Open the extracted executable or move Huefletch Rust.app to Applications. The Mac build is ad hoc signed and has no Apple notarization. Windows builds are unsigned. Keep operating system security protections enabled.
 2. All sessions start in local practice. Select Light. Hold Q and scroll in the focused panel to change Exposure. Use Up and Down to select a slider and Left and Right to adjust it. Shift switches step size. Click a numeric value for precision edits.
 3. From a Develop panel, choose one of six slots under **Custom layout**. Select **Edit layout** to name it and arrange one to six sliders. Earlier Rust profiles keep their custom layout in slot one. Saving a layout or a menu saves the whole Rust profile.
@@ -47,6 +49,10 @@ Open **Setups** in the header. Type a name and choose **Save as new**. Up to 12 
 
 Select **Review layouts** to check the six custom layouts. Wait for pending edits to finish, then choose **Apply**. This saves the selected setup and a copy of the previous settings in one atomic file replacement. It closes the full floating panel, disables live input and unlinks the selection. Relink manually after checking the new controls. **Previous setup → Restore** switches back, even after restarting the app. Only the last switch can be reversed. Deleting a named copy requires a second click and leaves the current settings unchanged.
 
+## Experimental Import controls
+
+On macOS and Windows, use a disposable selection in an English Classic session with a US keyboard layout. Under **Keyboard → System keys**, assign single, unmodified Import keys. Connect to Classic, open the Import grid and return to **Keyboard → Play keys → Import practice**. Choose **Arm Import in Classic** and switch back to the grid within 12 seconds. The listener checks the foreground window and focused control. If it cannot recognize the window, use rehearsal. The listener can send Include, Exclude, Toggle and optional Right Arrow after Include or Exclude. Lightroom provides no confirmation for these shortcuts. Verify the result before continuing. Press Escape to stop. Changes of window, clicks and other key presses may also stop the listener. This experimental feature still needs hands-on verification in Classic.
+
 ## Import earlier keyboard settings
 
 In Settings, enter the path to an original Huefletch Mac format 3 or Windows format 1 keymap JSON and choose **Import legacy keys**. This replaces the current in-memory keyboard assignments and step sizes. Export your current profile first if you want to keep a copy. The source file stays untouched. Verify the result in Keyboard before saving.
@@ -58,7 +64,7 @@ Import reads 46 letter, number and punctuation positions (US ANSI), Shift, custo
 Open **Keyboard → System keys**. Choose the combo trigger, palette, reference and pause keys. Assign Import practice keys separately. Use **Apply and save**. New profiles use Tab, Grave (the key left of 1), Tab+H and Ctrl+Escape respectively. Some window managers intercept Ctrl+Escape. Pick another pause key if needed. Existing commands take priority over newly introduced default shortcuts.
 
 - In **Play keys**, try Tab+H for a searchable reference, or tap Grave in Develop for the palette. A short tap pins it. Hold to show it temporarily. Build the palette from supported commands and pinned presets. Practice previews a choice. Live mode executes it immediately. The reference stops live playback.
-- **Import practice** rehearses Include, Exclude, Toggle and optional advance. It sends no keystrokes to Classic. Escape, moving to another tab and losing focus stop focused playback.
+- **Import practice** rehearses Include, Exclude, Toggle and optional advance. Rehearsal sends no keystrokes to Classic. Escape, moving to another tab and losing focus stop focused playback.
 - The gesture options control drag activation, middle and double click reset, arrows, inherited mask controls, panel reveal and photo navigation. Mouse back and forward can change photos in Play keys. Reveal runs before the first Develop adjustment in a dial gesture. The readout shows the local or pending slider value for about a second. Check the confirmed result in Classic.
 - **Keyboard → Workspaces** assigns F1 through F12 with optional Shift independently in Develop, Masking, Crop, Remove and Library. Save the profile. Matching shortcuts run in the focused editor. Changing layouts clears a linked selection. The workspace controls share the quick menu’s action validation.
 
@@ -151,6 +157,6 @@ This alpha covers Light, Presence, Portrait, Landscape, Curve, Mixer, Grading, P
 
 The Rust gesture engine runs the 75 shared gesture cases. It also exercises held keys against a simulated foreground window on every runner. Native packaging compiles the actual adapters. The automated tests do not drive a real copy of Lightroom Classic.
 
-Remaining gaps include Import window automation, raw keystroke synthesis, pointer restoration, complete native shortcut and legacy profile coverage, automatic installation of updates, production signing, platform accessibility checks and real Classic verification. The shared Rust interface does not reproduce the native menu bar, tray or all platform-specific onboarding. The shared Get started guide is available on every platform.
+Remaining gaps include verification of Import window detection, arbitrary keystroke synthesis, pointer restoration, complete native shortcut and legacy profile coverage, automatic installation of updates, production signing, platform accessibility checks and real Classic verification. The shared Rust interface does not reproduce the native menu bar, tray or all platform-specific onboarding. The shared Get started guide is available on every platform.
 
 Based on Huefletch Classic and Lumerist. Distributed under GPLv3. The bundled Inter font uses the SIL Open Font License.

@@ -18,7 +18,7 @@ args = parser.parse_args()
 desktop = here / "scenarios.py"
 available = re.findall(r"^def case_(\w+)\(", desktop.read_text(), re.M)
 cases = args.cases or available
-if not __debug__ or len(available) < 41 or not set(cases) <= set(available):
+if not __debug__ or len(available) < 42 or not set(cases) <= set(available):
     parser.error("Unknown cases, missing scenarios or assertions disabled")
 paths = [args.adapter.resolve(strict=True), args.fixtures.resolve(strict=True)]
 subprocess.run([sys.executable, here / "vectors.py", *paths], check=True)

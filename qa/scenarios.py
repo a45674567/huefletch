@@ -1849,6 +1849,35 @@ def case_workspace(win):
     print("Workspace key selection and nudge, Alt+1 and Ctrl+Shift+E passed")
 
 
+def case_pad(win):
+    def stroke(start, *points):
+        T.XTestFakeMotionEvent(x, 0, *start, 0)
+        sync()
+        T.XTestFakeButtonEvent(x, 1, 1, 0)
+        sync()
+        for point in points:
+            T.XTestFakeMotionEvent(x, 0, *point, 0)
+            sync()
+        T.XTestFakeButtonEvent(x, 1, 0, 0)
+        sync()
+
+    click(490, 538)
+    stroke((930, 300), (930, 370))  # Exposure -> Highlights
+    stroke((500, 335), (447, 335), (447, 415))  # -2, locked horizontally
+    stroke((500, 224), (580, 224))  # +1 precision
+    click(88, 627)
+    click(604, 193)
+    files = list(pathlib.Path(work).rglob("*.xmp"))
+    assert len(files) == 1, files
+    content = files[0].read_text()
+    assert 'Highlights2012="-1"' in content, content
+    assert all(
+        k + "2012=" not in content
+        for k in ["Exposure", "Contrast", "Shadows", "Whites", "Blacks"]
+    ), content
+    print("Pad selection, axis lock, precision and XMP passed")
+
+
 app = subprocess.Popen([binary], env=env)
 try:
     for i in range(50):

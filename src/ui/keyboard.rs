@@ -11,6 +11,8 @@ pub fn key_label(id: &str) -> &str {
 pub struct Keyboard {
     #[cfg(any(target_os = "macos", windows))]
     native: Option<native::Player>,
+    #[cfg(any(target_os = "macos", windows))]
+    culling: Option<native::Import>,
 
     pub tab: usize,
     pub workspace: usize,
@@ -58,6 +60,7 @@ impl Keyboard {
         #[cfg(any(target_os = "macos", windows))]
         {
             self.native = None;
+            self.culling = None;
         }
         self.engine = Default::default();
         self.pointer.clear();
@@ -72,7 +75,7 @@ impl Keyboard {
     pub fn capture(&mut self, raw: &mut RawInput, profile: &Profile) {
         self.events.clear();
         #[cfg(any(target_os = "macos", windows))]
-        if self.native.is_some() {
+        if self.native.is_some() || self.culling.is_some() {
             return;
         }
         if !raw.focused
@@ -144,6 +147,27 @@ impl App {
             k.draft = None;
             k.config = None;
             k.last.clear()
+        }
+        #[cfg(any(target_os = "macos", windows))]
+        if let Some(session) = k.culling.as_mut() {
+            if self.page != Page::Keyboard
+                || k.tab != 2
+                || !self.panel.online
+                || !k.import
+                || ctx.input(|i| i.key_pressed(Key::Escape))
+            {
+                k.stop();
+                return;
+            }
+            match session.poll(&self.profile) {
+                Ok(Some(msg)) => k.last = msg.to_owned(),
+                Ok(None) => {}
+                Err(e) => {
+                    k.stop();
+                    k.last = e;
+                }
+            }
+            return;
         }
         #[cfg(any(target_os = "macos", windows))]
         if self.page == Page::Keyboard
@@ -333,6 +357,8 @@ impl App {
         let mut arm = false;
         #[cfg(any(target_os = "macos", windows))]
         let mut external = false;
+        #[cfg(any(target_os = "macos", windows))]
+        let mut cull = false;
         card(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
                 for (library, s) in [(false, "Develop"), (true, "Library")] {
@@ -358,7 +384,26 @@ impl App {
                         k.stop()
                     }
                 } else if k.import {
+                    #[cfg(not(any(target_os = "macos", windows)))]
                     ui.weak("Rehearsal only");
+                    #[cfg(any(target_os = "macos", windows))]
+                    if let Some(mode) = &k.culling {
+                        ui.strong(if mode.active() {
+                            "Import active"
+                        } else {
+                            "Waiting for Import"
+                        });
+                        if ui.button("Stop").clicked() {
+                            k.stop()
+                        }
+                    } else {
+                        cull = ui
+                            .add_enabled(
+                                self.panel.online && !self.safe_mode && !self.panel.busy(),
+                                Button::new("Arm Import in Classic"),
+                            )
+                            .clicked();
+                    }
                 } else if live {
                     ui.colored_label(SWATCHES[0], "●  LIVE");
                     if ui.button("Stop  ·  Esc").clicked() {
@@ -378,7 +423,9 @@ impl App {
             });
             ui.add_space(6.);
             ui.label(if k.import {
-                "Try Include, Exclude and Toggle here. No keys are sent to Lightroom."
+                if cfg!(any(target_os="macos",windows)){
+                    "Practice here. Experimental live mode requires English Classic, a US keyboard and an open Import grid. Check the first selection before continuing."
+                }else{"Try Include, Exclude and Toggle here. No keys are sent to Lightroom."}
             } else if k.library {
                 "Live keys can change every selected photo in Library."
             } else {
@@ -519,6 +566,18 @@ impl App {
                     );
                 }
             });
+        }
+        #[cfg(any(target_os = "macos", windows))]
+        if cull {
+            self.unlink();
+            let k = &mut self.keyboard;
+            match native::Import::arm(&self.profile) {
+                Ok(mode) => {
+                    k.last = "Switch to the Classic Import grid within 12 seconds.".into();
+                    k.culling = Some(mode);
+                }
+                Err(e) => k.last = e,
+            }
         }
         #[cfg(any(target_os = "macos", windows))]
         if external {

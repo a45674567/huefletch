@@ -121,7 +121,7 @@ impl App {
             }
         });
         let scope = ["develop", "library", "import"][k.classic_scope];
-        ui.weak(if scope=="import" {"Community-reported Import keys. Huefletch simulates these actions in practice."}else{"US keyboard defaults. A highlighted row shares a key with a Huefletch tap. Check your layout in Classic."});
+        ui.weak(if scope=="import" {"Community-reported defaults. Verify keys on your own layout before enabling live input."}else{"US keyboard defaults. A highlighted row shares a key with a Huefletch tap. Check your layout in Classic."});
         let query = k.search_classic.trim().to_lowercase();
         let d = &self.profile.shortcuts.classic;
         let mut assigned = std::collections::BTreeMap::new();

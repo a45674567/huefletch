@@ -53,6 +53,9 @@ fn class(hwnd: HWND) -> Option<String> {
     Some(String::from_utf16_lossy(&data[..len as usize]).to_ascii_lowercase())
 }
 fn canvas(owner: usize) -> Option<HWND> {
+    focused(owner, false)
+}
+fn focused(owner: usize, import: bool) -> Option<HWND> {
     let window = owner as HWND;
     let mut gui = GUITHREADINFO {
         cbSize: std::mem::size_of::<GUITHREADINFO>() as u32,
@@ -68,7 +71,7 @@ fn canvas(owner: usize) -> Option<HWND> {
             || !gui.hwndCaret.is_null()
             || gui.flags != 0
             || !gui.hwndCapture.is_null()
-            || !GetWindow(window, GW_OWNER).is_null()
+            || GetWindow(window, GW_OWNER).is_null() == import
             || GetAncestor(gui.hwndFocus, GA_ROOT) != window
         {
             return None;
@@ -151,7 +154,10 @@ fn worker() -> Option<&'static Probe> {
         .as_ref()
 }
 pub fn allowed(owner: usize) -> bool {
-    let Some(focus) = canvas(owner) else {
+    safe_focus(owner, false)
+}
+fn safe_focus(owner: usize, import: bool) -> bool {
+    let Some(focus) = focused(owner, import) else {
         return false;
     };
     let Some(probe) = worker() else { return false };
@@ -164,7 +170,7 @@ pub fn allowed(owner: usize) -> bool {
     pid != 0
         && probe.try_send((pid, reply)).is_ok()
         && rx.recv_timeout(std::time::Duration::from_millis(25)) == Ok(true)
-        && canvas(owner) == Some(focus)
+        && focused(owner, import) == Some(focus)
 }
 pub fn replay(owner: usize, tap: Tap) {
     if (position(tap.code).is_none()
@@ -310,5 +316,95 @@ impl Drop for Hook {
             UnhookWindowsHookEx(self.1);
             UnhookWindowsHookEx(self.0);
         }
+    }
+}
+
+use super::culling::{Choice, large_enough};
+#[derive(PartialEq)]
+pub struct ImportTarget {
+    catalog: HWND,
+    grid: HWND,
+    pid: u32,
+}
+pub fn import_target(owner: usize) -> Option<ImportTarget> {
+    use windows_sys::Win32::{
+        Foundation::RECT,
+        UI::Input::KeyboardAndMouse::{GetKeyboardLayout, VkKeyScanExW},
+    };
+    if classic() != Some(owner) || reserved() || held(VK_SHIFT.into()) {
+        return None;
+    }
+    let window = owner as HWND;
+    // SAFETY: the two borrowed windows must belong to this foreground Classic
+    // process. Restrict output to a known keyboard layout and a verified grid.
+    unsafe {
+        let catalog = GetWindow(window, GW_OWNER);
+        if catalog.is_null() || class(catalog)? != "agwinmainframe" {
+            return None;
+        }
+        let style = GetWindowLongW(window, GWL_STYLE) as u32;
+        if style & WS_POPUP == 0 || style & WS_CAPTION != 0 {
+            return None;
+        }
+        let (mut pid, mut other) = (0, 0);
+        let thread = GetWindowThreadProcessId(window, &mut pid);
+        if thread == 0
+            || pid == 0
+            || GetWindowThreadProcessId(catalog, &mut other) == 0
+            || pid != other
+        {
+            return None;
+        }
+        let layout = GetKeyboardLayout(thread);
+        if layout.is_null()
+            || (layout as usize & 0xffff) != 0x409
+            || [(b'p', 0x50), (b'x', 0x58), (96, 0xc0)]
+                .iter()
+                .any(|(c, key)| VkKeyScanExW(*c as u16, layout) != *key)
+        {
+            return None;
+        }
+        let size = |h| {
+            let mut r = RECT::default();
+            (GetWindowRect(h, &mut r) != 0).then(|| {
+                (
+                    f64::from(r.right) - f64::from(r.left),
+                    f64::from(r.bottom) - f64::from(r.top),
+                )
+            })
+        };
+        if !large_enough(size(window)?, size(catalog)?) {
+            return None;
+        }
+        let grid = focused(owner, true)?;
+        if !safe_focus(owner, true) || focused(owner, true) != Some(grid) {
+            return None;
+        }
+        Some(ImportTarget { catalog, grid, pid })
+    }
+}
+pub fn same_import(owner: usize, target: &ImportTarget) -> bool {
+    import_target(owner).as_ref() == Some(target)
+}
+pub fn send_import(
+    owner: usize,
+    target: &ImportTarget,
+    choice: Choice,
+    at: std::time::Instant,
+) -> bool {
+    if !same_import(owner, target) || at.elapsed() > super::TTL || !front(owner) {
+        return false;
+    }
+    let (key, code): (usize, isize) = match choice {
+        Choice::Include => (0x50, 25),
+        Choice::Exclude => (0x58, 45),
+        Choice::Toggle => (0xc0, 41),
+        Choice::Next => (0x27, 0x14d),
+    };
+    let params = 1 | (code << 16);
+    // SAFETY: address only the previously verified, still-focused HWND.
+    unsafe {
+        PostMessageW(target.grid, WM_KEYDOWN, key, params) != 0
+            && PostMessageW(target.grid, WM_KEYUP, key, params | 0xc0000000) != 0
     }
 }

@@ -50,12 +50,17 @@ struct Motion {
     slot: usize,
     delta: f64,
 }
+#[path = "culling.rs"]
+mod culling;
 #[path = "play.rs"]
 mod play;
+#[cfg(any(target_os = "macos", windows))]
+pub use culling::Import;
 #[cfg(any(target_os = "macos", windows))]
 pub use play::Player;
 struct State {
     session: Option<play::Session>,
+    import: Option<culling::Pending>,
     owner: usize,
     started: Instant,
     last_press: Instant,
@@ -78,6 +83,7 @@ impl State {
         let now = Instant::now();
         Self {
             session: None,
+            import: None,
             owner,
             started: now,
             last_press: now,
@@ -95,6 +101,9 @@ impl State {
         self.pending = None;
     }
     fn handle(&mut self, event: Event) -> (bool, Option<Tap>) {
+        if self.import.is_some() {
+            return (self.cull(event), None);
+        }
         if self.session.is_some() {
             return self.perform(event);
         }
@@ -391,11 +400,34 @@ mod os {
     pub use huefletch::migrate::mac_position as position;
     use std::cell::Cell;
     thread_local! {
+       pub static IMPORT:Cell<usize>=const{Cell::new(0)};
+       pub static SENT:Cell<Vec<super::culling::Choice>>=const{Cell::new(Vec::new())};
        pub static OWNER:Cell<usize>=const{Cell::new(7)};
        pub static CANVAS:Cell<bool>=const{Cell::new(true)};
        pub static PRESSED:Cell<bool>=const{Cell::new(true)};
        pub static REPLAY:Cell<Option<Tap>>=const{Cell::new(None)};
        pub static ENABLED:Cell<bool>=const{Cell::new(true)};
+    }
+    pub type ImportTarget = usize;
+    pub fn import_target(owner: usize) -> Option<usize> {
+        (front(owner) && IMPORT.get() > 0).then(|| IMPORT.get())
+    }
+    pub fn same_import(owner: usize, target: &usize) -> bool {
+        import_target(owner) == Some(*target)
+    }
+    pub fn send_import(
+        owner: usize,
+        target: &usize,
+        choice: super::culling::Choice,
+        _: std::time::Instant,
+    ) -> bool {
+        if !same_import(owner, target) {
+            return false;
+        }
+        let mut sent = SENT.take();
+        sent.push(choice);
+        SENT.set(sent);
+        true
     }
     pub fn permission() -> Result<(), String> {
         Ok(())

@@ -79,6 +79,7 @@ impl DeferredEdit {
 }
 struct App {
     page: Page,
+    pad: huefletch::pad::Pad,
     draft_title: String,
     menu_draft: Option<(Space, [String; 8])>,
     floating: bool,
@@ -159,6 +160,7 @@ impl App {
         ui::theme(&cc.egui_ctx, profile.light);
         Self {
             page: Page::Edit,
+            pad: Default::default(),
             draft_title: String::new(),
             menu_draft: None,
             floating: false,
@@ -249,6 +251,7 @@ impl App {
         }
     }
     fn unlink(&mut self) {
+        self.pad.cancel();
         self.keyboard.stop();
         self.studio.clear();
         self.readout = None;
@@ -281,6 +284,7 @@ impl App {
         self.page = Page::Edit;
     }
     fn connect(&mut self) {
+        self.pad = Default::default();
         self.restore = None;
         self.confirm_install = false;
         self.unlink();
@@ -584,6 +588,7 @@ impl App {
             "crop-pad",
             "classic-keys",
             "guide",
+            "practice-pad",
         ];
         self.frames += 1;
         if self.frames == 5 {
@@ -661,6 +666,10 @@ impl App {
                     self.keyboard.tab = 5;
                 }
                 24 => self.page = Page::Guide,
+                25 => {
+                    self.choose(0);
+                    self.pad.visible = true;
+                }
                 _ => ctx.send_viewport_cmd(ViewportCommand::Close),
             }
         }
@@ -727,6 +736,9 @@ impl eframe::App for App {
         }
         self.app_shortcuts(ctx);
         self.draw(ctx);
+        if self.page != Page::Edit {
+            self.pad.cancel();
+        }
         self.play_keys(ctx, focused && !child_active);
         self.overlays(ctx);
         self.draw_readout(ctx);

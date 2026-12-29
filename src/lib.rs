@@ -8,6 +8,7 @@ pub mod gestures;
 pub mod menus;
 pub mod midi;
 pub mod migrate;
+pub mod pad;
 pub mod panel;
 pub mod setups;
 pub mod shortcuts;

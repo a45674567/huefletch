@@ -173,6 +173,9 @@ pub fn replay(owner: usize, tap: Tap) {
     {
         return;
     }
+    let _ = post_pair(owner, tap);
+}
+fn post_pair(owner: usize, tap: Tap) -> bool {
     // SAFETY: allocate both events before sending either. Each is posted to
     // the verified Lightroom PID, marked to prevent recursion, then released.
     unsafe {
@@ -189,6 +192,7 @@ pub fn replay(owner: usize, tap: Tap) {
             }
             CFRelease(e.cast())
         }
+        ready
     }
 }
 unsafe extern "C" fn route(_: *mut c_void, kind: u32, e: Quartz, _: *mut c_void) -> Quartz {
@@ -286,4 +290,153 @@ impl Drop for Hook {
             CFRelease(self.port.cast());
         }
     }
+}
+
+use super::culling::{Choice, large_enough};
+use core_foundation_sys::{
+    array::{CFArrayGetCount, CFArrayGetTypeID, CFArrayGetValueAtIndex},
+    base::{CFEqual, CFRetain},
+    string::CFStringGetLength,
+};
+#[link(name = "Carbon", kind = "framework")]
+unsafe extern "C" {
+    fn TISCopyCurrentKeyboardInputSource() -> CFTypeRef;
+    fn TISGetInputSourceProperty(source: CFTypeRef, key: CFStringRef) -> CFTypeRef;
+    static kTISPropertyInputSourceID: CFStringRef;
+}
+#[link(name = "ApplicationServices", kind = "framework")]
+unsafe extern "C" {
+    fn AXValueGetTypeID() -> CFTypeID;
+    fn AXValueGetType(value: CFTypeRef) -> i32;
+    fn AXValueGetValue(value: CFTypeRef, kind: i32, out: *mut c_void) -> bool;
+}
+fn us_layout() -> bool {
+    // SAFETY: retain the borrowed property while the input source is alive.
+    unsafe {
+        let source = TISCopyCurrentKeyboardInputSource();
+        if source.is_null() {
+            return false;
+        }
+        let source = Owned(source);
+        let id = TISGetInputSourceProperty(source.0, kTISPropertyInputSourceID);
+        !id.is_null()
+            && matches!(
+                Owned(CFRetain(id)).text().as_deref(),
+                Some("com.apple.keylayout.US" | "com.apple.keylayout.ABC")
+            )
+    }
+}
+impl Owned {
+    fn size(&self) -> Option<(f64, f64)> {
+        let size = self.attribute(c"AXSize")?;
+        // SAFETY: kAXValueCGSizeType is 2. CGSize on 64-bit Darwin is two doubles.
+        unsafe {
+            let mut pair = [0f64; 2];
+            (CFGetTypeID(size.0) == AXValueGetTypeID()
+                && AXValueGetType(size.0) == 2
+                && AXValueGetValue(size.0, 2, pair.as_mut_ptr().cast()))
+            .then_some((pair[0], pair[1]))
+        }
+    }
+    fn titled(&self) -> Option<bool> {
+        let title = self.attribute(c"AXTitle")?;
+        // SAFETY: check only length. No window text leaves the API.
+        unsafe {
+            (CFGetTypeID(title.0) == CFStringGetTypeID())
+                .then(|| CFStringGetLength(title.0.cast()) > 0)
+        }
+    }
+}
+pub struct ImportTarget(Owned);
+pub fn import_target(owner: usize) -> Option<ImportTarget> {
+    if !front(owner) || !us_layout() {
+        return None;
+    }
+    // SAFETY: Create/Copy results are scoped to this check, except the
+    // retained focus window used to compare identity before sending input.
+    unsafe {
+        let raw = AXUIElementCreateApplication(owner as i32);
+        if raw.is_null() {
+            return None;
+        }
+        let app = Owned(raw);
+        let window = app.attribute(c"AXFocusedWindow")?;
+        if window.attribute(c"AXRole")?.text()? != "AXWindow"
+            || window.titled()?
+            || !matches!(
+                window.attribute(c"AXSubrole")?.text()?.as_str(),
+                "AXStandardWindow" | "AXDialog"
+            )
+        {
+            return None;
+        }
+        let focus = app.attribute(c"AXFocusedUIElement")?;
+        if !matches!(
+            focus.attribute(c"AXRole")?.text()?.as_str(),
+            "AXWindow"
+                | "AXGroup"
+                | "AXImage"
+                | "AXScrollArea"
+                | "AXTable"
+                | "AXList"
+                | "AXGrid"
+                | "AXCell"
+                | "AXLayoutArea"
+        ) {
+            return None;
+        }
+        let windows = app.attribute(c"AXWindows")?;
+        if CFGetTypeID(windows.0) != CFArrayGetTypeID() {
+            return None;
+        }
+        let count = CFArrayGetCount(windows.0.cast());
+        if !(2..=12).contains(&count) {
+            return None;
+        }
+        let mut largest = (0., 0.);
+        for i in 0..count {
+            let ptr = CFArrayGetValueAtIndex(windows.0.cast(), i);
+            if ptr.is_null() || CFEqual(ptr, window.0) != 0 {
+                continue;
+            }
+            let candidate = Owned(CFRetain(ptr));
+            if candidate.attribute(c"AXRole")?.text()? != "AXWindow"
+                || candidate.titled() != Some(true)
+            {
+                continue;
+            }
+            if !matches!(
+                candidate.attribute(c"AXSubrole")?.text()?.as_str(),
+                "AXStandardWindow" | "AXDialog"
+            ) {
+                continue;
+            }
+            let size = candidate.size()?;
+            if size.0 * size.1 > largest.0 * largest.1 {
+                largest = size;
+            }
+        }
+        (large_enough(window.size()?, largest) && front(owner)).then_some(ImportTarget(window))
+    }
+}
+pub fn same_import(owner: usize, target: &ImportTarget) -> bool {
+    // SAFETY: both AX references are retained through comparison.
+    import_target(owner).is_some_and(|new| unsafe { CFEqual(new.0.0, target.0.0) != 0 })
+}
+pub fn send_import(
+    owner: usize,
+    target: &ImportTarget,
+    choice: Choice,
+    at: std::time::Instant,
+) -> bool {
+    if !same_import(owner, target) || at.elapsed() > super::TTL || !front(owner) {
+        return false;
+    }
+    let code = match choice {
+        Choice::Include => 35,
+        Choice::Exclude => 7,
+        Choice::Toggle => 50,
+        Choice::Next => 124,
+    };
+    post_pair(owner, Tap { code, shift: false })
 }

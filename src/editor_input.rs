@@ -227,7 +227,11 @@ impl App {
         }
         let ids = self.ids();
         let visible = if let Some(index) = row {
-            &ids[index..=index]
+            let Some(one) = ids.get(index..=index) else {
+                self.input.clear();
+                return;
+            };
+            one
         } else {
             ids.as_slice()
         };
