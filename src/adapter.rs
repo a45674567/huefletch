@@ -18,7 +18,9 @@ pub fn location(exe: &Path) -> io::Result<PathBuf> {
         .parent()
         .ok_or_else(|| io::Error::other("Missing application folder"))?;
     let dir = if parent.ends_with("Contents/MacOS") {
-        parent.with_file_name("Resources")
+        // Look beside the signed .app. Installing resources inside it
+        // would invalidate its signature.
+        parent.ancestors().nth(3).ok_or_else(invalid)?.to_owned()
     } else {
         parent.to_owned()
     };
@@ -27,7 +29,7 @@ pub fn location(exe: &Path) -> io::Result<PathBuf> {
 fn invalid() -> io::Error {
     io::Error::new(
         io::ErrorKind::InvalidData,
-        "Missing or damaged Lightroom adapter. Restore the complete Mac or Windows package.",
+        "Missing or damaged Lightroom adapter. Extract the matching adapter archive and select its LightroomAdapter folder.",
     )
 }
 pub fn verified(dir: &Path) -> io::Result<BTreeMap<String, Vec<u8>>> {
@@ -62,14 +64,36 @@ mod tests {
     #[test]
     fn resolves_both_resource_layouts() {
         assert_eq!(
-            location(Path::new("A.app/Contents/MacOS/huefletch")).unwrap(),
-            Path::new("A.app/Contents/Resources/LightroomAdapter")
+            location(Path::new("Apps/A.app/Contents/MacOS/huefletch")).unwrap(),
+            Path::new("Apps/LightroomAdapter")
         );
         assert_eq!(
             location(Path::new("folder/Huefletch.exe")).unwrap(),
             Path::new("folder/LightroomAdapter")
         );
+        assert!(location(Path::new("")).is_err());
         assert_eq!(MANIFEST.len(), 17);
+    }
+    #[cfg(unix)]
+    #[test]
+    fn never_follow_links_in_an_adapter() {
+        use std::os::unix::fs::symlink;
+        let tmp = tempfile::tempdir().unwrap();
+        let data = tmp.path().join("bytes");
+        fs::write(&data, b"real").unwrap();
+        let hash = format!("{:x}", Sha256::digest(b"real"));
+        let expected = BTreeMap::from([("Init.lua", hash.as_str())]);
+        let dir = tmp.path().join("Adapter");
+        fs::create_dir(&dir).unwrap();
+        let init = dir.join("Init.lua");
+        symlink(&data, &init).unwrap();
+        assert!(load(&dir, &expected).is_err());
+        fs::remove_file(&init).unwrap();
+        fs::rename(data, init).unwrap();
+        assert!(load(&dir, &expected).is_ok());
+        let alias = tmp.path().join("Other");
+        symlink(dir, &alias).unwrap();
+        assert!(load(&alias, &expected).is_err());
     }
     #[test]
     fn adapter_rejects_modified_or_missing_files_and_ignores_extras() {

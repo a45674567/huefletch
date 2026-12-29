@@ -347,10 +347,9 @@ fn restore_at(
     )
 }
 
-pub fn install(closed: impl Fn() -> io::Result<()>) -> io::Result<Option<PathBuf>> {
+pub fn install(source: &Path, closed: impl Fn() -> io::Result<()>) -> io::Result<Option<PathBuf>> {
     closed()?;
-    let source = crate::adapter::location(&std::env::current_exe()?)?;
-    let files = crate::adapter::verified(&source)?;
+    let files = crate::adapter::verified(source)?;
     stage_files(
         &modules()?,
         &home()?.join("plugin-backups"),

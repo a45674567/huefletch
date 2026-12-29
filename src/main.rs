@@ -96,6 +96,7 @@ struct App {
     name: String,
     import_path: String,
     info: String,
+    adapter_folder: String,
     confirm_install: bool,
     backups: Vec<storage::Backup>,
     restore: Option<usize>,
@@ -162,6 +163,12 @@ impl App {
             name: "My preset".into(),
             import_path: String::new(),
             info,
+            adapter_folder: std::env::current_exe()
+                .and_then(|exe| huefletch::adapter::location(&exe))
+                .ok()
+                .filter(|path| path.is_dir())
+                .and_then(|path| path.into_os_string().into_string().ok())
+                .unwrap_or_default(),
             confirm_install: false,
             backups: Vec::new(),
             restore: None,

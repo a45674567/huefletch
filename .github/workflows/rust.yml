@@ -37,28 +37,6 @@ jobs:
         run: |
           cargo test --locked --all-targets
           cargo build --locked --bin huefletch
-      - name: Fetch only the pinned external Lightroom adapter and interop fixtures
-        uses: actions/checkout@v6
-        with:
-          ref: 9f93b10f6f94e887c454f03d4504dc68505608e2
-          persist-credentials: false
-          path: sdk
-          sparse-checkout-cone-mode: false
-          sparse-checkout: |
-            /Lightroom/Huefletch.lrplugin/
-            /Tests/BasicPanel.lua
-            /Tests/PanelWire.lua
-            /Tests/StudioWire.lua
-      - name: Prepare and verify the external host resource
-        run: |
-          mkdir -p interop/Lightroom
-          cargo run --locked --bin prepare-adapter -- sdk/Lightroom/Huefletch.lrplugin interop/Lightroom/Huefletch.lrplugin
-      - name: Compare the Rust test peer with the Adobe SDK adapter
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get install -y lua5.1
-          cp -r sdk/Tests interop/
-          HUEFLETCH_TEST_DIR="$PWD/interop" HUEFLETCH_TEST_HOST=lua5.1 cargo test --locked plugin_roundtrip
       - name: Package universal macOS app
         if: runner.os == 'macOS'
         run: |
@@ -71,7 +49,6 @@ jobs:
           lipo -archs "$exe"
           lipo "$exe" -verify_arch x86_64 arm64
           cp Resources/Huefletch.icns LICENSE Resources/Fonts/Inter-OFL.txt "$app/Contents/Resources/"
-          cp -R interop/Lightroom/Huefletch.lrplugin "$app/Contents/Resources/LightroomAdapter"
           info="$app/Contents/Info.plist"
           cp Resources/Info.plist "$info"
           plutil -replace CFBundleIdentifier -string org.huefletch.classic.rust "$info"
@@ -85,7 +62,6 @@ jobs:
           ditto -c -k --keepParent "$app" dist/Huefletch-Rust-Mac-Universal.zip
           ditto -x -k dist/Huefletch-Rust-Mac-Universal.zip inspect
           codesign --verify --strict --deep --verbose=2 "inspect/Huefletch Rust.app"
-          cargo run --locked --bin prepare-adapter -- "inspect/Huefletch Rust.app/Contents/Resources/LightroomAdapter"
           cmp "$exe" "inspect/Huefletch Rust.app/Contents/MacOS/huefletch"
       - name: Package native Windows or Linux executable
         if: runner.os != 'macOS'
@@ -95,7 +71,6 @@ jobs:
           cp LICENSE Resources/Fonts/Inter-OFL.txt docs/RUST.md package/
           if [ "$RUNNER_OS" = Windows ]; then
             cp target/release/huefletch.exe package/Huefletch.exe
-            cp -R interop/Lightroom/Huefletch.lrplugin package/LightroomAdapter
             (cd package && 7z a ../dist/Huefletch-Rust-Windows-x64.zip ./*)
           else
             cp target/release/huefletch package/
@@ -107,7 +82,11 @@ jobs:
         run: |
           if [ "$RUNNER_OS" = Windows ]; then
             7z x dist/Huefletch-Rust-Windows-x64.zip -oinspect
-            cargo run --locked --bin prepare-adapter -- inspect/LightroomAdapter
+            cmp package/Huefletch.exe inspect/Huefletch.exe
+          fi
+          if find package -iname '*.lua' | grep -q .; then
+            echo "Unexpected host code in desktop archive"
+            exit 1
           fi
           cd dist
           if [ "$RUNNER_OS" = macOS ]; then
@@ -128,3 +107,50 @@ jobs:
         with:
           name: Rust-screenshots
           path: screenshots/*.png
+
+  adapter:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: rustup update stable --no-self-update && rustup default stable
+      - name: Fetch only the pinned external Lightroom adapter and interop fixtures
+        uses: actions/checkout@v6
+        with:
+          ref: 9f93b10f6f94e887c454f03d4504dc68505608e2
+          persist-credentials: false
+          path: sdk
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /Lightroom/Huefletch.lrplugin/
+            /Tests/BasicPanel.lua
+            /Tests/PanelWire.lua
+            /Tests/StudioWire.lua
+      - name: Prepare and verify the external host resource
+        run: |
+          mkdir -p interop/Lightroom
+          cargo run --locked --no-default-features --bin prepare-adapter -- sdk/Lightroom/Huefletch.lrplugin interop/Lightroom/Huefletch.lrplugin
+      - name: Compare the Rust test peer with the Adobe SDK adapter
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y lua5.1 zip
+          cp -r sdk/Tests interop/
+          HUEFLETCH_TEST_DIR="$PWD/interop" HUEFLETCH_TEST_HOST=lua5.1 cargo test --locked --no-default-features --lib plugin_roundtrip
+      - name: Package the optional Lightroom Classic adapter
+        run: |
+          mkdir -p dist
+          cp -R interop/Lightroom/Huefletch.lrplugin LightroomAdapter
+          zip -qr dist/Huefletch-Lightroom-Adapter.zip LightroomAdapter LICENSE
+          unzip -q dist/Huefletch-Lightroom-Adapter.zip -d inspect
+          cargo run --locked --no-default-features --bin prepare-adapter -- inspect/LightroomAdapter
+          cd dist
+          sha256sum Huefletch-Lightroom-Adapter.zip > SHA256SUMS
+          sha256sum -c SHA256SUMS
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Huefletch-Lightroom-Adapter
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 14

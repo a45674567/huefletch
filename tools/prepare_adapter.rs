@@ -9,7 +9,11 @@ fn prepare(source: &Path, out: &Path) -> io::Result<()> {
             "Choose an unused output directory",
         ));
     }
-    let tmp = tempfile::tempdir_in(out.parent().unwrap_or(Path::new(".")))?;
+    let tmp = tempfile::tempdir_in(
+        out.parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or(Path::new(".")),
+    )?;
     for &name in MANIFEST.keys() {
         let mut body = fs::read_to_string(source.join(name))?.replace("\r\n", "\n");
         let format_error = || io::Error::other(format!("Incompatible SDK file {name}"));

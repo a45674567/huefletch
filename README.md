@@ -16,16 +16,16 @@ The desktop has no external interpreter or helper process requirement. Standard 
 
 ## Live Lightroom integration
 
-Adobe exposes the Classic plug-in SDK to Lua. A compatible protocol 5 adapter must run inside Lightroom for live edits. This component still owns SDK access, selection checks and host-side editing logic. It is separate from the Rust executable. Mac and Windows distributions ship the adapter as an installable resource. An independent desktop build can connect to an existing compatible installation.
+Adobe exposes the Classic plug-in SDK to Lua. A compatible protocol 5 adapter must run inside Lightroom for live edits. This component still owns SDK access, selection checks and host-side editing logic. It is separate from the Rust executable. Download the separate Huefletch-Lightroom-Adapter.zip for Mac or Windows if you need to install it. An independent desktop build can connect to an existing compatible installation.
 
 For packaging, obtain the Lightroom/Huefletch.lrplugin directory from the linked Alpha 8 revision. Run the following from the source root, with the original directory under sdk/Lightroom. Use a fresh output directory.
 
     cargo run --locked --bin prepare-adapter -- sdk/Lightroom/Huefletch.lrplugin LightroomAdapter
     cargo run --locked --bin prepare-adapter -- LightroomAdapter
 
-The Rust tool normalizes line endings, excludes the old automatic launcher and menu, and verifies all required files against Shared/adapter.json. It never launches the plug-in. Copy LightroomAdapter beside the Windows executable or under Contents/Resources inside the Mac app before signing. The installer checks the bytes again before changing the user's Modules folder. Extra files never enter the installation. Keep the Windows folder together after extraction.
+The Rust tool normalizes line endings, excludes the old automatic launcher and menu, and verifies all required files against Shared/adapter.json. It never launches the plug-in. Paste the absolute path to the extracted LightroomAdapter directory in Settings. The Rust client can also find that folder beside the Windows executable or alongside the Mac app. The installer checks the bytes again before changing the user's Modules folder. Extra files never enter the installation.
 
-For the optional interoperability run, see [.github/workflows/rust.yml](.github/workflows/rust.yml). It runs the same panel tests against the separate SDK fixture after the standalone Rust build. The optional external fixture needs Lua 5.1. Linux has no local Classic installation and connects to a separate host.
+For the optional interoperability run, see [.github/workflows/rust.yml](.github/workflows/rust.yml). It runs the same panel tests against the separate SDK fixture in a separate job. The optional external fixture needs Lua 5.1. Linux has no local Classic installation and connects to a separate host.
 
 ## License
 

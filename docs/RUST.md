@@ -2,7 +2,7 @@
 
 One Cargo package builds the native editor, keyboard, controller, local presets, diagnostics, profile storage, installer and Lightroom bridge. The Rust application uses egui and eframe. It runs without Swift, .NET, Python, a browser or a web view. The legacy desktop implementations are preserved in the Alpha 8 tag. Do not run both clients on one Lightroom bridge.
 
-Lightroom Classic loads Lua SDK plug-ins. The Mac and Windows packages supply a separate protocol 5 adapter. Keep the Windows LightroomAdapter folder beside Huefletch.exe. The installer verifies each file against a versioned SHA-256 manifest before copying it. The desktop builds, runs and tests without these resources. An already installed compatible adapter works with a standalone desktop build. The Rust build omits the original autostart and Open Huefletch menu item to prevent starting a second companion. Lightroom SDK calls, host-side target checks and some edit logic are still Lua. The bundled bridge identifies itself as 0.10.0-rc.1. The desktop alpha has its own version.
+Lightroom Classic loads Lua SDK plug-ins. The separate Huefletch-Lightroom-Adapter.zip supplies the protocol 5 plug-in for Mac and Windows. The installer verifies each file against a versioned SHA-256 manifest before copying it. The desktop builds, runs and tests without these resources. An already installed compatible adapter works with a standalone desktop build. The Rust build omits the original autostart and Open Huefletch menu item to prevent starting a second companion. Lightroom SDK calls, host-side target checks and some edit logic are still Lua. The external bridge identifies itself as 0.10.0-rc.1. The desktop alpha has its own version.
 
 ## Try it offline
 
@@ -49,7 +49,7 @@ Import reads A–Z, number row and bracket positions (US ANSI), Shift, Tab combo
 
 ## Connect to Classic
 
-- Mac and Windows users should close Lightroom and other Huefletch editions, open Settings and explicitly install the bundled plug-in. A previous plug-in is moved to a unique backup folder. To restore a trusted previous version on Mac or Windows, disconnect, quit Classic and choose **Find plug-in backups** in Settings. Select the saved copy and confirm the restore. This copies its Lua files, keeps the original backup and saves the displaced plug-in separately. Older plug-ins may restart a legacy companion. The file checks detect changes since selection and do not authenticate the original publisher.
+- If you already have a compatible protocol 5 adapter, skip installation. Otherwise, extract Huefletch-Lightroom-Adapter.zip on Mac or Windows. Close Classic and other Huefletch editions. Open Settings and paste the full path of the extracted LightroomAdapter folder, including the folder name. On Mac use Option-Command-C in Finder to copy its path. On Windows use Copy as path in Explorer. Confirm the backup and choose **Install plug-in**. A previous plug-in is moved to a unique backup folder. To restore a trusted previous version on Mac or Windows, disconnect, quit Classic and choose **Find plug-in backups** in Settings. Select the saved copy and confirm the restore. This copies its Lua files, keeps the original backup and saves the displaced plug-in separately. Older plug-ins may restart a legacy companion. The file checks detect changes since selection and do not authenticate the original publisher.
 - For manual rollback, quit both programs, move the current Huefletch.lrplugin out of Lightroom's Modules folder and return the saved folder to that location with the original name Huefletch.lrplugin. Never leave two copies inside Modules.
 - Open Classic with a disposable catalog and turn off Auto Sync. Check that the plug-in is enabled. Choose Connect to Classic. Only one companion can connect. After first token creation Classic may take a second to recognize it. Check Diagnostics and retry the connection if needed.
 - On Linux, use a trusted Mac or Windows host and an authenticated SSH tunnel forwarding both 127.0.0.1 ports 50650 and 50651. Install the bridge on that host, then quit the host companion. Copy the host's private bridge-token through a secure channel into the Linux Huefletch data directory with permissions 0600. Never expose the ports or share the token.
@@ -103,7 +103,7 @@ Use a current stable Rust toolchain. Linux builds need pkg-config and ALSA devel
     cargo test --locked --all-targets
     cargo build --locked --release --bin huefletch
 
-The test suite exercises 500 edits and readbacks plus Studio operations with a Rust protocol peer. CI repeats these cases against an external Adobe SDK simulator after the standalone build. See README.md for packaging instructions. The --review FOLDER option renders offline screenshots and quits. See .github/workflows/rust.yml for platform packaging.
+The test suite exercises 500 edits and readbacks plus Studio operations with a Rust protocol peer. CI repeats these cases against an external Adobe SDK simulator in a separate job. See README.md for packaging instructions. The --review FOLDER option renders offline screenshots and quits. See .github/workflows/rust.yml for platform packaging.
 
 ## Port status
 

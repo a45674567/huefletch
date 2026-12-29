@@ -32,6 +32,10 @@ name = "prepare-adapter"
 path = "tools/prepare_adapter.rs"
 
 [[test]]
+name = "keymaps"
+path = "rust-tests/keymaps.rs"
+
+[[test]]
 name = "gestures"
 path = "rust-tests/gestures.rs"
 
