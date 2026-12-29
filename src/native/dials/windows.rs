@@ -167,7 +167,7 @@ pub fn allowed(owner: usize) -> bool {
         && canvas(owner) == Some(focus)
 }
 pub fn replay(owner: usize, tap: Tap) {
-    if position(tap.code).is_none() || held(VK_SHIFT.into()) != tap.shift {
+    if (position(tap.code).is_none() && tap.code != 15) || held(VK_SHIFT.into()) != tap.shift {
         return;
     }
     let Some(target) = canvas(owner) else { return };

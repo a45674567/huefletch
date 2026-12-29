@@ -10,7 +10,7 @@ enum Tab {
 }
 pub struct State {
     tab: Tab,
-    book: Book,
+    pub(super) book: Book,
     previous: Option<Book>,
     error: Option<String>,
     recipe: Recipe,
@@ -18,6 +18,8 @@ pub struct State {
     filter: String,
     named: String,
     channel: usize,
+    mixer: usize,
+    sample: [u8; 3],
     zone: usize,
     drag: Option<Pos2>,
     wheel: ScrollSteps,
@@ -34,6 +36,7 @@ pub struct State {
     amount: Option<(String, f64, f64)>,
     section: &'static str,
     import: String,
+    pad_key: String,
     candidate: Option<Book>,
 }
 impl State {
@@ -58,6 +61,8 @@ impl State {
             named: String::new(),
             slider: "Exposure".into(),
             channel: 0,
+            mixer: 0,
+            sample: [240, 120, 40],
             zone: 0,
             drag: None,
             wheel: ScrollSteps::default(),
@@ -73,6 +78,7 @@ impl State {
             amount: None,
             section: "All",
             import: String::new(),
+            pad_key: String::new(),
             candidate: None,
         }
     }
@@ -83,6 +89,8 @@ impl State {
             Tab::Tool(Group::Filters),
             Tab::Actions,
             Tab::Tool(Group::Grade(0)),
+            Tab::Tool(Group::Mixer(0)),
+            Tab::Tool(Group::Crop),
         ][index];
     }
     pub fn clear(&mut self) {
@@ -167,6 +175,7 @@ impl App {
                 (Tab::Actions, "Actions"),
                 (Tab::Tool(Group::Grade(self.studio.zone)), "Color"),
                 (Tab::Files, "Files"),
+                (Tab::Tool(Group::Mixer(self.studio.mixer)), "Mixer"),
             ] {
                 if ui.selectable_label(self.studio.tab == tab, name).clicked()
                     && self.studio.tab != tab
@@ -237,6 +246,7 @@ impl App {
                         Group::Grade(_)=>"Select one photo in Develop. Drag across the pad to change hue and saturation on release.",
                         Group::Filters=>"Open Library. Filters apply to the linked source and can change which photos are visible.",
                         Group::Recipe=>"Select a finished mask in Develop, or create one and finish it in Classic.",
+                        Group::Mixer(_)=>"Choose an axis, link a photo and select a channel. Pick a color to choose the nearest channel.",
                         Group::Mono=>"Select one black and white photo in Develop. The host checks the conversion on each edit.",
                         Group::Crop=>"Open Crop on a single photo. Adjust edges on an unrotated crop.",
                         Group::Sliders=>"Select one photo in Develop and close Masking. Each step changes the photo immediately.",
@@ -247,7 +257,9 @@ impl App {
                     Group::Grade(i) => self.grade_ui(ui, i, ready),
                     Group::Filters => self.filter_ui(ui, ready),
                     Group::Recipe => self.recipe_ui(ui, ready),
-                    Group::Sliders | Group::Mono => self.control_ui(ui, group, ready),
+                    Group::Sliders | Group::Mono | Group::Mixer(_) => {
+                        self.control_ui(ui, group, ready)
+                    }
                     Group::Crop => self.crop_ui(ui, ready),
                 }
             }
@@ -304,7 +316,28 @@ impl App {
         });
     }
     fn control_ui(&mut self, ui: &mut Ui, group: Group, ready: bool) {
-        let mono = group == Group::Mono;
+        let mono = group != Group::Sliders;
+        if let Group::Mixer(axis) = group {
+            let mut selected = axis;
+            ui.horizontal_wrapped(|ui| {
+                for i in 0..3 {
+                    ui.selectable_value(&mut selected, i, Group::Mixer(i).name());
+                }
+                ui.separator();
+                ui.label("Sample");
+                if ui.color_edit_button_srgb(&mut self.studio.sample).changed()
+                    && let Some(c) = studio::nearest_channel(self.studio.sample)
+                {
+                    self.studio.channel = c
+                }
+            });
+            if axis != selected {
+                self.unlink();
+                self.studio.mixer = selected;
+                self.studio.tab = Tab::Tool(Group::Mixer(selected));
+                return;
+            }
+        }
         card(ui, |ui| {
             if mono {
                 ui.horizontal_wrapped(|ui| {
@@ -313,7 +346,9 @@ impl App {
                     }
                 });
             }
-            let key = if mono {
+            let key = if matches!(group, Group::Mixer(_)) {
+                format!("{}Adjustment{}", group.name(), COLORS[self.studio.channel])
+            } else if mono {
                 format!("GrayMixer{}", COLORS[self.studio.channel])
             } else {
                 self.studio.slider.clone()
@@ -339,6 +374,14 @@ impl App {
                     }
                 });
             });
+            let delta = self.studio.pad(ui, &self.profile, ready, &key, false);
+            if let Some([x, _, z]) = delta {
+                let ticks = if z != 0. { z } else { x };
+                let step = self.profile.increments(p)[usize::from(self.profile.coarse)];
+                let limit = 20f64.min(p.max_delta);
+                self.panel
+                    .move_control(choice, (ticks * step).clamp(-limit, limit), false)
+            }
             if !mono {
                 ui.separator();
                 ui.add(
@@ -424,6 +467,13 @@ impl App {
                 });
             });
         });
+        if let Some([x, y, z]) = self.studio.pad(ui, &self.profile, ready, "Pan", true) {
+            if z != 0. {
+                self.panel.crop_move("Zoom", 0., z, 0.)
+            } else {
+                self.panel.crop_move("Pan", x, -y, 0.)
+            }
+        }
     }
 
     fn recipe_ui(&mut self, ui: &mut Ui, ready: bool) {
@@ -762,6 +812,29 @@ impl App {
                 }
             }
         });
+        let mut next = self.studio.book.clone();
+        let prefs = &mut next.preferences;
+        let mut changed = false;
+        card(ui, |ui| {
+            ui.strong("Gesture preferences");
+            ui.horizontal_wrapped(|ui| {
+                for (speed, label) in [("8", "Fine"), ("4", "Normal"), ("2", "Fast")] {
+                    changed |= ui
+                        .selectable_value(&mut prefs.speed, speed.into(), label)
+                        .changed();
+                }
+                changed |= ui.checkbox(&mut prefs.reverse, "Reverse scroll").changed();
+                changed |= ui
+                    .checkbox(&mut prefs.right, "Right button accelerates")
+                    .changed();
+                changed |= ui
+                    .checkbox(&mut prefs.contrast, "High contrast pads")
+                    .changed();
+            });
+        });
+        if changed {
+            self.commit_book(next, "Gesture preferences saved")
+        }
     }
 
     pub(super) fn preset_ui(&mut self, ui: &mut Ui, matches: bool) {
@@ -1064,5 +1137,124 @@ impl App {
             });
             ui.weak("Hold Shift for larger steps. Changing the range requires a new link.");
         });
+    }
+}
+
+impl State {
+    fn pad(
+        &mut self,
+        ui: &mut Ui,
+        profile: &Profile,
+        ready: bool,
+        id: &str,
+        crop: bool,
+    ) -> Option<[f64; 3]> {
+        let prefs = &self.book.preferences;
+        let (rect, response) =
+            ui.allocate_exact_size(vec2(ui.available_width(), 64.), Sense::drag());
+        let ink = if prefs.contrast {
+            ui.visuals().strong_text_color()
+        } else {
+            ui.visuals().text_color()
+        };
+        let active = ready
+            && !ui.ctx().wants_keyboard_input()
+            && ui.input(|i| {
+                i.focused && !i.modifiers.alt && !i.modifiers.command && !i.modifiers.ctrl
+            });
+        if self.pad_key != id || !active {
+            self.drag = None;
+            self.wheel.focus(None);
+            self.pad_key = id.into();
+        }
+        let fast = ui.input(|i| i.modifiers.shift || (prefs.right && i.pointer.secondary_down()));
+        let factor = if fast { 5. } else { 1. };
+        let limit = if crop { 10. } else { 20. };
+        let unit = prefs.speed.parse::<f32>().unwrap_or(4.);
+        let axis = |v: f32| ((v / unit).trunc() * factor).clamp(-limit, limit) as f64;
+        let mut movement = None;
+        let mut caption = if crop {
+            "Drag to pan   ·   Scroll to zoom"
+        } else {
+            "Drag horizontally or scroll   ·   Shift for larger steps"
+        }
+        .to_owned();
+        if active && response.drag_started_by(PointerButton::Primary) {
+            self.drag = ui.input(|i| i.pointer.press_origin())
+        }
+        if let Some(origin) = self.drag
+            && let Some(pos) = response.interact_pointer_pos()
+        {
+            let x = axis(pos.x - origin.x);
+            let y = if crop { axis(origin.y - pos.y) } else { 0. };
+            caption = if crop {
+                format!("Horizontal {x:+}    Vertical {y:+}")
+            } else {
+                format!("{x:+} steps")
+            };
+            if response.drag_stopped_by(PointerButton::Primary) && (x != 0. || y != 0.) {
+                movement = Some([x, y, 0.]);
+            }
+        }
+        let scroll = active && response.hovered() && self.drag.is_none();
+        self.wheel.focus(scroll.then_some(0));
+        if scroll {
+            let mut ticks = 0i32;
+            ui.input_mut(|input| {
+                for e in &input.events {
+                    if let Event::MouseWheel { unit, delta, .. } = e {
+                        let y = if delta.y == 0. && fast {
+                            delta.x
+                        } else {
+                            delta.y
+                        };
+                        ticks = ticks.saturating_add(match unit {
+                            MouseWheelUnit::Line => self.wheel.line(y, profile.paired_wheel),
+                            MouseWheelUnit::Point => self.wheel.point(y, profile.trackpad_points),
+                            _ => 0,
+                        });
+                        input.smooth_scroll_delta = Vec2::ZERO;
+                    }
+                }
+            });
+            if ticks != 0 {
+                movement = Some([
+                    0.,
+                    0.,
+                    (ticks as f32 * factor * if prefs.reverse { -1. } else { 1. })
+                        .clamp(-limit, limit) as f64,
+                ]);
+            }
+        }
+        if response.drag_stopped() || !ui.input(|i| i.pointer.primary_down()) {
+            self.drag = None
+        }
+        let painter = ui.painter();
+        painter.rect_filled(rect.shrink(3.), 8., ui.visuals().extreme_bg_color);
+        painter.rect_stroke(
+            rect.shrink(3.),
+            8.,
+            Stroke::new(
+                if prefs.contrast { 2_f32 } else { 1_f32 },
+                if active {
+                    accent(ui)
+                } else {
+                    ui.visuals().weak_text_color()
+                },
+            ),
+            StrokeKind::Inside,
+        );
+        painter.text(
+            rect.center(),
+            Align2::CENTER_CENTER,
+            caption,
+            FontId::proportional(14.),
+            if active {
+                ink
+            } else {
+                ui.visuals().weak_text_color()
+            },
+        );
+        movement
     }
 }

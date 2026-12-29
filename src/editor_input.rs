@@ -87,6 +87,7 @@ impl EditorInput {
         modifiers: Modifiers,
         time: f64,
         mouse: bool,
+        playing: bool,
     ) -> Option<Input> {
         match *event {
             egui::Event::Key {
@@ -98,6 +99,8 @@ impl EditorInput {
             } => {
                 let key = physical_key.unwrap_or(key);
                 let name = match key {
+                    Key::Backtick => "Grave",
+                    Key::Minus => "-",
                     Key::ArrowLeft => "ArrowLeft",
                     Key::ArrowRight => "ArrowRight",
                     _ => key.symbol_or_name(),
@@ -144,14 +147,15 @@ impl EditorInput {
                     PointerButton::Primary => g::Button::Left,
                     PointerButton::Middle => g::Button::Middle,
                     PointerButton::Secondary => g::Button::Right,
-                    _ => return None,
+                    PointerButton::Extra1 => g::Button::Back,
+                    PointerButton::Extra2 => g::Button::Forward,
                 };
                 self.last_pos = Some(pos);
                 if !pressed {
                     return Some(Input::Release(btn));
                 }
                 let mut count = 1;
-                if btn == g::Button::Left && self.engine.active().is_some() {
+                if btn == g::Button::Left && (playing || self.engine.active().is_some()) {
                     if self.last_click.is_some_and(|(t, p)| {
                         (0.0..=0.35).contains(&(time - t)) && p.distance(pos) <= 5.
                     }) {
@@ -195,7 +199,7 @@ impl App {
             return;
         }
         if self.page == Page::Keyboard && self.keyboard.tab == 2 {
-            self.keyboard.capture(raw);
+            self.keyboard.capture(raw, &self.profile);
             return;
         }
         let enabled = self.accepts_input(ctx);
@@ -247,7 +251,7 @@ impl App {
                 self.input.clear();
                 continue;
             }
-            let Some(input) = self.input.convert(&event, modifiers, time, root) else {
+            let Some(input) = self.input.convert(&event, modifiers, time, root, false) else {
                 continue;
             };
             let out = self
@@ -311,7 +315,9 @@ impl App {
                 match key {
                     Key::ArrowUp if row.is_none() && !modifiers.shift => self.cycle(-1),
                     Key::ArrowDown if row.is_none() && !modifiers.shift => self.cycle(1),
-                    Key::ArrowLeft | Key::ArrowRight => {
+                    Key::ArrowLeft | Key::ArrowRight
+                        if map.arrows || self.input.engine.active().is_none() =>
+                    {
                         if let Some(index) = row {
                             self.focus = index;
                         }

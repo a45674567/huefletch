@@ -124,6 +124,15 @@ fn random_hex<const N: usize>() -> io::Result<String> {
 pub fn token() -> io::Result<String> {
     token_at(&home()?.join("bridge-token"), !cfg!(target_os = "linux"))
 }
+pub fn session_token(path: &Path) -> io::Result<String> {
+    if !path.is_absolute() {
+        return Err(invalid("Use the full token file path"));
+    }
+    token_at(path, false)
+}
+pub fn installed_adapter() -> io::Result<()> {
+    crate::adapter::verified(&modules()?.join("Huefletch.lrplugin")).map(|_| ())
+}
 fn token_at(file: &Path, create: bool) -> io::Result<String> {
     if !file.try_exists()? && create {
         let secret = random_hex::<32>()?;

@@ -89,6 +89,9 @@ impl Panel {
         let Some(g) = self.active_group() else { return };
         let id = match g {
             Group::Sliders => choice.to_owned(),
+            Group::Mixer(i) if i < 3 && COLORS.contains(&choice) => {
+                format!("{}Adjustment{choice}", g.name())
+            }
             Group::Mono if COLORS.contains(&choice) => format!("GrayMixer{choice}"),
             _ => return,
         };
@@ -329,6 +332,13 @@ mod tests {
         p.move_control("Exposure", 0.05, false);
         peer.pipe(&mut p, "");
         assert_eq!(p.rejected, 0, "{}", p.note);
+        for i in 0..3 {
+            p.studio_link(Group::Mixer(i), None);
+            peer.pipe(&mut p, "");
+            p.move_control("Blue", 1., false);
+            peer.pipe(&mut p, "");
+            assert_eq!(p.rejected, 0, "{}", p.note);
+        }
         p.studio_link(Group::Mono, None);
         peer.pipe(&mut p, "");
         p.move_control("Blue", 1., false);

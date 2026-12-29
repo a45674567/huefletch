@@ -137,6 +137,10 @@ impl Bindings {
         map.accelerate = profile.accelerate;
         map.drag_travel = profile.drag_points;
         map.navigate = false;
+        map.arrows = profile.shortcuts.arrows;
+        map.require_button = profile.shortcuts.require_button;
+        map.middle_reset = profile.shortcuts.middle_reset;
+        map.double_reset = profile.shortcuts.double_reset;
         map.return_pointer = false;
         for id in ids {
             map.slots.insert(
@@ -156,7 +160,7 @@ impl Bindings {
                 .flatten()
                 .any(|v| v.contains("Combo+"))
         }) {
-            map.combo = Some("Tab".into())
+            map.combo = crate::shortcuts::optional(&profile.shortcuts.combo)
         }
         map
     }

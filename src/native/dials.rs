@@ -50,7 +50,12 @@ struct Motion {
     slot: usize,
     delta: f64,
 }
+#[path = "play.rs"]
+mod play;
+#[cfg(any(target_os = "macos", windows))]
+pub use play::Player;
 struct State {
+    session: Option<play::Session>,
     owner: usize,
     started: Instant,
     last_press: Instant,
@@ -72,6 +77,7 @@ impl State {
         }
         let now = Instant::now();
         Self {
+            session: None,
             owner,
             started: now,
             last_press: now,
@@ -89,6 +95,9 @@ impl State {
         self.pending = None;
     }
     fn handle(&mut self, event: Event) -> (bool, Option<Tap>) {
+        if self.session.is_some() {
+            return self.perform(event);
+        }
         let pass = (false, None);
         if self.heartbeat.elapsed() > TTL
             || matches!(event, Event::Cancel)

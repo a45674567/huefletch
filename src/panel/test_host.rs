@@ -203,7 +203,7 @@ impl Host {
                 assert_eq!(arg["handle"], "Zoom");
                 self.zoom += arg["y"].as_f64().unwrap();
             }
-            ("Sliders" | "Mono", "edit") => {
+            ("Sliders" | "Mono" | "Hue" | "Saturation" | "Luminance", "edit") => {
                 let key = arg["choice"].as_str().unwrap();
                 *self.values.entry(key.into()).or_default() += arg["z"].as_f64().unwrap();
             }

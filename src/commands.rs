@@ -207,7 +207,30 @@ impl Profile {
     }
     pub fn performance(&self, scope: &str) -> Bindings {
         let mut b = Bindings::editor(self, &[]);
-        b.combo = Some("Tab".into());
+        let s = &self.shortcuts;
+        b.combo = crate::shortcuts::optional(&s.combo);
+        b.pin = s.pin;
+        b.navigate = s.navigate;
+        b.reveal = s.reveal;
+        b.import = s.import.clone().map(|v| crate::shortcuts::optional(&v));
+        b.advance = s.advance;
+        // Pre-existing profiles may already have a command on a new default key.
+        // Preserve their command rather than shadow it with a new overlay.
+        let free = |key: &str| {
+            !self
+                .commands
+                .iter()
+                .any(|c| c.includes(scope) && c.chord == key)
+                && !self
+                    .keys
+                    .iter()
+                    .chain(&self.increase)
+                    .chain(&self.decrease)
+                    .any(|(id, v)| scope_of(id) == scope && v == key)
+        };
+        b.reference = crate::shortcuts::optional(&s.reference).filter(|v| free(v));
+        b.palette = crate::shortcuts::optional(&s.palette).filter(|v| free(v));
+        b.pause = crate::shortcuts::optional(&s.pause).filter(|v| free(v));
         b.follow_mask = false;
         for id in self
             .keys

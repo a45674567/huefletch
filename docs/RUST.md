@@ -1,4 +1,4 @@
-# Huefletch Rust desktop 0.10.0-alpha.9
+# Huefletch Rust desktop 0.10.0-alpha.10
 
 One Cargo package builds the native editor, keyboard, controller, local presets, diagnostics, profile storage, installer and Lightroom bridge. The Rust application uses egui and eframe. It runs without Swift, .NET, Python, a browser or a web view. The legacy desktop implementations are preserved in the Alpha 8 tag. Do not run both clients on one Lightroom bridge.
 
@@ -16,7 +16,7 @@ Lightroom Classic loads Lua SDK plug-ins. The separate Huefletch-Lightroom-Adapt
    - Set the selected slider's normal and coarse increments under Keyboard. The global multiplier in Settings applies to both. Optional acceleration doubles the wheel step after three rapid ticks and triples it after six. A reversal, a pause or holding Shift resets acceleration.
    - Tune trackpad travel under Keyboard. Enable Paired wheel events only when a single notch consistently produces two steps, as with some X11 drivers. Use Save profile to persist changes.
 5. XMP presets exports selected local settings. Enable a checkbox to include a zero value. Import the resulting XMP with Lightroom's Import Presets command. Live edits and practice values stay separate.
-6. In Settings you can load and save Rust JSON profiles. Profiles and exports live under the Huefletch data directory shown there. The Rust edition leaves legacy profiles alone. The --safe-mode argument starts with default settings in memory.
+6. In Settings you can load and save Rust JSON profiles. Profiles and exports live under the Huefletch data directory shown there. The Rust edition leaves legacy profiles alone. The --safe-mode argument starts with default settings in memory. An interrupted live connection also triggers safe startup. Choose **Settings → Resume normally** to reload saved profiles before connecting. A file lock prevents simultaneous local bridge sessions.
 
 ## Work with detached sliders
 
@@ -37,7 +37,22 @@ Select **Review layouts** to check the six custom layouts. Wait for pending edit
 
 In Settings, enter the path to an original Huefletch Mac format 3 or Windows format 1 keymap JSON and choose **Import legacy keys**. This replaces the current in-memory keyboard assignments and step sizes. Export your current profile first if you want to keep a copy. The source file stays untouched. Verify the result in Keyboard before saving.
 
-Import reads A–Z, number row and bracket positions (US ANSI), Shift, Tab combos for steps and commands, and older Mac layer flags. It imports Develop, mask and Library slots, increments, wheel direction, coarse mode, drag sensitivity and trackpad travel. Commands can include supported SDK actions, preset IDs and macros. Import skips an entire macro when a step is unsupported. The status counts skipped bindings and commands. System shortcuts, custom combo triggers, palette preferences, synthesized keystrokes, Import window shortcuts, AltGr, Control, Option and Command chords stay out. The Rust combo trigger is always Tab. Check physical positions on other keyboards. Use **Load profile** to discard unsaved changes.
+Import reads A–Z, number row and bracket positions (US ANSI), Shift, Tab combos for steps and commands, and older Mac layer flags. It imports Develop, mask and Library slots, increments, wheel direction, coarse mode, drag sensitivity and trackpad travel. Commands can include supported SDK actions, preset IDs and macros. Import skips an entire macro when a step is unsupported. The status counts skipped bindings and commands. Supported system keys, preset and tool favorites, Import assignments and gesture preferences migrate with the map. Unsupported synthesized shortcuts and operating-system modifier chords are skipped. Review custom combo triggers after import. Use **Load profile** to discard unsaved changes.
+
+### System keys and the palette
+
+Open **Keyboard → System keys**. Choose the combo trigger, palette, reference and pause keys. Assign Import practice keys separately. Use **Apply and save**. New profiles use Tab, Grave (the key left of 1), Tab+H and Ctrl+Escape respectively. Some window managers intercept Ctrl+Escape. Pick another pause key if needed. Existing commands take priority over newly introduced default shortcuts.
+
+- In **Play keys**, try Tab+H for a searchable reference, or tap Grave in Develop for the palette. A short tap pins it. Hold to show it temporarily. Build the palette from supported commands and pinned presets. Practice previews a choice. Live mode executes it immediately. The reference stops live playback.
+- **Import practice** rehearses Include, Exclude, Toggle and optional advance. It sends no keystrokes to Classic. Escape, moving to another tab and losing focus stop focused playback.
+- The gesture options control drag activation, middle and double click reset, arrows, inherited mask controls, panel reveal and photo navigation. Mouse back and forward can change photos in Play keys. Reveal runs before the first Develop adjustment in a dial gesture. The readout shows the local or pending slider value for about a second. Check the confirmed result in Classic.
+- **Keyboard → Workspaces** assigns F1 through F12 with optional Shift independently in Develop, Masking, Crop, Remove and Library. Save the profile. Matching shortcuts run in the focused editor. Changing layouts clears a linked selection. The workspace controls share the quick menu’s action validation.
+
+### Play keys in Classic on Mac and Windows
+
+In **Play keys**, select Develop or Library. Review all assignments first. **Use keymap in Classic** arms a separate experimental listener. Switch to the matching Classic photo canvas within 12 seconds. It supports letter, digit and bracket positions, Shift, Tab combos, tap commands, step keys, held wheels and arrows. The palette, reference and Import rehearsal stay in Huefletch. Commands and macros act on the current selection and can change or reset photos. Do not enable this mode for untrusted profiles.
+
+Escape, an unassigned press, mouse click, reserved modifier, stale event, target window change, focus rejection or disconnect stops the session. A delayed step requires acknowledgement and another check of the original foreground window. OS permissions and real hardware need manual verification. Linux uses focused playback with the remote bridge.
 
 ## Build and play a keymap
 
@@ -55,7 +70,7 @@ Import reads A–Z, number row and bracket positions (US ANSI), Shift, Tab combo
 - On Linux, use a trusted Mac or Windows host and an authenticated SSH tunnel forwarding both 127.0.0.1 ports 50650 and 50651. Install the bridge on that host, then quit the host companion. Copy the host's private bridge-token through a secure channel into the Linux Huefletch data directory with permissions 0600. Never expose the ports or share the token.
 - Select one photo. Choose a matching panel and click Link selection. Slider changes apply immediately. The plug-in checks the catalog, photo, tool, mask and sequence on each write. Changing the tool or layout, a timeout or a rejection requires relinking. Verify the last edit in Classic after any interruption. Library and Remove buttons operate on the current workspace directly.
 - Controllers offers optional Control + Alt + arrow shortcuts on Windows and Control + Option + arrows on Mac while linked. They use dedicated system shortcut registration. Release the shortcuts before using these combinations elsewhere. On Mac and Windows, live external editing requires Classic in front. Unlink to stop. Linux uses focused input.
-- On Mac and Windows, **Controllers → Enable held keys** attaches the linked panel’s Hold bindings while Classic is in front. This is experimental and starts off. The app lists the assigned slider keys. For example, in a linked Light panel, hold Q in Classic and scroll or press Left or Right to adjust Exposure. Add Shift for alternate increments. Releasing an unused key requests a tap in the same application. The listener excludes step keys, macros and Tab combos. These remain available in the focused Rust app.
+- On Mac and Windows, **Controllers → Enable held keys** attaches the linked panel’s Hold bindings while Classic is in front. This is experimental and starts off. The app lists the assigned slider keys. For example, in a linked Light panel, hold Q in Classic and scroll or press Left or Right to adjust Exposure. Add Shift for alternate increments. Releasing an unused key requests a tap in the same application. This linked-panel mode only handles Hold bindings. Use Play keys for full keymaps.
 - Held keys uses a process-specific Quartz event tap on macOS. Check Privacy & Security → Accessibility and Input Monitoring. Windows uses low-level keyboard and mouse hooks while Classic is foreground, with caret, window and UI Automation checks. Taps are posted to the verified target. There is no keystroke log. If focus checks fail, input passes through. Unlink, change panel or turn off held keys to stop. On Windows, a hold expires after two seconds without hardware repeats or a release.
 - Before regular use, test in a disposable catalog. Try typing in Search, Keywords, metadata and a numeric field. Test a normal tap, a held adjustment, then switching applications during a hold. Verify History and the active shortcut after each test. Custom controls, keyboard layouts, accessibility permissions and tap delivery still need real-device verification.
 - In Controllers, **Enable scroll control** is a separate opt-in for Mac and Windows. Select a slider and bring Classic to the foreground. Hold Control + Option (Mac) or Control + left Alt (Windows) and scroll to adjust it. Shift changes the step. macOS may require Accessibility permission. The scroll listener stops on unlink. It does not listen for typed characters. Test in a disposable catalog before use.
@@ -70,7 +85,14 @@ Import reads A–Z, number row and bracket positions (US ANSI), Shift, Tab combo
 5. With a disposable catalog, link an editor panel and return to Controllers. Turn the dial in both directions in practice. After checking the values, click **Enable live MIDI**. On Mac and Windows bring Classic to the foreground. On Linux keep the Huefletch main editor in focus with a linked Classic host. Live input is off by default and unavailable in safe mode.
 6. Select a slider with Previous or Next, toggle step size and turn the dial. Unlinking or disconnecting stops live control. Oversized turns, ambiguous multi-slider bursts and delayed input can stop a session. Use one to eight ticks per message. Check the last edit in Lightroom before enabling live input again.
 
+## Diagnostics and desktop shortcuts
+
+Diagnostics offers an offline input test and displays the latest event without storing keystrokes in reports. It pings an idle connected host every ten seconds while visible. On Mac and Windows you can verify the adapter in the default Modules directory. Linux supports a session-only private token path under Settings. Alt+1 opens XMP presets and Alt+2 opens Studio. Ctrl+Shift+E exports from the XMP page (Command+Shift+E on Mac).
+
 ## Studio
+
+- **Mixer** links Hue, Saturation or Luminance. Choose a channel directly or sample a color in the color picker. An achromatic sample leaves the previous channel selected. Changing axes requires a fresh link.
+- Use horizontal drag or wheel steps on the Sliders, B&W and Mixer pads. On Crop drag to pan and scroll to zoom. The app sends one bounded drag adjustment on release. Shift accelerates gestures. Adjust speed, contrast, scroll direction and right-button acceleration under **Files**.
 
 Use **Studio** in the header to switch out of the regular slider panel. This clears the current selection link and stops external editing. **Check support** asks the connected plug-in which SDK features it can detect. The result depends on the Lightroom version, module, tool, selected photo and catalog.
 
@@ -111,6 +133,6 @@ This alpha covers Light, Presence, Portrait, Landscape, Curve, Mixer, Grading, P
 
 The Rust gesture engine runs the 75 shared gesture cases. It also exercises held keys against a simulated foreground window on every runner. Native packaging compiles the actual adapters. The automated tests do not drive a real copy of Lightroom Classic.
 
-Remaining work includes the rest of legacy keymap migration, physical testing of held keys and taps, additional native gestures and command dispatch, legacy Studio gesture refinements, automatic updates, platform accessibility checks, production signing and testing in real Classic sessions. The alpha uses a shared Rust interface. Native legacy settings and themes remain in the original editions.
+Remaining gaps include Import window automation, raw keystroke synthesis, pointer restoration, complete native shortcut and legacy profile coverage, automatic updates, production signing, platform accessibility checks and real Classic verification. The shared Rust interface does not reproduce the native menu bar, tray or all platform-specific onboarding.
 
 Based on Huefletch Classic and Lumerist. Distributed under GPLv3. The bundled Inter font uses the SIL Open Font License.

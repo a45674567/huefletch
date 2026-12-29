@@ -1,6 +1,7 @@
 use super::*;
 pub mod keyboard;
 pub mod studio;
+mod system;
 use huefletch::{PLUGIN_VERSION, menus};
 const MINT: Color32 = Color32::from_rgb(101, 222, 183);
 const INK: Color32 = Color32::from_rgb(18, 27, 33);
@@ -691,12 +692,28 @@ impl App {
         ui.horizontal_wrapped(|ui| {
             ui.heading("Keyboard");
             ui.add_space(14.);
-            for (i, s) in ["Sliders", "Commands", "Play keys"].into_iter().enumerate() {
+            for (i, s) in [
+                "Sliders",
+                "Commands",
+                "Play keys",
+                "System keys",
+                "Workspaces",
+            ]
+            .into_iter()
+            .enumerate()
+            {
                 if ui.selectable_value(&mut self.keyboard.tab, i, s).changed() {
                     self.keyboard.stop();
                 }
             }
         });
+        if self.keyboard.tab == 4 {
+            return self.workspace_editor(ui);
+        }
+        if self.keyboard.tab == 3 {
+            return self.system_keys(ui);
+        }
+        self.keyboard.config = None;
         if self.keyboard.tab == 1 {
             return self.command_editor(ui);
         }
@@ -815,7 +832,13 @@ impl App {
                 ui.checkbox(&mut self.keyboard.shift, "Shift");
                 ui.add_enabled(
                     kind != Binding::Dial,
-                    Checkbox::new(&mut self.keyboard.combo, "Tab combo"),
+                    Checkbox::new(
+                        &mut self.keyboard.combo,
+                        format!(
+                            "{} combo",
+                            self.profile.shortcuts.label(&self.profile.shortcuts.combo)
+                        ),
+                    ),
                 );
                 ui.weak("Occupied keys move to the new slider.");
             });
@@ -886,6 +909,10 @@ impl App {
         });
     }
     fn save(&mut self) {
+        if self.safe_mode {
+            self.info = "Safe mode. Resume normally before saving over an existing profile.".into();
+            return;
+        }
         self.info = show_result(storage::save(&self.profile), |_| "Profile saved".into())
     }
     fn devices(&mut self, ui: &mut Ui) {
@@ -974,6 +1001,17 @@ impl App {
         }
         self.controller_ui(ui)
     }
+    fn export_preset(&mut self) {
+        let fields = self
+            .included
+            .iter()
+            .map(|k| (k.clone(), self.practice.get(k).copied().unwrap_or(0.)))
+            .collect();
+        self.info = show_result(
+            storage::xmp(&self.name, &fields).and_then(|x| storage::export("xmp", x.as_bytes())),
+            |p| format!("Saved {}", p.display()),
+        );
+    }
     fn export(&mut self, ui: &mut Ui) {
         title(
             ui,
@@ -985,16 +1023,7 @@ impl App {
                 ui.label("Name");
                 ui.text_edit_singleline(&mut self.name);
                 if primary(ui, "Export XMP").clicked() {
-                    let fields = self
-                        .included
-                        .iter()
-                        .map(|k| (k.clone(), self.practice.get(k).copied().unwrap_or(0.)))
-                        .collect();
-                    self.info = show_result(
-                        storage::xmp(&self.name, &fields)
-                            .and_then(|x| storage::export("xmp", x.as_bytes())),
-                        |p| format!("Saved {}", p.display()),
-                    );
+                    self.export_preset();
                 }
             });
             ui.separator();
@@ -1060,6 +1089,15 @@ impl App {
                 ui.weak("Check the loaded build in Lightroom’s Plug-in Manager.");
             }
             ui.label(format!("Workspace    {}", self.panel.space.name()));
+            if !cfg!(target_os = "linux") {
+                if ui.button("Verify installed adapter").clicked() {
+                    self.adapter_status = match storage::installed_adapter() {
+                        Ok(()) => "All 17 files match the expected adapter.".into(),
+                        Err(e) => format!("Could not verify the installed files. {e}"),
+                    };
+                }
+                ui.label(&self.adapter_status);
+            }
         });
         ui.add_space(6.);
         ui.columns(3, |cols| {
@@ -1090,6 +1128,65 @@ impl App {
         }
     });
         ui.weak("Saved locally. Reports exclude tokens, keys, file paths and photo information.");
+        if self.offline() {
+            card(ui, |ui| {
+                ui.strong("Offline input test");
+                ui.weak("Click Start, then try a key, scroll or click here. Escape stops the test. Only the last event is shown.");
+                if !self.test_input {
+                    if ui.button("Start input test").clicked() {
+                        self.test_input = true;
+                        self.test_result.clear()
+                    }
+                } else {
+                    if ui.button("Stop input test").clicked()
+                        || !ui.input(|i| i.focused)
+                        || ui.input(|i| i.key_pressed(Key::Escape))
+                    {
+                        self.test_input = false;
+                        self.test_result.clear();
+                    } else {
+                        ui.input_mut(|input| {
+                            for e in &input.events {
+                                let detail = match e {
+                                    Event::Key {
+                                        key,
+                                        pressed,
+                                        repeat,
+                                        ..
+                                    } => format!(
+                                        "{}   {}",
+                                        key.name(),
+                                        if *repeat {
+                                            "Repeat"
+                                        } else if *pressed {
+                                            "Down"
+                                        } else {
+                                            "Up"
+                                        }
+                                    ),
+                                    Event::MouseWheel { delta, unit, .. } => {
+                                        input.smooth_scroll_delta = Vec2::ZERO;
+                                        format!(
+                                            "{unit:?}   Horizontal {:+.1}   Vertical {:+.1}",
+                                            delta.x, delta.y
+                                        )
+                                    }
+                                    Event::PointerButton {
+                                        button,
+                                        pressed: true,
+                                        ..
+                                    } => format!("{button:?} click"),
+                                    _ => continue,
+                                };
+                                self.input_count = self.input_count.saturating_add(1);
+                                self.test_result = detail;
+                            }
+                        });
+                        ui.monospace(&self.test_result);
+                    }
+                }
+            });
+        }
     }
     fn settings(&mut self, ui: &mut Ui) {
         title(
@@ -1098,6 +1195,36 @@ impl App {
             "The Rust edition uses its own profile. Existing Huefletch preferences are preserved.",
         );
         card(ui, |ui| {
+            if self.safe_mode {
+                ui.strong("Safe mode");
+                ui.weak("Live connections are disabled. Resume to reload saved settings.");
+                if ui.button("Resume normally").clicked() {
+                    let profile = storage::profile().or_else(|e| {
+                        if e.kind() == std::io::ErrorKind::NotFound {
+                            Ok(Profile::default())
+                        } else {
+                            Err(e)
+                        }
+                    });
+                    match profile {
+                        Ok(p) => {
+                            self.unlink();
+                            if let Err(e) = session::Session::resume() {
+                                self.info = e.to_string();
+                                return;
+                            }
+                            self.safe_mode = false;
+                            self.profile = p;
+                            theme(ui.ctx(), self.profile.light);
+                            self.controller.changed_profile(&self.profile);
+                            self.studio = studio::State::new(false);
+                            self.info = "Resumed. Connect manually when ready.".into();
+                        }
+                        Err(e) => self.info = e.to_string(),
+                    }
+                }
+                ui.separator();
+            }
             ui.strong("Lightroom Classic");
             if cfg!(target_os = "linux") {
                 ui.label("Use a trusted Mac or Windows host with local SSH forwards on ports 50650 and 50651. Copy the private bridge token to ~/.config/huefletch/bridge-token with permissions 0600.");
@@ -1267,11 +1394,98 @@ impl App {
                 }
             });
         });
+        if cfg!(target_os = "linux") {
+            card(ui, |ui| {
+                ui.strong("Session token file");
+                ui.weak("Optional full path to a private token file. Leave blank to use the default. The path is never saved.");
+                ui.add_enabled(
+                    self.offline(),
+                    TextEdit::singleline(&mut self.token_path)
+                        .desired_width(f32::INFINITY)
+                        .hint_text("/path/to/bridge-token"),
+                );
+                if ui.button("Check file permissions and format").clicked() {
+                    let check = if self.token_path.trim().is_empty() {
+                        storage::token()
+                    } else {
+                        storage::session_token(&PathBuf::from(self.token_path.trim()))
+                    };
+                    self.info = match check {
+                        Ok(_) => "Private token file is ready.".into(),
+                        Err(e) => e.to_string(),
+                    };
+                }
+            });
+        }
+        ui.horizontal_wrapped(|ui| {
+            ui.hyperlink_to(
+                "Check releases",
+                "https://github.com/a45674567/huefletch/releases",
+            );
+            ui.hyperlink_to(
+                "User guide",
+                "https://github.com/a45674567/huefletch/blob/rust-desktop/docs/RUST.md",
+            );
+            ui.label(format!("Huefletch {VERSION}"));
+        });
     }
 }
 
 impl App {
+    fn workspace_action(&mut self, space: Space, cmd: &str) {
+        if self.layout().0 != space {
+            return;
+        }
+        match cmd {
+            "menu" => self.radial = true,
+            "link" => {
+                if self.panel.linked() {
+                    self.unlink()
+                } else if self.panel.online && self.panel.space == space && !self.panel.busy() {
+                    let (_, ids, tool) = self.layout();
+                    self.panel.arm(&ids, tool);
+                }
+            }
+            "resetSlider" => {
+                if let Some(id) = self.ids().get(self.focus) {
+                    self.set(id, None)
+                }
+            }
+            "prevLayout" | "nextLayout" => {
+                let (lo, n) = if space == Space::Masking {
+                    (8, 2)
+                } else {
+                    (0, 14)
+                };
+                let v = &self.profile.view;
+                let i = if v.custom { 8 + v.slot } else { v.index - lo };
+                let idx = (i + if cmd == "nextLayout" { 1 } else { n - 1 }) % n;
+                if idx >= 8 {
+                    self.select_slot(idx - 8)
+                } else {
+                    self.choose(idx + lo)
+                }
+            }
+            _ if !self.offline()
+                && (self.panel.space != space || self.panel.busy())
+                && !matches!(cmd, "prev" | "next" | "step")
+                && !cmd.starts_with(['@', '#']) => {}
+            "prev" => self.cycle(-1),
+            "next" => self.cycle(1),
+            "+" => self.nudge(1, false),
+            "-" => self.nudge(-1, false),
+            "step" => self.profile.coarse = !self.profile.coarse,
+            _ if cmd.starts_with('@') => self.choose(cmd[1..].parse().unwrap()),
+            _ if cmd.starts_with('#') => self.select_slot(cmd[1..].parse().unwrap()),
+            _ if let Some((command, arg)) = cmd.split_once('/') => {
+                self.panel.action(command, Some(arg))
+            }
+            _ if space == Space::Crop => self.panel.frame(cmd, 0., 0.),
+            _ => self.panel.action(cmd, None),
+        }
+    }
     pub fn overlays(&mut self, ctx: &Context) {
+        self.key_reference(ctx);
         if self.radial {
             let space = self.layout().0;
             let options = self.profile.quick_menu(space);
@@ -1338,20 +1552,7 @@ impl App {
                 self.radial = false
             } else if let Some(cmd) = picked {
                 self.radial = false;
-                match cmd {
-                    "prev" => self.cycle(-1),
-                    "next" => self.cycle(1),
-                    "+" => self.nudge(1, false),
-                    "-" => self.nudge(-1, false),
-                    "step" => self.profile.coarse = !self.profile.coarse,
-                    _ if cmd.starts_with('@') => self.choose(cmd[1..].parse().unwrap()),
-                    _ if cmd.starts_with('#') => self.select_slot(cmd[1..].parse().unwrap()),
-                    _ if let Some((command, arg)) = cmd.split_once('/') => {
-                        self.panel.action(command, Some(arg))
-                    }
-                    _ if space == Space::Crop => self.panel.frame(cmd, 0., 0.),
-                    _ => self.panel.action(cmd, None),
-                }
+                self.workspace_action(space, cmd);
             }
         }
         if self.menu_draft.is_some() {
@@ -2090,4 +2291,137 @@ fn summary(p: &Profile) -> String {
         p.keys.len() + p.increase.len() + p.decrease.len(),
         p.step
     )
+}
+
+impl App {
+    pub fn app_shortcuts(&mut self, ctx: &Context) {
+        if self.test_input {
+            return;
+        }
+        if ctx.wants_keyboard_input()
+            || self.radial
+            || self.configure
+            || self.menu_draft.is_some()
+            || !ctx.input(|i| i.focused)
+        {
+            return;
+        }
+        if self.page == Page::Edit {
+            let space = self.layout().0;
+            let picked = self
+                .profile
+                .workspace_keys
+                .get(space.name())
+                .and_then(|keys| {
+                    ctx.input(|input| {
+                        input.events.iter().find_map(|e| {
+                            let Event::Key {
+                                key,
+                                pressed: true,
+                                repeat: false,
+                                modifiers,
+                                ..
+                            } = e
+                            else {
+                                return None;
+                            };
+                            if modifiers.ctrl || modifiers.command || modifiers.alt {
+                                return None;
+                            }
+                            let key = format!(
+                                "{}{}",
+                                if modifiers.shift { "Shift+" } else { "" },
+                                key.name()
+                            );
+                            keys.iter()
+                                .find(|(_, s)| **s == key)
+                                .map(|(cmd, _)| cmd.clone())
+                        })
+                    })
+                });
+            if let Some(cmd) = picked {
+                self.workspace_action(space, &cmd);
+                return;
+            }
+        }
+        if ctx.input_mut(|i| i.consume_key(Modifiers::ALT, Key::Num1)) {
+            self.unlink();
+            self.page = Page::Export;
+        } else if ctx.input_mut(|i| i.consume_key(Modifiers::ALT, Key::Num2)) {
+            self.unlink();
+            self.floating = false;
+            self.page = Page::Studio;
+        } else if self.page == Page::Export
+            && ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND | Modifiers::SHIFT, Key::E))
+        {
+            self.export_preset()
+        }
+    }
+    pub fn draw_readout(&mut self, ctx: &Context) {
+        let Some((key, since, outside)) = self.readout.as_ref() else {
+            return;
+        };
+        if since.elapsed() > Duration::from_millis(1100)
+            || !self.profile.shortcuts.hud
+            || self.page != Page::Edit && !*outside
+        {
+            self.readout = None;
+            return;
+        }
+        let Some(r) = self.reading(key) else { return };
+        let scale = self.profile.shortcuts.hud_scale;
+        let name = label(key);
+        let fraction =
+            ((r.value - r.minimum) / (r.maximum - r.minimum).max(0.001)).clamp(0., 1.) as f32;
+        let draw = |ui: &mut Ui| {
+            ui.set_width(236. * scale);
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(name).size(14. * scale).strong());
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    ui.label(
+                        RichText::new(format!("{:+.2}", r.value))
+                            .size(16. * scale)
+                            .monospace()
+                            .color(accent(ui)),
+                    );
+                });
+            });
+            ui.add(
+                ProgressBar::new(fraction)
+                    .desired_height(5. * scale)
+                    .fill(accent(ui)),
+            );
+        };
+        if *outside {
+            #[cfg(any(target_os = "macos", windows))]
+            if native::classic_frontmost() {
+                ctx.show_viewport_immediate(
+                    ViewportId::from_hash_of("live-readout"),
+                    ViewportBuilder::default()
+                        .with_title("Huefletch readout")
+                        .with_active(false)
+                        .with_mouse_passthrough(true)
+                        .with_decorations(false)
+                        .with_resizable(false)
+                        .with_window_level(WindowLevel::AlwaysOnTop)
+                        .with_inner_size(vec2(265. * scale, 68. * scale))
+                        .with_position(pos2(45., 72.)),
+                    |ctx, class| {
+                        if class != ViewportClass::Embedded {
+                            CentralPanel::default().show(ctx, draw);
+                        }
+                    },
+                );
+            }
+        } else if !self.radial && !self.configure {
+            Area::new(Id::new("readout"))
+                .interactable(false)
+                .order(Order::Foreground)
+                .anchor(Align2::RIGHT_BOTTOM, vec2(-22., -46.))
+                .show(ctx, |ui| {
+                    egui::Frame::popup(ui.style()).show(ui, draw);
+                });
+        }
+        ctx.request_repaint_after(Duration::from_millis(80));
+    }
 }

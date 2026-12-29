@@ -1,6 +1,6 @@
 [package]
 name = "huefletch"
-version = "0.10.0-alpha.9"
+version = "0.10.0-alpha.10"
 default-run = "huefletch"
 edition = "2024"
 license = "GPL-3.0-only"

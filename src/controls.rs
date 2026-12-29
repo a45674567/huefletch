@@ -207,6 +207,8 @@ pub fn practice(key: &str) -> Reading {
 pub struct Profile {
     pub version: u32,
     #[serde(default)]
+    pub shortcuts: crate::shortcuts::Shortcuts,
+    #[serde(default)]
     pub view: crate::setups::View,
     #[serde(default)]
     pub commands: Vec<commands::Command>,
@@ -225,6 +227,8 @@ pub struct Profile {
     pub titles: [String; 6],
     #[serde(default)]
     pub menus: BTreeMap<String, [String; 8]>,
+    #[serde(default)]
+    pub workspace_keys: BTreeMap<String, BTreeMap<String, String>>,
     #[serde(default)]
     pub paired_wheel: bool,
     #[serde(default)]
@@ -276,6 +280,7 @@ impl Default for Profile {
         }
         Self {
             version: 1,
+            shortcuts: Default::default(),
             commands: commands::defaults(),
             view: Default::default(),
             keys,
@@ -286,6 +291,7 @@ impl Default for Profile {
             extra: more_layouts(),
             titles: layout_names(),
             menus: BTreeMap::new(),
+            workspace_keys: Default::default(),
             paired_wheel: false,
             accelerate: false,
             drag_points: default_drag(),
@@ -355,6 +361,7 @@ impl Profile {
         let mut used = BTreeSet::new();
         let options = custom_options();
         self.version == 1
+            && self.shortcuts.valid()
             && self.view.valid(self)
             && self.menus_valid()
             && self.commands_valid()
@@ -399,7 +406,13 @@ impl Profile {
     pub fn assigned(&self, kind: Binding, id: &str) -> Option<&str> {
         let map = self.keymap(kind);
         map.get(id)
-            .or_else(|| id.strip_prefix("local_").and_then(|global| map.get(global)))
+            .or_else(|| {
+                self.shortcuts
+                    .follow_mask
+                    .then_some(id)
+                    .and_then(|s| s.strip_prefix("local_"))
+                    .and_then(|global| map.get(global))
+            })
             .map(String::as_str)
     }
     pub fn keymap(&self, kind: Binding) -> &BTreeMap<String, String> {

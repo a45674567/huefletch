@@ -50,6 +50,7 @@ pub enum Group {
     Recipe,
     Crop,
     Mono,
+    Mixer(usize),
     Grade(usize),
 }
 impl Group {
@@ -61,6 +62,7 @@ impl Group {
             Self::Filters => "Library filters",
             Self::Crop => "Crop",
             Self::Mono => "B&W mixer",
+            Self::Mixer(_) => "Color mixer",
         }
     }
     pub fn name(self) -> &'static str {
@@ -68,6 +70,10 @@ impl Group {
             Self::Recipe => "Recipe",
             Self::Filters => "Filters",
             Self::Mono => "Mono",
+            Self::Mixer(i) => ["Hue", "Saturation", "Luminance"]
+                .get(i)
+                .copied()
+                .unwrap_or(""),
             Self::Grade(i) => crate::controls::GRADES.get(i).copied().unwrap_or(""),
             other => other.title(),
         }
@@ -80,6 +86,7 @@ impl Group {
             Self::Filters => space == Space::Library,
             Self::Recipe => space == Space::Masking,
             Self::Crop => space == Space::Crop,
+            Self::Mixer(i) => i < 3 && space == Space::Develop,
             Self::Grade(i) => i < crate::controls::GRADES.len() && space == Space::Develop,
             _ => space == Space::Develop,
         }
@@ -261,6 +268,33 @@ impl Book {
         }
         storage::atomic(&storage::home()?.join("rust-studio.json"), &bytes, true)
     }
+}
+
+/// Match a chromatic sample to Classic's eight unevenly spaced HSL bands.
+pub fn nearest_channel(rgb: [u8; 3]) -> Option<usize> {
+    let [r, g, b] = rgb.map(f32::from);
+    let high = r.max(g).max(b);
+    let span = high - r.min(g).min(b);
+    if span < 4. {
+        return None;
+    }
+    let h = 60.
+        * (if high == r {
+            (g - b) / span
+        } else if high == g {
+            2. + (b - r) / span
+        } else {
+            4. + (r - g) / span
+        })
+        .rem_euclid(6.);
+    [0f32, 30., 60., 120., 180., 240., 275., 315.]
+        .iter()
+        .enumerate()
+        .min_by_key(|(_, v)| {
+            let d = (h - **v).abs();
+            (d.min(360. - d) * 100.) as u32
+        })
+        .map(|(index, _)| index)
 }
 
 #[cfg(test)]

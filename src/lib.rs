@@ -9,6 +9,7 @@ pub mod midi;
 pub mod migrate;
 pub mod panel;
 pub mod setups;
+pub mod shortcuts;
 pub mod storage;
 pub mod studio;
 

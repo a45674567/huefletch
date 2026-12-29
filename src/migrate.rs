@@ -26,6 +26,12 @@ struct Legacy {
     commands: Vec<Value>,
     #[serde(default)]
     input: Preferences,
+    #[serde(default, rename = "systemKeys")]
+    system: Value,
+    #[serde(default, rename = "importKeys")]
+    import: Value,
+    #[serde(default)]
+    palette: Value,
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -40,6 +46,13 @@ struct LegacySlot {
 #[derive(Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Preferences {
+    require_mouse_down: Option<bool>,
+    arrow_keys_adjust: Option<bool>,
+    follow_selected_mask: Option<bool>,
+    double_click_reset: Option<bool>,
+    middle_click_reset: Option<bool>,
+    mouse_back_forward: Option<bool>,
+    reveal_panels: Option<bool>,
     invert_wheel: Option<bool>,
     swap_normal_and_coarse: Option<bool>,
     trackpad_points_per_step: Option<f32>,
@@ -282,6 +295,69 @@ fn convert(bytes: &[u8], base: &Profile) -> io::Result<Imported> {
         ));
     }
     let input = legacy.input;
+    let s = &mut p.shortcuts;
+    for (flag, v) in [
+        (&mut s.arrows, input.arrow_keys_adjust),
+        (&mut s.follow_mask, input.follow_selected_mask),
+        (&mut s.double_reset, input.double_click_reset),
+        (&mut s.middle_reset, input.middle_click_reset),
+        (&mut s.require_button, input.require_mouse_down),
+        (&mut s.navigate, input.mouse_back_forward),
+        (&mut s.reveal, input.reveal_panels),
+    ] {
+        if let Some(v) = v {
+            *flag = v
+        }
+    }
+    let sys = &legacy.system;
+    let old = &legacy.import;
+    let [include, exclude, toggle] = &mut s.import;
+    let mut extra = 0;
+    for (dest, src) in [
+        (
+            &mut s.combo,
+            sys.get("comboKey").or_else(|| sys.get("layerKey")),
+        ),
+        (&mut s.palette, sys.get("paletteKey")),
+        (&mut s.reference, sys.get("keyReferenceToggle")),
+        (&mut s.pause, sys.get("pauseToggle")),
+        (include, old.get("include")),
+        (exclude, old.get("exclude")),
+        (toggle, old.get("toggle")),
+    ] {
+        if let Some(c) = src {
+            if c.is_null() {
+                dest.clear()
+            } else if let Some(key) = system_name(legacy.format, c) {
+                *dest = key;
+                extra += 1
+            } else {
+                dest.clear();
+                skipped += 1
+            }
+        }
+    }
+    if let Some(advance) = old["advance"].as_bool() {
+        s.advance = advance
+    }
+    if let Some(pin) = legacy.palette["keepVisible"].as_bool() {
+        s.pin = pin
+    }
+    if let Some(items) = legacy.palette["favourites"].as_array() {
+        s.favorites.clear();
+        for entry in items {
+            if let Some(f) = favorite(entry) {
+                s.favorites.push(f);
+                extra += 1
+            } else {
+                skipped += 1
+            }
+        }
+    }
+    if legacy.system.is_object() && p.shortcuts.conflict(&p) {
+        return Err(invalid("A system key overlaps an assignment"));
+    }
+
     if let Some(v) = input.invert_wheel {
         p.inverted = v
     }
@@ -294,7 +370,7 @@ fn convert(bytes: &[u8], base: &Profile) -> io::Result<Imported> {
     if let Some(v) = input.drag_sensitivity {
         p.drag_points = 31. - v
     }
-    if used.is_empty() && p.commands.is_empty() {
+    if used.is_empty() && p.commands.is_empty() && extra == 0 {
         return Err(invalid("No compatible bindings found"));
     }
     if !p.valid() {
@@ -303,10 +379,71 @@ fn convert(bytes: &[u8], base: &Profile) -> io::Result<Imported> {
         ));
     }
     Ok(Imported {
-        count: used.len() + p.commands.len(),
+        count: used.len() + p.commands.len() + extra,
         profile: p,
         skipped,
     })
+}
+
+fn system_name(format: u32, c: &Value) -> Option<String> {
+    if let Some(v) = key_name(format, c) {
+        return Some(v);
+    }
+    let (code, shift, ctrl, functions) = if format == 3 {
+        let mods = c["modifiers"].as_u64()?;
+        if !matches!(mods, 0..=2) {
+            return None;
+        }
+        (
+            c["keyCode"].as_u64()?,
+            mods == 1,
+            mods == 2,
+            [122, 120, 99, 118, 96, 97, 98, 100, 101, 109, 103, 111],
+        )
+    } else {
+        let code = u64::from_str_radix(c["scanCode"].as_str()?.strip_prefix("0x")?, 16).ok()?;
+        let mods = c.get("modifiers").map(|v| v.as_array()).unwrap_or(None);
+        let m = match mods.map(Vec::as_slice) {
+            None if c.get("modifiers").is_none() => "",
+            Some([]) => "",
+            Some([v]) => v.as_str()?,
+            _ => return None,
+        };
+        if !matches!(m, "" | "Control" | "Shift") {
+            return None;
+        }
+        (
+            code,
+            m == "Shift",
+            m == "Control",
+            [59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 87, 88],
+        )
+    };
+    if ctrl {
+        return ((format == 3 && code == 53) || (format == 1 && code == 1))
+            .then(|| "Ctrl+Escape".into());
+    }
+    let name = match (format, code) {
+        (3, 48) | (1, 15) => "Tab".into(),
+        (3, 50) | (1, 41) => "Grave".into(),
+        _ => format!("F{}", 1 + functions.iter().position(|k| *k == code)?),
+    };
+    Some(if shift { format!("Shift+{name}") } else { name })
+}
+fn favorite(entry: &Value) -> Option<crate::shortcuts::Favorite> {
+    let id = entry["id"].as_str()?;
+    let action = match entry["kind"].as_str()?.to_ascii_lowercase().as_str() {
+        "preset" if entry["argument"].is_null() => Step::new("applyPreset", Some(id)),
+        "tool" if entry["argument"].is_null() || entry["argument"].is_string() => {
+            Step::new(id, entry["argument"].as_str())
+        }
+        _ => return None,
+    };
+    let f = crate::shortcuts::Favorite {
+        title: entry["title"].as_str()?.into(),
+        action,
+    };
+    f.valid().then_some(f)
 }
 
 #[cfg(test)]

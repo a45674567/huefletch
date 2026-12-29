@@ -7,6 +7,7 @@ mod editor_input;
 mod host;
 #[cfg(any(windows, target_os = "macos"))]
 mod native;
+mod session;
 mod ui;
 #[cfg(all(test, not(any(windows, target_os = "macos"))))]
 #[path = "native/wheel.rs"]
@@ -96,6 +97,10 @@ struct App {
     name: String,
     import_path: String,
     info: String,
+    token_path: String,
+    last_ping: Instant,
+    adapter_status: String,
+    readout: Option<(String, Instant, bool)>,
     adapter_folder: String,
     confirm_install: bool,
     backups: Vec<storage::Backup>,
@@ -115,6 +120,9 @@ struct App {
     dials: Option<native::Dials>,
     controller: controller::Controller,
     safe_mode: bool,
+    live_session: Option<session::Session>,
+    test_input: bool,
+    test_result: String,
     input_count: u32,
 }
 impl App {
@@ -125,7 +133,12 @@ impl App {
             .and_then(|_| std::env::args_os().nth(2))
             .map(PathBuf::from);
         let mut info = String::new();
-        let profile = if shots.is_some() || std::env::args().any(|a| a == "--safe-mode") {
+        let interrupted = shots.is_none() && session::Session::interrupted();
+        let safe_mode = interrupted || std::env::args_os().any(|a| a == "--safe-mode");
+        if safe_mode {
+            info = "Safe mode. Review Settings to resume after an interrupted session.".into()
+        }
+        let profile = if shots.is_some() || safe_mode {
             Profile::default()
         } else {
             storage::profile().unwrap_or_else(|e| {
@@ -144,9 +157,7 @@ impl App {
             floating: false,
             origin: ViewportId::ROOT,
             setups: Default::default(),
-            studio: ui::studio::State::new(
-                shots.is_some() || std::env::args_os().any(|a| a == "--safe-mode"),
-            ),
+            studio: ui::studio::State::new(shots.is_some() || safe_mode),
             radial: false,
             configure: false,
             draft: Vec::new(),
@@ -156,13 +167,20 @@ impl App {
             client: None,
             panel: Panel::default(),
             controller: controller::Controller::new(&profile),
-            safe_mode: std::env::args_os().any(|a| a == "--safe-mode"),
+            safe_mode,
+            live_session: None,
+            test_input: false,
+            test_result: String::new(),
             profile,
             practice: BTreeMap::new(),
             included: BTreeSet::new(),
             name: "My preset".into(),
             import_path: String::new(),
             info,
+            token_path: String::new(),
+            last_ping: Instant::now(),
+            adapter_status: String::new(),
+            readout: None,
             adapter_folder: std::env::current_exe()
                 .and_then(|exe| huefletch::adapter::location(&exe))
                 .ok()
@@ -224,6 +242,7 @@ impl App {
     fn unlink(&mut self) {
         self.keyboard.stop();
         self.studio.clear();
+        self.readout = None;
         self.radial = false;
         self.input.clear();
         self.stop_inputs();
@@ -254,8 +273,25 @@ impl App {
         self.confirm_install = false;
         self.unlink();
         self.info.clear();
-        match storage::token() {
+        if self.safe_mode {
+            self.info = "Resume normal mode in Settings before connecting.".into();
+            return;
+        }
+        let token = if self.token_path.trim().is_empty() {
+            storage::token()
+        } else {
+            storage::session_token(&PathBuf::from(self.token_path.trim()))
+        };
+        match token {
             Ok(token) => {
+                match session::Session::begin() {
+                    Ok(session) => self.live_session = Some(session),
+                    Err(e) => {
+                        self.info = format!("Connection unavailable. {e}");
+                        return;
+                    }
+                }
+                self.test_input = false;
                 self.client = Some(Client::connect(token));
                 self.panel.note = "Connecting to Lightroom…".into()
             }
@@ -270,6 +306,7 @@ impl App {
         self.studio.clear();
         self.input.clear();
         self.client = None;
+        self.live_session = None;
         self.stop_inputs();
         self.panel.disconnected(reason);
         self.info = reason.into()
@@ -305,6 +342,15 @@ impl App {
             }
         }
         self.panel.tick();
+        if self.page == Page::Health
+            && self.panel.online
+            && !self.panel.busy()
+            && !self.panel.linked()
+            && self.last_ping.elapsed() >= Duration::from_secs(10)
+        {
+            self.last_ping = Instant::now();
+            self.panel.ping()
+        }
         if !self.panel.linked() {
             self.stop_inputs()
         }
@@ -380,6 +426,12 @@ impl App {
         }
     }
     fn set(&mut self, key: &str, v: Option<f64>) {
+        if self.profile.shortcuts.hud
+            && (self.offline() || self.panel.linked())
+            && self.shots.is_none()
+        {
+            self.readout = Some((key.into(), Instant::now(), self.outside));
+        }
         if self.offline() {
             self.practice
                 .insert(key.into(), v.unwrap_or(practice(key).value));
@@ -499,6 +551,10 @@ impl App {
             "grading",
             "play-keys",
             "commands",
+            "system",
+            "workspace-keys",
+            "color-mixer",
+            "crop-pad",
         ];
         self.frames += 1;
         if self.frames == 5 {
@@ -566,6 +622,11 @@ impl App {
                     self.page = Page::Keyboard;
                     self.keyboard.tab = if self.shot == 17 { 2 } else { 1 };
                 }
+                19 | 20 => self.keyboard.tab = self.shot - 16,
+                21 | 22 => {
+                    self.page = Page::Studio;
+                    self.studio.review(self.shot - 16);
+                }
                 _ => ctx.send_viewport_cmd(ViewportCommand::Close),
             }
         }
@@ -598,9 +659,14 @@ impl eframe::App for App {
         }
         self.apply_midi(&moves);
         self.last_frame = Instant::now();
+        if self.page != Page::Health {
+            self.test_input = false
+        }
+        self.app_shortcuts(ctx);
         self.draw(ctx);
         self.play_keys(ctx, focused && !child_active);
         self.overlays(ctx);
+        self.draw_readout(ctx);
         if self.floating {
             self.floating_panel(ctx)
         }

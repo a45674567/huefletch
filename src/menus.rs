@@ -112,6 +112,29 @@ pub fn choices(space: Space) -> Vec<Item> {
     }
     v
 }
+pub fn function_keys() -> impl Iterator<Item = String> {
+    ["", "Shift+"]
+        .into_iter()
+        .flat_map(|prefix| (1..=12).map(move |n| format!("{prefix}F{n}")))
+}
+pub fn workspace_actions(space: Space) -> Vec<Item> {
+    let mut items = vec![("Quick menu", "menu")];
+    if matches!(space, Space::Develop | Space::Masking | Space::Crop) {
+        items.push(("Link or unlink", "link"));
+        items.push(("Reset selected slider", "resetSlider"));
+        if space == Space::Crop {
+            items.extend([("Decrease", "-"), ("Increase", "+"), ("Step", "step")]);
+        }
+    }
+    if matches!(space, Space::Develop | Space::Masking) {
+        items.extend([
+            ("Next layout", "nextLayout"),
+            ("Previous layout", "prevLayout"),
+        ]);
+    }
+    items.extend(choices(space));
+    items
+}
 pub fn default_ids(space: Space) -> [String; 8] {
     defaults(space).map(|(_, s)| s.to_owned())
 }
@@ -124,7 +147,18 @@ pub fn assign(menu: &mut [String; 8], i: usize, command: &str) {
 }
 impl Profile {
     pub fn menus_valid(&self) -> bool {
-        self.menus.iter().all(|(workspace, ids)| {
+        self.workspace_keys.iter().all(|(workspace, keys)| {
+            let Some(&space) = SPACES.iter().find(|area| area.name() == workspace) else {
+                return false;
+            };
+            let items = workspace_actions(space);
+            let mut used = BTreeSet::new();
+            keys.iter().all(|(cmd, key)| {
+                items.iter().any(|item| item.1 == cmd)
+                    && used.insert(key)
+                    && function_keys().any(|s| s == *key)
+            })
+        }) && self.menus.iter().all(|(workspace, ids)| {
             let Some(&area) = SPACES.iter().find(|area| area.name() == workspace) else {
                 return false;
             };
