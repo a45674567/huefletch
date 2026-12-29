@@ -1,0 +1,55 @@
+name: Stage Rust Alpha 9 downloads
+on:
+  push:
+    branches: [publish/rust-alpha-9]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  stage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    if: github.repository == 'a45674567/huefletch'
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      BUILD_SHA: b764796e3c74184e91dc035782a269106ff9c2e1
+      BUILD_RUN: '52482683639'
+      DRAFT: '502098483'
+    steps:
+      - name: Check the original workflow and release draft
+        run: |
+          set -euo pipefail
+          gh api "repos/$GH_REPO/actions/runs/$BUILD_RUN" |
+            jq -e '.conclusion == "success" and .head_sha == env.BUILD_SHA and .head_branch == "rust-desktop" and .path == ".github/workflows/rust.yml"'
+          gh api "repos/$GH_REPO/releases/$DRAFT" |
+            jq -e '.draft and .prerelease and .tag_name == "v0.10.0-alpha.9" and .target_commitish == env.BUILD_SHA'
+      - name: Collect exact binaries from the successful build
+        run: |
+          set -euo pipefail
+          mkdir publish
+          for os in macOS Windows Linux; do
+            gh run download "$BUILD_RUN" --name "Huefletch-Rust-$os" --dir "$os"
+          done
+          gh run download "$BUILD_RUN" --name Huefletch-Lightroom-Adapter --dir adapter
+          cp adapter/Huefletch-Lightroom-Adapter.zip macOS/Huefletch-Rust-Mac-Universal.zip Windows/Huefletch-Rust-Windows-x64.zip Linux/Huefletch-Rust-Linux-x64.tar.gz publish/
+          cd publish
+          cat > SHA256SUMS.txt <<'SUMS'
+          79c7c17f2db6a6b3dda5cacec32fb211b5b16fbd5f26501421a5a06876000332  Huefletch-Rust-Linux-x64.tar.gz
+          dba329bf749cd883e10844529bfc13101ddfe4ddc479973aa82ed7b8f508f38a  Huefletch-Lightroom-Adapter.zip
+          01f2435a627f1b7ad16bde1cc99af6ec54a402953e9599394119324463c28e91 *Huefletch-Rust-Windows-x64.zip
+          545a2040bad9ade31a36924ce0d9d55641c7ab847eb4c0ecf59c870b99daa588  Huefletch-Rust-Mac-Universal.zip
+          SUMS
+          sha256sum -c SHA256SUMS.txt
+      - name: Upload to draft and compare downloaded files
+        run: |
+          set -euo pipefail
+          for file in publish/*; do
+            name=$(basename "$file")
+            if ! gh api "repos/$GH_REPO/releases/$DRAFT" | jq -e --arg name "$name" 'any(.assets[]; .name == $name)' >/dev/null; then
+              gh release upload v0.10.0-alpha.9 "$file"
+            fi
+          done
+          gh release download v0.10.0-alpha.9 --dir check
+          diff -qr publish check
+          (cd check && sha256sum -c SHA256SUMS.txt)
