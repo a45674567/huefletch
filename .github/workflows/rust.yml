@@ -1,7 +1,7 @@
 name: Rust desktop
 on:
   push:
-    branches: [rust-port]
+    branches: [rust-desktop]
   workflow_dispatch:
 permissions:
   contents: read
@@ -31,26 +31,47 @@ jobs:
           if [ "$RUNNER_OS" = macOS ]; then rustup target add x86_64-apple-darwin aarch64-apple-darwin; fi
           if [ "$RUNNER_OS" = Linux ]; then
             sudo apt-get update -qq
-            sudo apt-get install -y libasound2-dev lua5.1 xvfb xauth libxkbcommon-x11-0 libgl1-mesa-dri
+            sudo apt-get install -y libasound2-dev xvfb xauth libxkbcommon-x11-0 libgl1-mesa-dri
           fi
       - name: Test desktop, bridge and installer
         run: |
           cargo test --locked --all-targets
-          if [ "$RUNNER_OS" = Linux ]; then
-            cargo test --locked plugin_roundtrip -- --ignored
-          fi
+          cargo build --locked --bin huefletch
+      - name: Fetch only the pinned external Lightroom adapter and interop fixtures
+        uses: actions/checkout@v6
+        with:
+          ref: 9f93b10f6f94e887c454f03d4504dc68505608e2
+          persist-credentials: false
+          path: sdk
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /Lightroom/Huefletch.lrplugin/
+            /Tests/BasicPanel.lua
+            /Tests/PanelWire.lua
+            /Tests/StudioWire.lua
+      - name: Prepare and verify the external host resource
+        run: |
+          mkdir -p interop/Lightroom
+          cargo run --locked --bin prepare-adapter -- sdk/Lightroom/Huefletch.lrplugin interop/Lightroom/Huefletch.lrplugin
+      - name: Compare the Rust test peer with the Adobe SDK adapter
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y lua5.1
+          cp -r sdk/Tests interop/
+          HUEFLETCH_TEST_DIR="$PWD/interop" HUEFLETCH_TEST_HOST=lua5.1 cargo test --locked plugin_roundtrip
       - name: Package universal macOS app
         if: runner.os == 'macOS'
         run: |
           app="package/Huefletch Rust.app"
           mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" dist
-          cargo build --release --locked --target aarch64-apple-darwin --target x86_64-apple-darwin
+          cargo build --release --locked --bin huefletch --target aarch64-apple-darwin --target x86_64-apple-darwin
           exe="$app/Contents/MacOS/huefletch"
           lipo -create target/{aarch64,x86_64}-apple-darwin/release/huefletch -output "$exe"
           chmod +x "$exe"
           lipo -archs "$exe"
           lipo "$exe" -verify_arch x86_64 arm64
           cp Resources/Huefletch.icns LICENSE Resources/Fonts/Inter-OFL.txt "$app/Contents/Resources/"
+          cp -R interop/Lightroom/Huefletch.lrplugin "$app/Contents/Resources/LightroomAdapter"
           info="$app/Contents/Info.plist"
           cp Resources/Info.plist "$info"
           plutil -replace CFBundleIdentifier -string org.huefletch.classic.rust "$info"
@@ -64,15 +85,17 @@ jobs:
           ditto -c -k --keepParent "$app" dist/Huefletch-Rust-Mac-Universal.zip
           ditto -x -k dist/Huefletch-Rust-Mac-Universal.zip inspect
           codesign --verify --strict --deep --verbose=2 "inspect/Huefletch Rust.app"
+          cargo run --locked --bin prepare-adapter -- "inspect/Huefletch Rust.app/Contents/Resources/LightroomAdapter"
           cmp "$exe" "inspect/Huefletch Rust.app/Contents/MacOS/huefletch"
       - name: Package native Windows or Linux executable
         if: runner.os != 'macOS'
         run: |
-          cargo build --release --locked
+          cargo build --release --locked --bin huefletch
           mkdir -p package dist
           cp LICENSE Resources/Fonts/Inter-OFL.txt docs/RUST.md package/
           if [ "$RUNNER_OS" = Windows ]; then
             cp target/release/huefletch.exe package/Huefletch.exe
+            cp -R interop/Lightroom/Huefletch.lrplugin package/LightroomAdapter
             (cd package && 7z a ../dist/Huefletch-Rust-Windows-x64.zip ./*)
           else
             cp target/release/huefletch package/
@@ -82,6 +105,10 @@ jobs:
           fi
       - name: Check archive
         run: |
+          if [ "$RUNNER_OS" = Windows ]; then
+            7z x dist/Huefletch-Rust-Windows-x64.zip -oinspect
+            cargo run --locked --bin prepare-adapter -- inspect/LightroomAdapter
+          fi
           cd dist
           if [ "$RUNNER_OS" = macOS ]; then
             shasum -a 256 Huefletch-* > SHA256SUMS

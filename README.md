@@ -1,45 +1,32 @@
-# Huefletch Rust desktop alpha
+# Huefletch Rust desktop
 
-Use `cargo run --locked` to start the cross-platform Rust app. See [the Rust guide](docs/RUST.md) for setup, supported workflows and limitations. The following instructions describe the legacy editions.
+Huefletch is a keyboard, pointer and MIDI companion for Adobe Lightroom Classic. This branch contains the Rust desktop, native input adapters, SDK resource verifier, packaging tool and Rust tests. The source tree contains no Swift, C#, Python or Lua programs. The original applications and Lightroom adapter remain available in [Alpha 8](https://github.com/a45674567/huefletch/tree/9f93b10f6f94e887c454f03d4504dc68505608e2).
 
-# Huefletch Classic
+**[Read the user guide](docs/RUST.md)** for practice mode, keyboard assignments, profiles, Studio, live controls and rollback. This is an alpha build. Test with a disposable catalog before editing original work.
 
-A desktop companion for Adobe Lightroom Classic. [Download the desktop preview](https://github.com/a45674567/huefletch/releases) or [check the build results](https://github.com/a45674567/huefletch/actions).
+## Build the desktop independently
 
-| Desktop | Features | Installation |
-| --- | --- | --- |
-| Windows 10/11 | WPF, Lightroom-scoped global shortcuts, keymaps, macros, HUD and Studio | Choose x64 or Arm64. Run the per-user installer or extract the entire portable ZIP. |
-| Linux | GTK 4 and Libadwaita preset editor, offline XMP export and remote Lightroom controls via a forwarded bridge | [Linux package and connection guide](Linux/README.md) |
-| macOS 14+ | SwiftUI, Lightroom-scoped global shortcuts, keymaps, macros, HUD and Studio | Use the universal ZIP for Intel and Apple silicon. |
+Use stable Rust with a desktop toolchain. On Ubuntu install pkg-config, libasound2-dev and the X11 or Wayland runtime libraries.
 
-This development preview uses manual updates. Work with a disposable test catalog. Windows binaries are unsigned and the Mac app is ad hoc signed without notarization.
+    cargo test --locked --all-targets
+    cargo build --locked --release --bin huefletch
+    cargo run --locked --bin huefletch -- --safe-mode
 
-## Windows setup
+The desktop has no external interpreter or helper process requirement. Standard tests use an in-process Rust protocol peer. Practice mode, settings, keymaps, MIDI rehearsal and local XMP export work without Lightroom. Platform APIs and linked libraries such as AppKit, Win32 and ALSA remain necessary.
 
-1. Quit Lightroom Classic, Lumerist and previous Huefletch versions. Run the installer or open Huefletch.exe from the extracted folder. The .NET runtime is included.
-2. Check the plug-in in the setup guide. The installer can add it automatically. Restart Lightroom Classic, verify it in Plug-in Manager and enable Shortcuts.
-3. Open one test photo in Develop, disable Auto Sync and exit Masking. Hold Q and scroll for Exposure. Shift selects the alternate step. Change assignments on the Develop and Library pages. Access Studio from General or the tray.
+## Live Lightroom integration
 
-Build Windows packages from a clean checkout with .NET 10 and Inno Setup 6. Run `dotnet test Windows -c Release` and then `./Scripts/build-windows-installer.ps1` in PowerShell. On Linux run `python3 Linux/test_core.py` and `python3 Linux/build.py` with dpkg-deb available.
+Adobe exposes the Classic plug-in SDK to Lua. A compatible protocol 5 adapter must run inside Lightroom for live edits. This component still owns SDK access, selection checks and host-side editing logic. It is separate from the Rust executable. Mac and Windows distributions ship the adapter as an installable resource. An independent desktop build can connect to an existing compatible installation.
 
-## First launch on macOS 14 or later
+For packaging, obtain the Lightroom/Huefletch.lrplugin directory from the linked Alpha 8 revision. Run the following from the source root, with the original directory under sdk/Lightroom. Use a fresh output directory.
 
-See the [Mac editing panel guide](docs/MAC-EDITING-PANELS.md) for Release Candidate 1 installation, rollback, diagnostics, safe startup, MIDI controller support, Focus Dial, panel profiles, radial menus, workspace shortcuts, accelerated Dial Keys and precision editing.
+    cargo run --locked --bin prepare-adapter -- sdk/Lightroom/Huefletch.lrplugin LightroomAdapter
+    cargo run --locked --bin prepare-adapter -- LightroomAdapter
 
-1. Quit Lightroom Classic and other shortcut utilities for Lightroom. Install only one Huefletch edition. Move the extracted Huefletch.app to Applications. macOS may block an ad hoc build. Review the source and signature before deciding whether to open it. Keep Gatekeeper enabled.
-2. Open Huefletch and install the bundled Lightroom plug-in through the first-run guide or **General → Lightroom plug-in**. Restart Lightroom Classic. Confirm the plug-in is enabled in **File → Plug-in Manager**.
-3. Turn on **Shortcuts** in Huefletch and grant the installed app permission in **System Settings → Privacy & Security → Accessibility**. You may need to grant permission again after a rebuild.
-4. In a test catalog, select one photo in Develop. Turn off Auto Sync and exit Masking. With Lightroom in front, hold Q and scroll to adjust exposure. Shift or the right mouse button selects the alternate step. Release Q to finish. Confirm Q types normally in a text field and another application. Disable Shortcuts to stop the event monitor.
+The Rust tool normalizes line endings, excludes the old automatic launcher and menu, and verifies all required files against Shared/adapter.json. It never launches the plug-in. Copy LightroomAdapter beside the Windows executable or under Contents/Resources inside the Mac app before signing. The installer checks the bytes again before changing the user's Modules folder. Extra files never enter the installation. Keep the Windows folder together after extraction.
 
-Huefletch Classic is based on [Lumerist 0.9.3 by ziago and contributors](https://github.com/ziago/Lumerist/tree/35bc0167eb85e31a9334531f6d68c88dd5ea3f04). The source includes the GPLv3 license and bundled font licenses.
+For the optional interoperability run, see [.github/workflows/rust.yml](.github/workflows/rust.yml). It runs the same panel tests against the separate SDK fixture after the standalone Rust build. The optional external fixture needs Lua 5.1. Linux has no local Classic installation and connects to a separate host.
 
-## Building the Mac app from source
+## License
 
-Use a Mac with Xcode 16 or later, a Swift 6 toolchain and Python 3. From the project directory run
-
-```sh
-HUEFLETCH_SIGN_IDENTITY=- zsh Scripts/build-macos-app.sh --universal --output "$PWD/build/full-mac"
-bash Scripts/package-full-mac.sh
-```
-
-The packaging script checks the signature and both architectures before and after extraction. The ZIP and SHA-256 checksum are in `build/download`. GitHub Actions also runs the keyboard and bridge tests. Testing the event tap with Accessibility permissions and a real Lightroom session requires an interactive Mac.
+Based on Huefletch Classic and Lumerist. GPLv3. Inter is distributed under its included SIL Open Font License.

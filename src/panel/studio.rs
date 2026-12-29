@@ -308,90 +308,63 @@ mod tests {
         assert_eq!(argument(&mut p)["previous"], 45.);
     }
     #[test]
-    #[ignore = "Requires Lua 5.1 or HUEFLETCH_LUA"]
     fn plugin_roundtrip_studio() {
-        use std::{
-            io::{BufRead, BufReader, Write},
-            process::{Command, Stdio},
-        };
-        let mut child = Command::new(std::env::var("HUEFLETCH_LUA").unwrap_or("lua5.1".into()))
-            .args([
-                "-e",
-                r#"print=function()end;dofile("Tests/StudioWire.lua")"#,
-            ])
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .spawn()
-            .unwrap();
-        let mut reader = BufReader::new(child.stdout.take().unwrap());
+        let mut peer = crate::panel::test_host::Host::new();
         let mut p = Panel::default();
-        let mut pipe = |p: &mut Panel, fixture: &str| {
-            let stream = child.stdin.as_mut().unwrap();
-            if !fixture.is_empty() {
-                writeln!(stream, "!{fixture}").unwrap();
-            }
-            while let Some(mut request) = p.take_request() {
-                request["version"] = json!(5);
-                writeln!(stream, "{request}").unwrap();
-                let mut line = String::new();
-                reader.read_line(&mut line).unwrap();
-                p.receive(serde_json::from_str(&line).unwrap());
-            }
-        };
         p.connected();
-        pipe(&mut p, "");
+        peer.pipe(&mut p, "");
         p.query_presets();
-        pipe(&mut p, "");
+        peer.pipe(&mut p, "");
         assert!(p.complete_presets, "{}", p.note);
         p.arm(&["Exposure".into()], Some("preset"));
-        pipe(&mut p, "");
+        peer.pipe(&mut p, "");
         p.preset("preset-1");
-        pipe(&mut p, "");
+        peer.pipe(&mut p, "");
         assert_eq!(p.amount_reading().map(|r| r.value), Some(50.), "{}", p.note);
         p.set_amount("preset-1", 58., true);
-        pipe(&mut p, "");
+        peer.pipe(&mut p, "");
         assert_eq!(p.amount_reading().unwrap().value, 58.);
         p.studio_link(Group::Sliders, None);
-        pipe(&mut p, "");
+        peer.pipe(&mut p, "");
         p.move_control("Exposure", 0.05, false);
-        pipe(&mut p, "");
+        peer.pipe(&mut p, "");
         assert_eq!(p.rejected, 0, "{}", p.note);
         p.studio_link(Group::Mono, None);
-        pipe(&mut p, "");
+        peer.pipe(&mut p, "");
         p.move_control("Blue", 1., false);
-        pipe(&mut p, "");
+        peer.pipe(&mut p, "");
         assert_eq!(p.rejected, 0, "{}", p.note);
         p.space = Space::Masking;
         p.studio_link(Group::Recipe, None);
-        pipe(&mut p, "mask");
+        peer.pipe(&mut p, "mask");
         p.recipe(&Recipe::example(0), true);
-        pipe(&mut p, "");
+        peer.pipe(&mut p, "");
         assert_eq!(p.capture.take().unwrap()["local_Exposure"], 0.1);
         p.studio_link(Group::Recipe, None);
-        pipe(&mut p, "");
+        peer.pipe(&mut p, "");
         p.recipe(&Recipe::example(0), false);
-        pipe(&mut p, "");
-        pipe(&mut p, "verify mask");
+        peer.pipe(&mut p, "");
+        peer.pipe(&mut p, "verify mask");
         p.studio_link(Group::Recipe, None);
-        pipe(&mut p, "");
+        peer.pipe(&mut p, "");
         p.recipe(&Recipe::example(0), false);
-        pipe(&mut p, "other mask");
+        peer.pipe(&mut p, "other mask");
         assert_eq!(p.rejected, 1);
         assert!(p.active_group().is_none());
         p.space = Space::Library;
         p.studio_link(Group::Filters, None);
-        pipe(&mut p, "library");
+        peer.pipe(&mut p, "library");
         p.filter("4 stars", "");
-        pipe(&mut p, "");
-        pipe(&mut p, "verify filter");
+        peer.pipe(&mut p, "");
+        peer.pipe(&mut p, "verify filter");
         p.filter("Restore", "");
-        pipe(&mut p, "");
-        pipe(&mut p, "verify restore");
+        peer.pipe(&mut p, "");
+        peer.pipe(&mut p, "verify restore");
         p.filter("Named preset", "Travel");
-        pipe(&mut p, "");
+        peer.pipe(&mut p, "");
         assert_eq!(p.rejected, 1, "{}", p.note);
         p.filter("Restore", "");
-        pipe(&mut p, "other source");
+        peer.pipe(&mut p, "other source");
         assert_eq!(p.rejected, 2);
         let mut keys = Playback::default();
         keys.arm(&mut p, Space::Library);
@@ -402,18 +375,17 @@ mod tests {
                 0.1
             )]
         ));
-        pipe(&mut p, "");
+        peer.pipe(&mut p, "");
         keys.tick(&mut p, Instant::now());
         assert!(keys.live() && !keys.running(), "{}", p.note);
-        pipe(&mut p, "verify quick");
+        peer.pipe(&mut p, "verify quick");
         p.space = Space::Crop;
         p.studio_link(Group::Crop, None);
-        pipe(&mut p, "crop");
+        peer.pipe(&mut p, "crop");
         p.crop_move("Zoom", 0., 1., 0.);
-        pipe(&mut p, "");
-        pipe(&mut p, "verify zoom");
+        peer.pipe(&mut p, "");
+        peer.pipe(&mut p, "verify zoom");
         assert_eq!(p.rejected, 2, "{}", p.note);
-        drop(child.stdin.take());
-        assert!(child.wait().unwrap().success());
+        peer.finish();
     }
 }

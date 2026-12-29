@@ -1,8 +1,8 @@
-# Huefletch Rust desktop 0.10.0-alpha.8
+# Huefletch Rust desktop 0.10.0-alpha.9
 
-One Cargo package builds the native editor, keyboard, controller, local presets, diagnostics, profile storage, installer and Lightroom bridge. The Rust application uses egui and eframe. It runs without Swift, .NET, Python, a browser or a web view. The original apps remain available as references while features are ported. Do not run both clients on one Lightroom bridge.
+One Cargo package builds the native editor, keyboard, controller, local presets, diagnostics, profile storage, installer and Lightroom bridge. The Rust application uses egui and eframe. It runs without Swift, .NET, Python, a browser or a web view. The legacy desktop implementations are preserved in the Alpha 8 tag. Do not run both clients on one Lightroom bridge.
 
-Lightroom Classic loads Lua SDK plug-ins. The Rust executable includes the protocol 5 plug-in and unpacks it on explicit install. The Rust build omits the original autostart and Open Huefletch menu item to prevent starting a second companion. Lightroom SDK calls, host-side target checks and some edit logic are still Lua. The bundled bridge identifies itself as 0.10.0-rc.1. The desktop alpha has its own version.
+Lightroom Classic loads Lua SDK plug-ins. The Mac and Windows packages supply a separate protocol 5 adapter. Keep the Windows LightroomAdapter folder beside Huefletch.exe. The installer verifies each file against a versioned SHA-256 manifest before copying it. The desktop builds, runs and tests without these resources. An already installed compatible adapter works with a standalone desktop build. The Rust build omits the original autostart and Open Huefletch menu item to prevent starting a second companion. Lightroom SDK calls, host-side target checks and some edit logic are still Lua. The bundled bridge identifies itself as 0.10.0-rc.1. The desktop alpha has its own version.
 
 ## Try it offline
 
@@ -101,9 +101,9 @@ Use a current stable Rust toolchain. Linux builds need pkg-config and ALSA devel
 
     cargo build --locked --release
     cargo test --locked --all-targets
-    cargo test --locked plugin_roundtrip -- --ignored
+    cargo build --locked --release --bin huefletch
 
-The last test requires lua5.1 or an interpreter path in HUEFLETCH_LUA. It exercises 500 edits and readbacks plus Studio operations with the repository's Lightroom SDK test double. The --review FOLDER option renders offline screenshots and quits. See .github/workflows/rust.yml for platform packaging.
+The test suite exercises 500 edits and readbacks plus Studio operations with a Rust protocol peer. CI repeats these cases against an external Adobe SDK simulator after the standalone build. See README.md for packaging instructions. The --review FOLDER option renders offline screenshots and quits. See .github/workflows/rust.yml for platform packaging.
 
 ## Port status
 

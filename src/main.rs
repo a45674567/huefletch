@@ -4,6 +4,7 @@ mod controller;
 #[path = "native/dials.rs"]
 mod dial_tests;
 mod editor_input;
+mod host;
 #[cfg(any(windows, target_os = "macos"))]
 mod native;
 mod ui;

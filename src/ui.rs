@@ -1102,7 +1102,7 @@ impl App {
             if cfg!(target_os = "linux") {
                 ui.label("Use a trusted Mac or Windows host with local SSH forwards on ports 50650 and 50651. Copy the private bridge token to ~/.config/huefletch/bridge-token with permissions 0600.");
             } else {
-                ui.label(format!("Bundled plug-in {PLUGIN_VERSION}. Quit Classic and other Huefletch editions before installation."));
+                ui.label(format!("Lightroom adapter {PLUGIN_VERSION}. Quit Classic and other Huefletch editions before installation."));
                 ui.checkbox(
                     &mut self.confirm_install,
                     "Back up the current plug-in and install this copy",
@@ -1117,7 +1117,7 @@ impl App {
                     self.confirm_install = false;
                     self.backups.clear();
                     self.restore = None;
-                    self.info = show_result(storage::install(), |old| {
+                    self.info = show_result(storage::install(host::closed), |old| {
                         old.map_or("Installed. Open Lightroom Classic.".into(), |p| {
                             format!("Installed. Previous copy saved at {}", p.display())
                         })
@@ -1164,11 +1164,14 @@ impl App {
                             )
                             .clicked()
                     {
-                        self.info = show_result(storage::restore(&self.backups[index]), |old| {
-                            old.map_or("Restored. Open Classic.".into(), |p| {
-                                format!("Restored. Previous copy saved at {}", p.display())
-                            })
-                        });
+                        self.info = show_result(
+                            storage::restore(&self.backups[index], host::closed),
+                            |old| {
+                                old.map_or("Restored. Open Classic.".into(), |p| {
+                                    format!("Restored. Previous copy saved at {}", p.display())
+                                })
+                            },
+                        );
                         self.confirm_install = false;
                         self.restore = None;
                         self.backups.clear();

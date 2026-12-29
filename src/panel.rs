@@ -1,6 +1,8 @@
 //! A single serial transaction per selection. The plugin checks the actual target again.
 mod playback;
 mod studio;
+#[cfg(test)]
+mod test_host;
 use crate::studio::{Group, Values};
 pub use playback::Playback;
 use serde::{Deserialize, Serialize};
@@ -560,61 +562,26 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "Requires Lua 5.1 or HUEFLETCH_LUA"]
     fn plugin_roundtrip() {
-        use std::{
-            io::{BufRead, BufReader, Write},
-            process::{Command, Stdio},
-        };
-        let script = r#"
-            print=function() end
-            dofile("Tests/PanelWire.lua")
-            local B=require("SocketBridge")
-            local A=require("Actions")
-            for line in io.lines() do
-                local req=assert(B.parseRequest(line))
-                assert(A.validate(req))
-                local ok,msg,details,result=A.run(req)
-                local response=result and B.encodeResult(req.id,result) or B.encodeAck(req.id,ok,msg,details)
-                io.write(response); io.flush()
-            end"#;
-        let mut child = Command::new(std::env::var("HUEFLETCH_LUA").unwrap_or("lua5.1".into()))
-            .args(["-e", script])
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .spawn()
-            .unwrap();
-        let mut output = BufReader::new(child.stdout.take().unwrap());
+        let mut peer = crate::panel::test_host::Host::new();
         let mut p = Panel::default();
         p.connected();
-        let mut pump = |p: &mut Panel| {
-            while let Some(mut request) = p.take_request() {
-                request["version"] = json!(5);
-                writeln!(child.stdin.as_mut().unwrap(), "{request}").unwrap();
-                let mut line = String::new();
-                output.read_line(&mut line).unwrap();
-                let reply: Value = serde_json::from_str(&line).unwrap();
-                assert_ne!(reply["accepted"], false, "{reply}");
-                p.receive(reply);
-            }
-        };
-        pump(&mut p);
+        peer.pipe(&mut p, "");
         assert_eq!(p.space, Space::Develop);
         assert_eq!(p.plugin, crate::PLUGIN_VERSION);
         p.arm(&["Exposure".into(), "Contrast".into()], None);
-        pump(&mut p);
+        peer.pipe(&mut p, "");
         assert!(p.linked(), "{}", p.note);
         for i in 0..500 {
             let value = if i % 2 == 0 { 0.5 } else { 0.25 };
             p.edit("Exposure", Some(value));
-            pump(&mut p);
+            peer.pipe(&mut p, "");
             assert_eq!(p.values["Exposure"].value, value);
             p.read();
-            pump(&mut p);
+            peer.pipe(&mut p, "");
             assert_eq!(p.values["Exposure"].value, value);
         }
         assert_eq!(p.statistics().0, 256);
-        drop(child.stdin.take());
-        assert!(child.wait().unwrap().success());
+        peer.finish();
     }
 }

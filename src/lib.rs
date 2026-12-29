@@ -1,4 +1,5 @@
 #![forbid(unsafe_code)]
+pub mod adapter;
 pub mod bridge;
 pub mod commands;
 pub mod controls;

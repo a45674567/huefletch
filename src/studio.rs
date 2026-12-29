@@ -23,11 +23,8 @@ pub struct Catalog {
 pub static DATA: LazyLock<Catalog> =
     LazyLock::new(|| serde_json::from_str(include_str!("../Shared/studio.json")).unwrap());
 pub static COMMANDS: LazyLock<Vec<&'static str>> = LazyLock::new(|| {
-    include_str!("../Lightroom/Huefletch.lrplugin/StudioActions.lua")
-        .lines()
-        .filter_map(|s| s.trim().split_once(" = {").map(|v| v.0))
-        .filter(|s| !s.is_empty() && s.bytes().all(|b| b.is_ascii_alphanumeric()))
-        .collect()
+    serde_json::from_str(include_str!("../Shared/actions.json"))
+        .expect("validated Studio action IDs")
 });
 pub fn global(p: &Param) -> bool {
     p.scope == "develop"

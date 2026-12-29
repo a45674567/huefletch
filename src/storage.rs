@@ -7,7 +7,7 @@ use std::{
     io::{self, Write},
     path::{Path, PathBuf},
 };
-include!(concat!(env!("OUT_DIR"), "/plugin.rs"));
+
 fn invalid(s: &str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, s)
 }
@@ -219,31 +219,6 @@ pub fn modules() -> io::Result<PathBuf> {
         .ok_or_else(|| invalid("Missing application data folder"))?
         .join("Adobe/Lightroom/Modules"))
 }
-fn closed() -> io::Result<()> {
-    use std::process::Command;
-    if cfg!(target_os = "macos") {
-        let status = Command::new("/usr/bin/pgrep")
-            .args(["-if", "Adobe Lightroom Classic"])
-            .status()?;
-        if status.code() == Some(1) {
-            return Ok(());
-        }
-    } else if cfg!(windows) {
-        let out = Command::new("tasklist.exe")
-            .args(["/FI", "IMAGENAME eq Lightroom.exe", "/NH"])
-            .output()?;
-        if out.status.success()
-            && !String::from_utf8_lossy(&out.stdout)
-                .to_ascii_lowercase()
-                .contains("lightroom.exe")
-        {
-            return Ok(());
-        }
-    }
-    Err(invalid(
-        "Quit Lightroom Classic before installing the plug-in",
-    ))
-}
 const PREFIX: &str = "Huefletch.lrplugin.backup-rust-";
 
 #[derive(Clone, Debug)]
@@ -345,7 +320,10 @@ pub fn backups() -> io::Result<Vec<Backup>> {
     Ok(result.into_iter().map(|(_, b)| b).collect())
 }
 
-pub fn restore(backup: &Backup) -> io::Result<Option<PathBuf>> {
+pub fn restore(
+    backup: &Backup,
+    closed: impl Fn() -> io::Result<()>,
+) -> io::Result<Option<PathBuf>> {
     closed()?;
     restore_at(&modules()?, &home()?.join("plugin-backups"), backup, closed)
 }
@@ -369,16 +347,36 @@ fn restore_at(
     )
 }
 
-pub fn install() -> io::Result<Option<PathBuf>> {
+pub fn install(closed: impl Fn() -> io::Result<()>) -> io::Result<Option<PathBuf>> {
     closed()?;
-    stage(&modules()?, &home()?.join("plugin-backups"), closed)
+    let source = crate::adapter::location(&std::env::current_exe()?)?;
+    let files = crate::adapter::verified(&source)?;
+    stage_files(
+        &modules()?,
+        &home()?.join("plugin-backups"),
+        closed,
+        files.iter().map(|(n, body)| (n.as_str(), body.as_slice())),
+    )
 }
+#[cfg(test)]
 fn stage(
     dir: &Path,
     backups: &Path,
     check: impl FnOnce() -> io::Result<()>,
 ) -> io::Result<Option<PathBuf>> {
-    stage_files(dir, backups, check, PLUGIN.iter().copied())
+    let info = format!(
+        "LrToolkitIdentifier = \"org.huefletch.classic.lightroom\"\ndisplay = \"{}\"",
+        crate::PLUGIN_VERSION
+    );
+    let entries = crate::adapter::MANIFEST.keys().map(|&name| {
+        let bytes = if name == "Info.lua" {
+            info.as_bytes()
+        } else {
+            name.as_bytes()
+        };
+        (name, bytes)
+    });
+    stage_files(dir, backups, check, entries)
 }
 fn stage_files<'a>(
     dir: &Path,
